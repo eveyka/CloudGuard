@@ -5,6 +5,8 @@ import 'package:personalcloud/models/file_model.dart';
 import 'package:personalcloud/models/reminder_model.dart';
 import 'package:personalcloud/models/note_model.dart';
 import 'package:personalcloud/models/important_date_model.dart';
+import 'package:personalcloud/models/password_model.dart';
+import 'package:personalcloud/models/contact_model.dart';
 import 'package:flutter/material.dart';
 
 class FirestoreService {
@@ -22,6 +24,47 @@ class FirestoreService {
 
     // Ensure defaults exist and remove any duplicates
     await _ensureDefaultCategories(user.uid);
+
+    // Initialize storage if not exists
+    await _initializeStorage(user.uid);
+  }
+
+  Future<void> _initializeStorage(String userId) async {
+    final userDoc = _db.collection('users').doc(userId);
+    final doc = await userDoc.get();
+    if (doc.exists && doc.data() != null) {
+      final data = doc.data()!;
+      if (!data.containsKey('maxStorage')) {
+        await userDoc.update({
+          'maxStorage': 100 * 1024 * 1024, // 100 MB in bytes
+          'usedStorage': 0,
+        });
+      }
+    }
+  }
+
+  Future<Map<String, int>> getUserStorageInfo(String userId) async {
+    final doc = await _db.collection('users').doc(userId).get();
+    if (doc.exists && doc.data() != null) {
+      final data = doc.data()!;
+      return {
+        'usedStorage': (data['usedStorage'] ?? 0) as int,
+        'maxStorage': (data['maxStorage'] ?? (100 * 1024 * 1024)) as int,
+      };
+    }
+    return {'usedStorage': 0, 'maxStorage': 100 * 1024 * 1024};
+  }
+
+  Future<void> updateUsedStorage(String userId, int bytesDelta) async {
+    await _db.collection('users').doc(userId).update({
+      'usedStorage': FieldValue.increment(bytesDelta),
+    });
+  }
+
+  Future<void> upgradeStorage(String userId, int additionalBytes) async {
+    await _db.collection('users').doc(userId).update({
+      'maxStorage': FieldValue.increment(additionalBytes),
+    });
   }
 
   Future<void> _ensureDefaultCategories(String userId) async {
@@ -91,6 +134,20 @@ class FirestoreService {
         color: Colors.purple,
         subtitle: 'Your favorite tunes',
         type: CategoryType.music,
+      ),
+      CategoryModel(
+        title: 'Save Passwords',
+        icon: Icons.lock,
+        color: Colors.deepPurple,
+        subtitle: 'Secure your credentials',
+        type: CategoryType.password,
+      ),
+      CategoryModel(
+        title: 'Save Contacts',
+        icon: Icons.contacts,
+        color: Colors.teal,
+        subtitle: 'Important numbers',
+        type: CategoryType.contact,
       ),
     ];
 
@@ -344,5 +401,95 @@ class FirestoreService {
         .collection('important_dates')
         .doc(dateId)
         .delete();
+  }
+
+  // --- Passwords ---
+  Stream<List<PasswordModel>> getPasswords(String userId) {
+    return _db
+        .collection('users')
+        .doc(userId)
+        .collection('passwords')
+        .orderBy('dateAdded', descending: true)
+        .snapshots()
+        .map((snapshot) {
+          return snapshot.docs
+              .map((doc) => PasswordModel.fromSnapshot(doc))
+              .toList();
+        });
+  }
+
+  Future<void> addPassword(String userId, PasswordModel password) async {
+    await _db
+        .collection('users')
+        .doc(userId)
+        .collection('passwords')
+        .add(password.toMap());
+  }
+
+  Future<void> deletePassword(String userId, String passwordId) async {
+    await _db
+        .collection('users')
+        .doc(userId)
+        .collection('passwords')
+        .doc(passwordId)
+        .delete();
+  }
+
+  // --- Contacts ---
+  Stream<List<ContactModel>> getContacts(String userId) {
+    return _db
+        .collection('users')
+        .doc(userId)
+        .collection('contacts')
+        .orderBy('dateAdded', descending: true)
+        .snapshots()
+        .map((snapshot) {
+          return snapshot.docs
+              .map((doc) => ContactModel.fromSnapshot(doc))
+              .toList();
+        });
+  }
+
+  Future<void> addContact(String userId, ContactModel contact) async {
+    await _db
+        .collection('users')
+        .doc(userId)
+        .collection('contacts')
+        .add(contact.toMap());
+  }
+
+  Future<void> deleteContact(String userId, String contactId) async {
+    await _db
+        .collection('users')
+        .doc(userId)
+        .collection('contacts')
+        .doc(contactId)
+        .delete();
+  }
+
+  // --- Admin & Global Settings ---
+  Stream<DocumentSnapshot> getAppSettings() {
+    return _db.collection('settings').doc('app_config').snapshots();
+  }
+
+  Future<void> updateAppSettings(Map<String, dynamic> data) async {
+    await _db
+        .collection('settings')
+        .doc('app_config')
+        .set(data, SetOptions(merge: true));
+  }
+
+  Stream<List<Map<String, dynamic>>> getCoupons() {
+    return _db.collection('coupons').snapshots().map((snapshot) {
+      return snapshot.docs.map((doc) => {...doc.data(), 'id': doc.id}).toList();
+    });
+  }
+
+  Future<void> addCoupon(Map<String, dynamic> data) async {
+    await _db.collection('coupons').add(data);
+  }
+
+  Future<void> deleteCoupon(String id) async {
+    await _db.collection('coupons').doc(id).delete();
   }
 }

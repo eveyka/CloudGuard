@@ -9,6 +9,7 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:gal/gal.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:personalcloud/services/firestore_service.dart';
+import 'package:personalcloud/services/r2_service.dart';
 
 class ImageViewerScreen extends StatefulWidget {
   final FileModel file;
@@ -36,6 +37,7 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
   bool _showAppBar = true;
   final Map<int, TransformationController> _transformationControllers = {};
   bool _isZoomed = false;
+  final CloudflareR2Service _r2Service = CloudflareR2Service();
 
   @override
   void initState() {
@@ -210,7 +212,7 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
                         ),
                         const SizedBox(height: 24),
                         // Image preview thumbnail
-                        if (file.downloadUrl != null)
+                        if (file.path.isNotEmpty || file.downloadUrl != null)
                           Container(
                             height: 200,
                             decoration: BoxDecoration(
@@ -219,9 +221,25 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
                             ),
                             child: ClipRRect(
                               borderRadius: BorderRadius.circular(12),
-                              child: Image.network(
-                                file.downloadUrl!,
-                                fit: BoxFit.contain,
+                              child: FutureBuilder<String>(
+                                future: _r2Service.getPresignedUrl(file.path),
+                                builder: (context, snapshot) {
+                                  if (snapshot.hasData) {
+                                    return Image.network(
+                                      snapshot.data!,
+                                      fit: BoxFit.contain,
+                                    );
+                                  }
+                                  if (file.downloadUrl != null) {
+                                    return Image.network(
+                                      file.downloadUrl!,
+                                      fit: BoxFit.contain,
+                                    );
+                                  }
+                                  return const Center(
+                                    child: CircularProgressIndicator(),
+                                  );
+                                },
                               ),
                             ),
                           ),
@@ -244,6 +262,9 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
       ImageProvider imageProvider;
       if (file.localFile != null) {
         imageProvider = FileImage(file.localFile!);
+      } else if (file.path.isNotEmpty) {
+        final url = await _r2Service.getPresignedUrl(file.path);
+        imageProvider = NetworkImage(url);
       } else if (file.downloadUrl != null) {
         imageProvider = NetworkImage(file.downloadUrl!);
       } else {
@@ -279,7 +300,9 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
   }
 
   Future<void> _downloadImage(FileModel file) async {
-    if (file.downloadUrl == null && file.localFile == null) {
+    if (file.path.isEmpty &&
+        file.downloadUrl == null &&
+        file.localFile == null) {
       _showSnackBar('No image source available', isError: true);
       return;
     }
@@ -345,8 +368,16 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
       } else {
         // Download image to memory
         final dio = Dio();
+        String url = file.downloadUrl ?? '';
+        if (file.path.isNotEmpty) {
+          try {
+            url = await _r2Service.getPresignedUrl(file.path);
+          } catch (e) {
+            print('Error getting url: $e');
+          }
+        }
         final response = await dio.get(
-          file.downloadUrl!,
+          url,
           options: Options(responseType: ResponseType.bytes),
         );
         imageBytes = Uint8List.fromList(response.data);
@@ -844,6 +875,7 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
         maxScale: 4.0,
         child: Hero(
           tag: file.id,
+
           child: file.localFile != null
               ? Image.file(
                   file.localFile!,
@@ -866,67 +898,49 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
                     ),
                   ),
                 )
-              : file.downloadUrl != null
-              ? Image.network(
-                  file.downloadUrl!,
-                  loadingBuilder: (context, child, loadingProgress) {
-                    if (loadingProgress == null) return child;
-                    return Center(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          CircularProgressIndicator(
-                            color: Colors.white,
-                            value: loadingProgress.expectedTotalBytes != null
-                                ? loadingProgress.cumulativeBytesLoaded /
-                                      loadingProgress.expectedTotalBytes!
-                                : null,
+              : FutureBuilder<String>(
+                  future: _r2Service.getPresignedUrl(file.path),
+                  builder: (context, snapshot) {
+                    if (snapshot.hasError) {
+                      return const Center(
+                        child: Icon(Icons.error, color: Colors.white),
+                      );
+                    }
+                    if (!snapshot.hasData) {
+                      return const Center(
+                        child: CircularProgressIndicator(color: Colors.white),
+                      );
+                    }
+                    return Image.network(
+                      snapshot.data!,
+                      fit: BoxFit.contain,
+                      loadingBuilder: (context, child, loadingProgress) {
+                        if (loadingProgress == null) return child;
+                        return Center(
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              CircularProgressIndicator(
+                                color: Colors.white,
+                                value:
+                                    loadingProgress.expectedTotalBytes != null
+                                    ? loadingProgress.cumulativeBytesLoaded /
+                                          loadingProgress.expectedTotalBytes!
+                                    : null,
+                              ),
+                              const SizedBox(height: 16),
+                              Text(
+                                loadingProgress.expectedTotalBytes != null
+                                    ? '${((loadingProgress.cumulativeBytesLoaded / loadingProgress.expectedTotalBytes!) * 100).toStringAsFixed(0)}%'
+                                    : 'Loading...',
+                                style: const TextStyle(color: Colors.white),
+                              ),
+                            ],
                           ),
-                          const SizedBox(height: 16),
-                          Text(
-                            loadingProgress.expectedTotalBytes != null
-                                ? '${((loadingProgress.cumulativeBytesLoaded / loadingProgress.expectedTotalBytes!) * 100).toStringAsFixed(0)}%'
-                                : 'Loading...',
-                            style: const TextStyle(color: Colors.white),
-                          ),
-                        ],
-                      ),
+                        );
+                      },
                     );
                   },
-                  errorBuilder: (context, error, stackTrace) => const Center(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(
-                          Icons.error_outline,
-                          color: Colors.white,
-                          size: 50,
-                        ),
-                        SizedBox(height: 16),
-                        Text(
-                          'Failed to load image',
-                          style: TextStyle(color: Colors.white),
-                        ),
-                      ],
-                    ),
-                  ),
-                )
-              : const Center(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(
-                        Icons.image_not_supported,
-                        color: Colors.white,
-                        size: 50,
-                      ),
-                      SizedBox(height: 16),
-                      Text(
-                        'No image available',
-                        style: TextStyle(color: Colors.white),
-                      ),
-                    ],
-                  ),
                 ),
         ),
       ),

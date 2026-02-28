@@ -1,7 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
-enum CategoryType { image, document, music }
+enum CategoryType { image, document, music, password, contact }
 
 class CategoryModel {
   final String? id;

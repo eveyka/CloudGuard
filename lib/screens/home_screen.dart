@@ -1,24 +1,27 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:personalcloud/widgets/scale_tap.dart'; // Also adding ScaleTap import while I am here
-import 'package:intl/intl.dart';
 import 'package:personalcloud/models/category_model.dart';
-import 'package:personalcloud/models/file_model.dart';
 
 import 'package:personalcloud/models/important_date_model.dart';
 import 'package:personalcloud/widgets/category_card.dart';
 import 'package:personalcloud/widgets/add_category_sheet.dart';
 import 'package:personalcloud/widgets/mini_player.dart';
 import 'package:personalcloud/widgets/enhanced_dialogs.dart';
+import 'package:personalcloud/widgets/home_clock.dart';
 import 'calendar_screen.dart';
 import 'category_detail_screen.dart';
 import 'category_forgot_password_screen.dart';
 import 'hidden_folder_screen.dart';
 import 'hidden_folder_forgot_password_screen.dart';
+import 'password_manager/password_list_screen.dart';
+import 'contact_manager/contact_list_screen.dart';
 import 'settings_screen.dart';
 import '../services/auth_service.dart';
 import '../services/firestore_service.dart';
 import '../services/r2_service.dart';
+import 'package:personalcloud/screens/purchase_storage_screen.dart';
+import 'package:personalcloud/screens/admin_panel_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -71,12 +74,28 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _navigateToCategory(CategoryModel category) {
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (context) => CategoryDetailScreen(category: category),
-      ),
-    );
+    if (category.type == CategoryType.password) {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (context) => PasswordListScreen(category: category),
+        ),
+      );
+    } else if (category.type == CategoryType.contact) {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (context) => ContactListScreen(category: category),
+        ),
+      );
+    } else {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (context) => CategoryDetailScreen(category: category),
+        ),
+      );
+    }
   }
 
   void _handleForgotPassword(CategoryModel category) async {
@@ -542,39 +561,15 @@ class _HomeScreenState extends State<HomeScreen> {
                         color: const Color(0xFFF7F8FC),
                         borderRadius: BorderRadius.circular(20),
                       ),
-                      child: StreamBuilder<List<FileModel>>(
-                        stream: _firestoreService.getFiles(user.uid),
-                        builder: (context, snapshot) {
+                      child: FutureBuilder<Map<String, int>>(
+                        future: _firestoreService.getUserStorageInfo(user.uid),
+                        builder: (context, storageSnapshot) {
                           int totalBytes = 0;
-                          int fileCount = 0;
+                          int maxBytes = 100 * 1024 * 1024; // Default 100MB
 
-                          if (snapshot.hasData) {
-                            final files = snapshot.data!;
-                            fileCount = files.length;
-                            for (var file in files) {
-                              // We need to store exact bytes for total calculation ideally,
-                              // but `size` in FileModel is a formatted string (bad design choice previously made).
-                              // However, for now we can't easily reverse it accurately.
-                              // Wait, FileModel ONLY has formatted size string?
-                              // Let's check FileModel. Yes: "final String size".
-                              // This makes accurate calc impossible without refactoring FileModel or storing raw bytes.
-                              //
-                              // Workaround: We will just count items for now or try to parse the string roughly.
-                              // "10.2 MB".
-                              // Let's rely on file count for precision and "Approx Usage" if parsing.
-
-                              final parts = file.size.split(' ');
-                              if (parts.length == 2) {
-                                double val = double.tryParse(parts[0]) ?? 0;
-                                String unit = parts[1].toUpperCase();
-                                int multiplier = 1;
-                                if (unit == 'KB') multiplier = 1024;
-                                if (unit == 'MB') multiplier = 1024 * 1024;
-                                if (unit == 'GB')
-                                  multiplier = 1024 * 1024 * 1024;
-                                totalBytes += (val * multiplier).toInt();
-                              }
-                            }
+                          if (storageSnapshot.hasData) {
+                            totalBytes = storageSnapshot.data!['usedStorage']!;
+                            maxBytes = storageSnapshot.data!['maxStorage']!;
                           }
 
                           return Column(
@@ -610,9 +605,9 @@ class _HomeScreenState extends State<HomeScreen> {
                                     ],
                                   ),
                                   Text(
-                                    _formatBytes(totalBytes, 2),
+                                    '${_formatBytes(totalBytes, 1)} / ${_formatBytes(maxBytes, 0)}',
                                     style: const TextStyle(
-                                      fontSize: 16,
+                                      fontSize: 14,
                                       fontWeight: FontWeight.bold,
                                       color: Colors.blue,
                                     ),
@@ -621,26 +616,43 @@ class _HomeScreenState extends State<HomeScreen> {
                               ),
                               const SizedBox(height: 16),
                               LinearProgressIndicator(
-                                value:
-                                    totalBytes /
-                                    (10 *
-                                        1024 *
-                                        1024 *
-                                        1024), // Assuming 10GB limit example
+                                value: totalBytes / maxBytes,
                                 backgroundColor: Colors.blue.withOpacity(0.1),
-                                valueColor: const AlwaysStoppedAnimation<Color>(
-                                  Colors.blue,
+                                valueColor: AlwaysStoppedAnimation<Color>(
+                                  (totalBytes / maxBytes) > 0.9
+                                      ? Colors.red
+                                      : Colors.blue,
                                 ),
                                 borderRadius: BorderRadius.circular(10),
                                 minHeight: 8,
                               ),
-                              const SizedBox(height: 12),
-                              Text(
-                                '$fileCount files stored',
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  color: Colors.grey[500],
-                                  fontWeight: FontWeight.w500,
+                              const SizedBox(height: 16),
+                              SizedBox(
+                                width: double.infinity,
+                                child: ElevatedButton.icon(
+                                  onPressed: () {
+                                    Navigator.pop(context);
+                                    Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (_) =>
+                                            const PurchaseStorageScreen(),
+                                      ),
+                                    );
+                                  },
+                                  icon: const Icon(
+                                    Icons.upgrade_rounded,
+                                    size: 20,
+                                  ),
+                                  label: const Text('Upgrade Storage'),
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: Colors.blue.shade700,
+                                    foregroundColor: Colors.white,
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                    elevation: 0,
+                                  ),
                                 ),
                               ),
                             ],
@@ -652,6 +664,23 @@ class _HomeScreenState extends State<HomeScreen> {
                     const SizedBox(height: 24),
 
                     // Options
+                    if (_authService.isAdmin) ...[
+                      _buildProfileOption(
+                        icon: Icons.admin_panel_settings_outlined,
+                        title: 'Admin Panel',
+                        color: Colors.blue.shade800,
+                        onTap: () {
+                          Navigator.pop(context);
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (context) => const AdminPanelScreen(),
+                            ),
+                          );
+                        },
+                      ),
+                      const SizedBox(height: 16),
+                    ],
                     _buildProfileOption(
                       icon: Icons.settings_outlined,
                       title: 'Settings',
@@ -736,409 +765,368 @@ class _HomeScreenState extends State<HomeScreen> {
 
     return Scaffold(
       backgroundColor: const Color(0xFFF7F8FC),
-      body: SafeArea(
-        child: CustomScrollView(
-          slivers: [
-            SliverAppBar(
-              floating: true,
-              backgroundColor: Colors.transparent,
-              elevation: 0,
-              centerTitle: false,
-              title: Padding(
-                padding: const EdgeInsets.only(left: 8.0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'Personal Cloud',
-                      style: TextStyle(
-                        color: Colors.black87,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 26,
-                      ),
-                    ),
-                    if (user?.displayName != null)
-                      Text(
-                        'Welcome, ${user!.displayName!.split(' ')[0]}',
+      body: GestureDetector(
+        onHorizontalDragEnd: (details) {
+          // Swipe Left to open Calendar & Notes
+          if (details.primaryVelocity! < 0) {
+            Navigator.push(
+              context,
+              PageRouteBuilder(
+                pageBuilder: (context, animation, secondaryAnimation) =>
+                    const CalendarScreen(),
+                transitionsBuilder:
+                    (context, animation, secondaryAnimation, child) {
+                      const begin = Offset(1.0, 0.0);
+                      const end = Offset.zero;
+                      const curve = Curves.easeInOutCubic;
+
+                      var tween = Tween(
+                        begin: begin,
+                        end: end,
+                      ).chain(CurveTween(curve: curve));
+
+                      return SlideTransition(
+                        position: animation.drive(tween),
+                        child: child,
+                      );
+                    },
+              ),
+            );
+          }
+        },
+        child: SafeArea(
+          child: CustomScrollView(
+            slivers: [
+              SliverAppBar(
+                floating: true,
+                backgroundColor: Colors.transparent,
+                elevation: 0,
+                centerTitle: false,
+                title: Padding(
+                  padding: const EdgeInsets.only(left: 8.0),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'CloudGuard',
                         style: TextStyle(
-                          color: Colors.grey[600],
-                          fontSize: 14,
-                          fontWeight: FontWeight.w500,
+                          color: Colors.black87,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 26,
                         ),
                       ),
-                  ],
-                ),
-              ),
-              actions: [
-                ScaleTap(
-                  onTap: () =>
-                      user != null ? _showProfileSheet(context, user) : null,
-                  child: Container(
-                    margin: const EdgeInsets.only(right: 20),
-                    padding: const EdgeInsets.all(2),
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: Colors.blueAccent.withOpacity(0.5),
-                        width: 2,
-                      ),
-                    ),
-                    child: CircleAvatar(
-                      radius: 18,
-                      backgroundColor: Colors.blueAccent.withOpacity(0.1),
-                      backgroundImage: user?.photoURL != null
-                          ? NetworkImage(user!.photoURL!)
-                          : null,
-                      child: user?.photoURL == null
-                          ? Text(
-                              user?.displayName
-                                      ?.substring(0, 1)
-                                      .toUpperCase() ??
-                                  'U',
-                              style: const TextStyle(
-                                color: Colors.blueAccent,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            )
-                          : null,
-                    ),
+                      if (user?.displayName != null)
+                        Text(
+                          'Welcome, ${user!.displayName!.split(' ')[0]}',
+                          style: TextStyle(
+                            color: Colors.grey[600],
+                            fontSize: 14,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                    ],
                   ),
                 ),
-              ],
-            ),
-            SliverToBoxAdapter(
-              child: StreamBuilder(
-                stream: Stream.periodic(const Duration(seconds: 1)),
-                builder: (context, snapshot) {
-                  final now = DateTime.now();
-                  final dateStr = DateFormat('EEEE, d MMMM').format(now);
-                  final timeStr = DateFormat('hh:mm a').format(now);
+                actions: [
+                  ScaleTap(
+                    onTap: () =>
+                        user != null ? _showProfileSheet(context, user) : null,
+                    child: Container(
+                      margin: const EdgeInsets.only(right: 20),
+                      padding: const EdgeInsets.all(2),
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: Colors.blueAccent.withOpacity(0.5),
+                          width: 2,
+                        ),
+                      ),
+                      child: CircleAvatar(
+                        radius: 18,
+                        backgroundColor: Colors.blueAccent.withOpacity(0.1),
+                        backgroundImage: user?.photoURL != null
+                            ? NetworkImage(user!.photoURL!)
+                            : null,
+                        child: user?.photoURL == null
+                            ? Text(
+                                user?.displayName
+                                        ?.substring(0, 1)
+                                        .toUpperCase() ??
+                                    'U',
+                                style: const TextStyle(
+                                  color: Colors.blueAccent,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              )
+                            : null,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              SliverToBoxAdapter(
+                child: const HomeClock()
+                    .animate()
+                    .fadeIn(duration: 500.ms)
+                    .slideY(begin: -0.2, end: 0),
+              ),
 
-                  return Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
-                    child: GestureDetector(
-                      onTap: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (context) => const CalendarScreen(),
-                          ),
-                        );
-                      },
-                      child: Container(
+              // Important Dates Section (Today Only)
+              SliverToBoxAdapter(
+                child: StreamBuilder<List<ImportantDateModel>>(
+                  stream: _firestoreService.getImportantDates(user.uid),
+                  builder: (context, snapshot) {
+                    if (!snapshot.hasData || snapshot.data!.isEmpty) {
+                      return const SizedBox.shrink();
+                    }
+
+                    final now = DateTime.now();
+                    final tomorrow = now.add(const Duration(days: 1));
+                    final allDates = snapshot.data!;
+
+                    final todayDates = allDates.where((d) {
+                      return d.date.month == now.month && d.date.day == now.day;
+                    }).toList();
+
+                    final tomorrowDates = allDates.where((d) {
+                      return d.date.month == tomorrow.month &&
+                          d.date.day == tomorrow.day;
+                    }).toList();
+
+                    if (todayDates.isEmpty && tomorrowDates.isEmpty) {
+                      return const SizedBox.shrink();
+                    }
+
+                    // Local helper for building date cards
+                    Widget buildDateCard(
+                      ImportantDateModel date,
+                      bool isToday,
+                    ) {
+                      IconData icon = Icons.event;
+                      Color color = Colors.blue;
+
+                      if (date.type == 'Birthday') {
+                        icon = Icons.cake;
+                        color = Colors.pink;
+                      } else if (date.type == 'Anniversary') {
+                        icon = Icons.favorite;
+                        color = Colors.red;
+                      } else {
+                        icon = Icons.star;
+                        color = Colors.amber;
+                      }
+
+                      return Container(
+                        margin: const EdgeInsets.only(bottom: 8),
                         padding: const EdgeInsets.symmetric(
                           horizontal: 16,
-                          vertical: 10,
+                          vertical: 12,
                         ),
                         decoration: BoxDecoration(
                           color: Colors.white,
-                          borderRadius: BorderRadius.circular(16),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: color.withOpacity(0.2),
+                            width: 1,
+                          ),
                           boxShadow: [
                             BoxShadow(
-                              color: Colors.black.withOpacity(0.02),
-                              blurRadius: 10,
-                              offset: const Offset(0, 4),
+                              color: color.withOpacity(0.05),
+                              blurRadius: 8,
+                              offset: const Offset(0, 2),
                             ),
                           ],
                         ),
                         child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Row(
-                              children: [
-                                Icon(
-                                  Icons.calendar_today_outlined,
-                                  size: 16,
-                                  color: Colors.blueAccent.withOpacity(0.7),
-                                ),
-                                const SizedBox(width: 8),
-                                Text(
-                                  dateStr,
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w600,
-                                    color: Colors.grey[700],
-                                  ),
-                                ),
-                              ],
+                            Container(
+                              padding: const EdgeInsets.all(6),
+                              decoration: BoxDecoration(
+                                color: color.withOpacity(0.1),
+                                shape: BoxShape.circle,
+                              ),
+                              child: Icon(icon, size: 16, color: color),
                             ),
-                            Row(
-                              children: [
-                                Icon(
-                                  Icons.access_time_rounded,
-                                  size: 16,
-                                  color: Colors.orange.withOpacity(0.7),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Text(
+                                date.title,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 14,
+                                  color: Colors.black87,
                                 ),
-                                const SizedBox(width: 8),
-                                Text(
-                                  timeStr,
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w600,
-                                    color: Colors.grey[700],
-                                  ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: color.withOpacity(0.1),
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Text(
+                                date.type,
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.bold,
+                                  color: color,
                                 ),
-                              ],
+                              ),
                             ),
                           ],
                         ),
-                      ),
-                    ),
-                  );
-                },
-              ).animate().fadeIn(duration: 500.ms).slideY(begin: -0.2, end: 0),
-            ),
-
-            // Important Dates Section (Today Only)
-            SliverToBoxAdapter(
-              child: StreamBuilder<List<ImportantDateModel>>(
-                stream: _firestoreService.getImportantDates(user.uid),
-                builder: (context, snapshot) {
-                  if (!snapshot.hasData || snapshot.data!.isEmpty) {
-                    return const SizedBox.shrink();
-                  }
-
-                  final now = DateTime.now();
-                  final tomorrow = now.add(const Duration(days: 1));
-                  final allDates = snapshot.data!;
-
-                  final todayDates = allDates.where((d) {
-                    return d.date.month == now.month && d.date.day == now.day;
-                  }).toList();
-
-                  final tomorrowDates = allDates.where((d) {
-                    return d.date.month == tomorrow.month &&
-                        d.date.day == tomorrow.day;
-                  }).toList();
-
-                  if (todayDates.isEmpty && tomorrowDates.isEmpty) {
-                    return const SizedBox.shrink();
-                  }
-
-                  // Local helper for building date cards
-                  Widget buildDateCard(ImportantDateModel date, bool isToday) {
-                    IconData icon = Icons.event;
-                    Color color = Colors.blue;
-
-                    if (date.type == 'Birthday') {
-                      icon = Icons.cake;
-                      color = Colors.pink;
-                    } else if (date.type == 'Anniversary') {
-                      icon = Icons.favorite;
-                      color = Colors.red;
-                    } else {
-                      icon = Icons.star;
-                      color = Colors.amber;
+                      );
                     }
 
-                    return Container(
-                      margin: const EdgeInsets.only(bottom: 8),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 12,
-                      ),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: color.withOpacity(0.2),
-                          width: 1,
-                        ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: color.withOpacity(0.05),
-                            blurRadius: 8,
-                            offset: const Offset(0, 2),
-                          ),
-                        ],
-                      ),
-                      child: Row(
+                    return Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Container(
-                            padding: const EdgeInsets.all(6),
-                            decoration: BoxDecoration(
-                              color: color.withOpacity(0.1),
-                              shape: BoxShape.circle,
-                            ),
-                            child: Icon(icon, size: 16, color: color),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Text(
-                              date.title,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w600,
-                                fontSize: 14,
-                                color: Colors.black87,
-                              ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 4,
-                            ),
-                            decoration: BoxDecoration(
-                              color: color.withOpacity(0.1),
-                              borderRadius: BorderRadius.circular(6),
-                            ),
-                            child: Text(
-                              date.type,
+                          if (todayDates.isNotEmpty) ...[
+                            const Text(
+                              "Today's Special",
                               style: TextStyle(
-                                fontSize: 10,
-                                fontWeight: FontWeight.bold,
-                                color: color,
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                                color: Colors.grey,
+                                letterSpacing: 0.5,
                               ),
                             ),
-                          ),
+                            const SizedBox(height: 8),
+                            ...todayDates.map((d) => buildDateCard(d, true)),
+                            const SizedBox(height: 16),
+                          ],
+                          if (tomorrowDates.isNotEmpty) ...[
+                            const Text(
+                              "Upcoming Specials",
+                              style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                                color: Colors.grey,
+                                letterSpacing: 0.5,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            ...tomorrowDates.map(
+                              (d) => buildDateCard(d, false),
+                            ),
+                          ],
                         ],
+                      ),
+                    );
+                  },
+                ),
+              ),
+
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 24, 20, 10),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        'Categories',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w600,
+                          color: Colors.grey[800],
+                        ),
+                      ),
+                      ScaleTap(
+                        onTap: _showAddCategorySheet,
+                        child: Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            shape: BoxShape.circle,
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withOpacity(0.05),
+                                blurRadius: 5,
+                              ),
+                            ],
+                          ),
+                          child: const Icon(
+                            Icons.add,
+                            color: Color(0xFF6C63FF),
+                            size: 20,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              StreamBuilder<List<CategoryModel>>(
+                stream: _firestoreService.getCategories(user.uid),
+                builder: (context, snapshot) {
+                  if (snapshot.connectionState == ConnectionState.waiting) {
+                    return const SliverToBoxAdapter(
+                      child: Center(child: CircularProgressIndicator()),
+                    );
+                  }
+
+                  if (snapshot.hasError) {
+                    return SliverToBoxAdapter(
+                      child: Center(child: Text('Error: ${snapshot.error}')),
+                    );
+                  }
+
+                  final categories = snapshot.data ?? [];
+
+                  if (categories.isEmpty) {
+                    return const SliverToBoxAdapter(
+                      child: Padding(
+                        padding: EdgeInsets.all(20.0),
+                        child: Center(
+                          child: Text("No categories found. Create one!"),
+                        ),
                       ),
                     );
                   }
 
-                  return Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        if (todayDates.isNotEmpty) ...[
-                          const Text(
-                            "Today's Special",
-                            style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w600,
-                              color: Colors.grey,
-                              letterSpacing: 0.5,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          ...todayDates.map((d) => buildDateCard(d, true)),
-                          const SizedBox(height: 16),
-                        ],
-                        if (tomorrowDates.isNotEmpty) ...[
-                          const Text(
-                            "Upcoming Specials",
-                            style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w600,
-                              color: Colors.grey,
-                              letterSpacing: 0.5,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          ...tomorrowDates.map((d) => buildDateCard(d, false)),
-                        ],
-                      ],
+                  return SliverPadding(
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    sliver: SliverList(
+                      delegate: SliverChildBuilderDelegate((context, index) {
+                        final category = categories[index];
+
+                        return CategoryCard(
+                              title: category.title,
+                              icon: category.icon,
+                              color: category.color,
+                              subtitle: category.subtitle,
+                              hasHiddenFolder: category.hasHiddenFolder,
+                              onTap: () {
+                                if (category.password != null &&
+                                    category.password!.isNotEmpty) {
+                                  _showPasswordDialog(category);
+                                } else {
+                                  _navigateToCategory(category);
+                                }
+                              },
+                              onLongPress: () {
+                                _showHiddenFolderOptions(category);
+                              },
+                            )
+                            .animate()
+                            .fadeIn(duration: 400.ms, delay: (100 * index).ms)
+                            .slideX(begin: 0.1, end: 0);
+                      }, childCount: categories.length),
                     ),
                   );
                 },
               ),
-            ),
-
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 24, 20, 10),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      'Categories',
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w600,
-                        color: Colors.grey[800],
-                      ),
-                    ),
-                    ScaleTap(
-                      onTap: _showAddCategorySheet,
-                      child: Container(
-                        padding: const EdgeInsets.all(8),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          shape: BoxShape.circle,
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withOpacity(0.05),
-                              blurRadius: 5,
-                            ),
-                          ],
-                        ),
-                        child: const Icon(
-                          Icons.add,
-                          color: Color(0xFF6C63FF),
-                          size: 20,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            StreamBuilder<List<CategoryModel>>(
-              stream: _firestoreService.getCategories(user.uid),
-              builder: (context, snapshot) {
-                if (snapshot.connectionState == ConnectionState.waiting) {
-                  return const SliverToBoxAdapter(
-                    child: Center(child: CircularProgressIndicator()),
-                  );
-                }
-
-                if (snapshot.hasError) {
-                  return SliverToBoxAdapter(
-                    child: Center(child: Text('Error: ${snapshot.error}')),
-                  );
-                }
-
-                final categories = snapshot.data ?? [];
-
-                if (categories.isEmpty) {
-                  return const SliverToBoxAdapter(
-                    child: Padding(
-                      padding: EdgeInsets.all(20.0),
-                      child: Center(
-                        child: Text("No categories found. Create one!"),
-                      ),
-                    ),
-                  );
-                }
-
-                return SliverPadding(
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
-                  sliver: SliverList(
-                    delegate: SliverChildBuilderDelegate((context, index) {
-                      final category = categories[index];
-
-                      return CategoryCard(
-                            title: category.title,
-                            icon: category.icon,
-                            color: category.color,
-                            subtitle: category.subtitle,
-                            hasHiddenFolder: category.hasHiddenFolder,
-                            onTap: () {
-                              if (category.password != null &&
-                                  category.password!.isNotEmpty) {
-                                _showPasswordDialog(category);
-                              } else {
-                                _navigateToCategory(category);
-                              }
-                            },
-                            onLongPress: () {
-                              _showHiddenFolderOptions(category);
-                            },
-                          )
-                          .animate()
-                          .fadeIn(duration: 400.ms, delay: (100 * index).ms)
-                          .slideX(begin: 0.1, end: 0);
-                    }, childCount: categories.length),
-                  ),
-                );
-              },
-            ),
-            const SliverToBoxAdapter(child: SizedBox(height: 100)),
-          ],
+              const SliverToBoxAdapter(child: SizedBox(height: 100)),
+            ],
+          ),
         ),
       ),
       bottomNavigationBar: const MiniPlayer(),

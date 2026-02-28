@@ -13,6 +13,12 @@ class AuthService {
   // Get current user
   User? get currentUser => _auth.currentUser;
 
+  // Admin Check
+  static const String adminEmail =
+      'baniarohan009@gmail.com'; // Admin set as requested
+
+  bool get isAdmin => currentUser?.email == adminEmail;
+
   // Sign in with Email and Password
   Future<UserCredential> signInWithEmail(String email, String password) async {
     try {

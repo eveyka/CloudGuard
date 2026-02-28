@@ -93,6 +93,12 @@ class _TrashScreenState extends State<TrashScreen> {
       // 2. Delete from Firestore
       await _firestoreService.deleteFile(user.uid, file.id);
 
+      // 3. Update storage usage (decrement)
+      int bytes = _parseSizeString(file.size);
+      if (bytes > 0) {
+        await _firestoreService.updateUsedStorage(user.uid, -bytes);
+      }
+
       if (mounted) {
         Navigator.pop(context); // Pop Loading
         ScaffoldMessenger.of(context).showSnackBar(
@@ -109,6 +115,20 @@ class _TrashScreenState extends State<TrashScreen> {
     }
   }
 
+  int _parseSizeString(String sizeStr) {
+    final parts = sizeStr.split(' ');
+    if (parts.length == 2) {
+      double val = double.tryParse(parts[0]) ?? 0;
+      String unit = parts[1].toUpperCase();
+      int multiplier = 1;
+      if (unit == 'KB') multiplier = 1024;
+      if (unit == 'MB') multiplier = 1024 * 1024;
+      if (unit == 'GB') multiplier = 1024 * 1024 * 1024;
+      return (val * multiplier).toInt();
+    }
+    return 0;
+  }
+
   FileType _mapCategoryTypeToFileType(CategoryType type) {
     switch (type) {
       case CategoryType.image:
@@ -116,6 +136,10 @@ class _TrashScreenState extends State<TrashScreen> {
       case CategoryType.music:
         return FileType.music;
       case CategoryType.document:
+        return FileType.document;
+      case CategoryType.password:
+      case CategoryType.contact:
+        // These types don't map to standard files, but returning document as fallback
         return FileType.document;
     }
   }
@@ -184,19 +208,28 @@ class _TrashScreenState extends State<TrashScreen> {
           }).toList();
 
           if (deletedFiles.isEmpty) {
-            return const Center(
+            return Center(
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(Icons.delete_outline, size: 64, color: Colors.grey),
-                  SizedBox(height: 16),
-                  Text(
-                    'Trash is Empty',
+                  Icon(
+                    Icons.delete_outline,
+                    size: 64,
+                    color: Colors.red.withOpacity(0.5),
+                  ),
+                  const SizedBox(height: 16),
+                  const Text(
+                    'No Items in Trash',
                     style: TextStyle(
                       fontSize: 18,
                       color: Colors.grey,
                       fontWeight: FontWeight.w500,
                     ),
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'Items you delete will appear here',
+                    style: TextStyle(color: Colors.grey),
                   ),
                 ],
               ),

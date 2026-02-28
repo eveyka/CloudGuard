@@ -76,6 +76,19 @@ class CloudflareR2Service {
     return R2UploadResult(downloadUrl: url, objectName: objectName);
   }
 
+  Future<String> getPresignedUrl(String objectName) async {
+    try {
+      return await _minio.presignedGetObject(
+        _bucketName,
+        objectName,
+        expires: 60 * 60 * 24 * 7, // 7 days
+      );
+    } catch (e) {
+      print('Error generating presigned URL: $e');
+      rethrow;
+    }
+  }
+
   Future<void> deleteFile(String objectName) async {
     try {
       await _minio.removeObject(_bucketName, objectName);

@@ -18,6 +18,7 @@ import 'package:dio/dio.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:gal/gal.dart';
+import 'package:personalcloud/screens/purchase_storage_screen.dart';
 
 class CategoryDetailScreen extends StatefulWidget {
   final CategoryModel category;
@@ -228,6 +229,45 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
       final user = _authService.currentUser;
       if (user == null) return;
 
+      // --- Storage Check ---
+      final storageInfo = await _firestoreService.getUserStorageInfo(user.uid);
+      final used = storageInfo['usedStorage']!;
+      final max = storageInfo['maxStorage']!;
+
+      if (used + fileSize > max) {
+        if (context.mounted) {
+          showDialog(
+            context: context,
+            builder: (context) => AlertDialog(
+              title: const Text('Storage Limit Reached'),
+              content: Text(
+                'You are trying to upload ${_formatBytes(fileSize, 2)}, but you only have ${_formatBytes(max - used, 2)} free. Upgrade your storage to continue.',
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('Cancel'),
+                ),
+                ElevatedButton(
+                  onPressed: () {
+                    Navigator.pop(context);
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const PurchaseStorageScreen(),
+                      ),
+                    );
+                  },
+                  child: const Text('Upgrade Storage'),
+                ),
+              ],
+            ),
+          );
+        }
+        return;
+      }
+      // ----------------------
+
       // 1. Upload to R2
       final uploadResult = await _r2Service.uploadFile(
         file,
@@ -251,6 +291,9 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
       );
 
       await _firestoreService.addFile(user.uid, newFile);
+
+      // 3. Update storage usage in Firestore
+      await _firestoreService.updateUsedStorage(user.uid, fileSize);
 
       if (context.mounted) {
         ScaffoldMessenger.of(context).hideCurrentSnackBar();
@@ -429,7 +472,18 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
   }
 
   Future<void> _downloadFile(BuildContext context, FileModel file) async {
-    if (file.downloadUrl == null) {
+    String? downloadUrl = file.downloadUrl;
+    // Always try to get a fresh URL first
+    try {
+      if (file.path.isNotEmpty) {
+        downloadUrl = await _r2Service.getPresignedUrl(file.path);
+      }
+    } catch (e) {
+      print('Failed to get fresh URL: $e');
+      // Fallback to stored URL if available
+    }
+
+    if (downloadUrl == null) {
       if (mounted) {
         EnhancedDialog.showErrorSnackbar(context, 'File URL not found');
       }
@@ -509,7 +563,7 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
       final savePath = '${directory.path}/${file.name}';
 
       // 3. Download using Dio
-      await Dio().download(file.downloadUrl!, savePath);
+      await Dio().download(downloadUrl, savePath);
 
       // 4. Save to Gallery if Image (Optional enhancement)
       if (_isImage(file)) {
@@ -1162,21 +1216,49 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
 
   Widget _buildFileLeading(FileModel file) {
     // If it's an image, show thumbnail
-    if (_isImage(file) &&
-        (file.downloadUrl != null || file.localFile != null)) {
-      return Container(
-        width: 48,
-        height: 48,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(8),
-          color: Colors.grey[100],
-          image: DecorationImage(
-            image: file.localFile != null
-                ? FileImage(file.localFile!) as ImageProvider
-                : NetworkImage(file.downloadUrl!),
-            fit: BoxFit.cover,
+    if (_isImage(file) && (file.path.isNotEmpty || file.localFile != null)) {
+      if (file.localFile != null) {
+        return Container(
+          width: 48,
+          height: 48,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(8),
+            color: Colors.grey[100],
+            image: DecorationImage(
+              image: FileImage(file.localFile!),
+              fit: BoxFit.cover,
+            ),
           ),
-        ),
+        );
+      }
+
+      return FutureBuilder<String>(
+        future: _r2Service.getPresignedUrl(file.path),
+        builder: (context, snapshot) {
+          if (snapshot.hasData) {
+            return Container(
+              width: 48,
+              height: 48,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(8),
+                color: Colors.grey[100],
+                image: DecorationImage(
+                  image: NetworkImage(snapshot.data!),
+                  fit: BoxFit.cover,
+                ),
+              ),
+            );
+          }
+          return Container(
+            width: 48,
+            height: 48,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(8),
+              color: Colors.grey[200],
+            ),
+            child: const Icon(Icons.image, size: 20, color: Colors.grey),
+          );
+        },
       );
     }
 
@@ -1215,35 +1297,50 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
   Widget _buildEmptyState() {
     IconData icon;
     String text;
+    String subText;
+    Color iconColor;
 
     switch (widget.category.type) {
       case CategoryType.image:
-        icon = Icons.image_not_supported_outlined;
-        text = 'No images found';
+        icon = widget.category.icon;
+        text = 'No Images Saved Yet';
+        subText = 'Tap + to upload a new image';
         break;
       case CategoryType.music:
-        icon = Icons.music_off_outlined;
-        text = 'No music found';
+        icon = widget.category.icon;
+        text = 'No Music Saved Yet';
+        subText = 'Tap + to add new music';
         break;
       default:
-        icon = Icons.folder_open_outlined;
-        text = 'No documents found';
+        icon = widget.category.icon;
+        text = 'No Documents Saved Yet';
+        subText = 'Tap + to upload a new document';
     }
+
+    // Use category color if available, else standard grey
+    iconColor = widget.category.color;
 
     return Center(
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(icon, size: 64, color: Colors.grey[400]),
+          Icon(
+            icon,
+            size: 64,
+            // Using withOpacity/withValues for the faded effect
+            color: iconColor.withOpacity(0.5),
+          ),
           const SizedBox(height: 16),
           Text(
             text,
-            style: TextStyle(
-              fontSize: 16,
-              color: Colors.grey[600],
+            style: const TextStyle(
+              fontSize: 18,
               fontWeight: FontWeight.w500,
+              color: Colors.grey,
             ),
           ),
+          const SizedBox(height: 8),
+          Text(subText, style: const TextStyle(color: Colors.grey)),
         ],
       ),
     );
@@ -1427,10 +1524,39 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                                         ),
                                       ],
                                     )
-                                  : Image.network(
-                                      file.downloadUrl!,
-                                      fit: BoxFit.cover,
-                                      width: double.infinity,
+                                  : FutureBuilder<String>(
+                                      future: _r2Service.getPresignedUrl(
+                                        file.path,
+                                      ),
+                                      builder: (context, snapshot) {
+                                        if (snapshot.hasData) {
+                                          return Image.network(
+                                            snapshot.data!,
+                                            fit: BoxFit.cover,
+                                            width: double.infinity,
+                                            loadingBuilder: (context, child, loadingProgress) {
+                                              if (loadingProgress == null)
+                                                return child;
+                                              return Center(
+                                                child: CircularProgressIndicator(
+                                                  value:
+                                                      loadingProgress
+                                                              .expectedTotalBytes !=
+                                                          null
+                                                      ? loadingProgress
+                                                                .cumulativeBytesLoaded /
+                                                            loadingProgress
+                                                                .expectedTotalBytes!
+                                                      : null,
+                                                ),
+                                              );
+                                            },
+                                          );
+                                        }
+                                        return const Center(
+                                          child: CircularProgressIndicator(),
+                                        );
+                                      },
                                     ),
                             ),
                           )

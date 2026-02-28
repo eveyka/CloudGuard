@@ -577,12 +577,21 @@ class _CalendarScreenState extends State<CalendarScreen>
                 Icon(
                   Icons.lightbulb_outline,
                   size: 64,
-                  color: Colors.grey[300],
+                  color: Colors.orange.withOpacity(0.5),
                 ),
                 const SizedBox(height: 16),
-                Text(
-                  'Notes you add appear here',
-                  style: TextStyle(color: Colors.grey[600], fontSize: 16),
+                const Text(
+                  'No Notes Saved Yet',
+                  style: TextStyle(
+                    fontSize: 18,
+                    color: Colors.grey,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'Tap + to add a new note',
+                  style: TextStyle(color: Colors.grey),
                 ),
               ],
             ),
@@ -1247,10 +1256,30 @@ class _CalendarScreenState extends State<CalendarScreen>
           return const Center(child: CircularProgressIndicator());
         }
         if (!snapshot.hasData || snapshot.data!.isEmpty) {
-          return const Center(
-            child: Text(
-              'No important dates added',
-              style: TextStyle(color: Colors.grey),
+          return Center(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  Icons.event_busy_outlined,
+                  size: 64,
+                  color: Colors.blue.withOpacity(0.5),
+                ),
+                const SizedBox(height: 16),
+                const Text(
+                  'No Important Dates',
+                  style: TextStyle(
+                    fontSize: 18,
+                    color: Colors.grey,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'Tap + to save a date',
+                  style: TextStyle(color: Colors.grey),
+                ),
+              ],
             ),
           );
         }
