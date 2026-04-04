@@ -8,18 +8,18 @@ import 'package:personalcloud/widgets/enhanced_dialogs.dart';
 import '../services/auth_service.dart';
 import '../services/firestore_service.dart';
 import '../services/r2_service.dart';
+import '../services/upload_quality_service.dart';
 import 'package:personalcloud/screens/image_viewer_screen.dart';
 import 'package:personalcloud/screens/music_player_screen.dart';
+import 'package:personalcloud/utils/app_router.dart';
 import 'package:path/path.dart' as path;
 import 'package:url_launcher/url_launcher.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 
 class HiddenFolderScreen extends StatefulWidget {
   final CategoryModel category;
 
-  const HiddenFolderScreen({
-    super.key,
-    required this.category,
-  });
+  const HiddenFolderScreen({super.key, required this.category});
 
   @override
   State<HiddenFolderScreen> createState() => _HiddenFolderScreenState();
@@ -45,7 +45,12 @@ class _HiddenFolderScreenState extends State<HiddenFolderScreen> {
       // Pick file based on category type
       if (widget.category.type == CategoryType.image) {
         final ImagePicker picker = ImagePicker();
-        final XFile? image = await picker.pickImage(source: ImageSource.gallery);
+        final XFile? image = await picker.pickImage(
+          source: ImageSource.gallery,
+          // imageQuality is intentionally NOT set here.
+          // Compression is handled by UploadQualityService.compressImageIfNeeded()
+          // so the user's quality preference (Original / Medium / Low) is fully respected.
+        );
         if (image != null) {
           fileToUpload = File(image.path);
           fileName = path.basename(image.path);
@@ -98,9 +103,17 @@ class _HiddenFolderScreenState extends State<HiddenFolderScreen> {
         return;
       }
 
-      // Upload to R2
+      // 1. Compress image if needed based on quality setting
+      final fileToUploadFinal =
+          await UploadQualityService.compressImageIfNeeded(
+            fileToUpload,
+            fileName,
+          );
+      final actualSize = await fileToUploadFinal.length();
+
+      // 2. Upload to R2
       final uploadResult = await _r2Service.uploadFile(
-        fileToUpload,
+        fileToUploadFinal,
         user.uid,
         customName.isNotEmpty ? customName : fileName,
       );
@@ -112,7 +125,7 @@ class _HiddenFolderScreenState extends State<HiddenFolderScreen> {
         path: uploadResult.downloadUrl,
         type: fileType,
         dateAdded: DateTime.now(),
-        size: _formatBytes(await fileToUpload.length()),
+        size: _formatBytes(actualSize),
         downloadUrl: uploadResult.downloadUrl,
         categoryId: widget.category.id,
         isHidden: true, // Mark as hidden
@@ -120,6 +133,9 @@ class _HiddenFolderScreenState extends State<HiddenFolderScreen> {
 
       // Save to Firestore
       await _firestoreService.addFile(user.uid, fileModel);
+
+      // Update storage usage in Firestore (using compressed size)
+      await _firestoreService.updateUsedStorage(user.uid, actualSize);
 
       if (mounted) {
         EnhancedDialog.showSuccessSnackbar(
@@ -153,28 +169,112 @@ class _HiddenFolderScreenState extends State<HiddenFolderScreen> {
       backgroundColor: Colors.transparent,
       builder: (context) => Container(
         decoration: const BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+          color: Color(0xFF1E1E2E), // Dark premium color
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            const SizedBox(height: 12),
+            Container(
+              width: 40,
+              height: 4,
+              decoration: BoxDecoration(
+                color: Colors.white24,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+            const SizedBox(height: 24),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 24),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          file.name,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          '${file.size}',
+                          style: const TextStyle(
+                            color: Colors.white54,
+                            fontSize: 13,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 20),
+            const Divider(color: Colors.white10, height: 1),
             ListTile(
-              leading: const Icon(Icons.edit, color: Colors.blue),
-              title: const Text('Rename'),
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 24,
+                vertical: 4,
+              ),
+              leading: Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: Colors.blue.withOpacity(0.15),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: const Icon(Icons.edit_rounded, color: Colors.blueAccent),
+              ),
+              title: const Text(
+                'Rename',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
               onTap: () {
                 Navigator.pop(context);
                 _showRenameDialog(file);
               },
             ),
             ListTile(
-              leading: const Icon(Icons.delete, color: Colors.red),
-              title: const Text('Delete Permanently'),
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 24,
+                vertical: 4,
+              ),
+              leading: Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: Colors.red.withOpacity(0.15),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: const Icon(
+                  Icons.delete_forever_rounded,
+                  color: Colors.redAccent,
+                ),
+              ),
+              title: const Text(
+                'Delete Permanently',
+                style: TextStyle(
+                  color: Colors.redAccent,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
               onTap: () {
                 Navigator.pop(context);
                 _confirmDelete(file);
               },
             ),
+            SizedBox(height: MediaQuery.of(context).padding.bottom + 16),
           ],
         ),
       ),
@@ -235,12 +335,8 @@ class _HiddenFolderScreenState extends State<HiddenFolderScreen> {
     if (file.type == FileType.image) {
       Navigator.push(
         context,
-        MaterialPageRoute(
-          builder: (context) => ImageViewerScreen(
-            file: file,
-            allImages: [],
-            initialIndex: 0,
-          ),
+        AppRouter.fade(
+          ImageViewerScreen(file: file, allImages: const [], initialIndex: 0),
         ),
       );
     } else if (file.type == FileType.music) {
@@ -276,17 +372,20 @@ class _HiddenFolderScreenState extends State<HiddenFolderScreen> {
     final user = _authService.currentUser;
     if (user == null) {
       return const Scaffold(
-        body: Center(child: Text('Please login')),
+        backgroundColor: Color(0xFF0F0F1A),
+        body: Center(
+          child: Text('Please login', style: TextStyle(color: Colors.white)),
+        ),
       );
     }
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF7F8FC),
+      backgroundColor: const Color(0xFF0F0F1A), // Deep navy background
       appBar: AppBar(
         elevation: 0,
         backgroundColor: Colors.transparent,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_rounded, color: Colors.black87),
+          icon: const Icon(Icons.arrow_back_ios_rounded, color: Colors.white),
           onPressed: () => Navigator.pop(context),
         ),
         title: Column(
@@ -301,18 +400,25 @@ class _HiddenFolderScreenState extends State<HiddenFolderScreen> {
                       colors: [Colors.amber.shade400, Colors.amber.shade700],
                     ),
                     borderRadius: BorderRadius.circular(8),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.amber.withOpacity(0.3),
+                        blurRadius: 8,
+                        offset: const Offset(0, 2),
+                      ),
+                    ],
                   ),
                   child: const Icon(
                     Icons.vpn_key_rounded,
                     color: Colors.white,
-                    size: 18,
+                    size: 16,
                   ),
                 ),
                 const SizedBox(width: 10),
                 const Text(
                   'Hidden Folder',
                   style: TextStyle(
-                    color: Colors.black87,
+                    color: Colors.white,
                     fontSize: 20,
                     fontWeight: FontWeight.bold,
                   ),
@@ -322,9 +428,9 @@ class _HiddenFolderScreenState extends State<HiddenFolderScreen> {
             const SizedBox(height: 2),
             Text(
               widget.category.title,
-              style: TextStyle(
+              style: const TextStyle(
                 fontSize: 13,
-                color: Colors.grey[600],
+                color: Colors.white54,
                 fontWeight: FontWeight.normal,
               ),
             ),
@@ -335,20 +441,29 @@ class _HiddenFolderScreenState extends State<HiddenFolderScreen> {
         stream: _firestoreService.getFiles(user.uid),
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator());
+            return const Center(
+              child: CircularProgressIndicator(color: Colors.amber),
+            );
           }
 
           if (snapshot.hasError) {
-            return Center(child: Text('Error: ${snapshot.error}'));
+            return Center(
+              child: Text(
+                'Error: ${snapshot.error}',
+                style: const TextStyle(color: Colors.red),
+              ),
+            );
           }
 
           // Filter only hidden files for this category
           final allFiles = snapshot.data ?? [];
           final hiddenFiles = allFiles
-              .where((file) =>
-                  file.isHidden &&
-                  !file.isDeleted &&
-                  file.categoryId == widget.category.id)
+              .where(
+                (file) =>
+                    file.isHidden &&
+                    !file.isDeleted &&
+                    file.categoryId == widget.category.id,
+              )
               .toList();
 
           hiddenFiles.sort((a, b) => b.dateAdded.compareTo(a.dateAdded));
@@ -361,33 +476,29 @@ class _HiddenFolderScreenState extends State<HiddenFolderScreen> {
                   Container(
                     padding: const EdgeInsets.all(32),
                     decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        colors: [Colors.amber.shade100, Colors.amber.shade200],
-                      ),
+                      color: Colors.amber.withOpacity(0.1),
                       shape: BoxShape.circle,
+                      border: Border.all(color: Colors.amber.withOpacity(0.2)),
                     ),
                     child: Icon(
                       Icons.folder_special_rounded,
                       size: 80,
-                      color: Colors.amber.shade700,
+                      color: Colors.amber.shade600,
                     ),
                   ),
                   const SizedBox(height: 24),
                   const Text(
                     'No Hidden Files',
                     style: TextStyle(
-                      fontSize: 20,
+                      fontSize: 22,
                       fontWeight: FontWeight.bold,
-                      color: Colors.black87,
+                      color: Colors.white,
                     ),
                   ),
                   const SizedBox(height: 8),
-                  Text(
+                  const Text(
                     'Upload files to keep them secure',
-                    style: TextStyle(
-                      fontSize: 14,
-                      color: Colors.grey[600],
-                    ),
+                    style: TextStyle(fontSize: 15, color: Colors.white54),
                   ),
                 ],
               ),
@@ -406,17 +517,46 @@ class _HiddenFolderScreenState extends State<HiddenFolderScreen> {
               itemCount: hiddenFiles.length,
               itemBuilder: (context, index) {
                 final file = hiddenFiles[index];
+                final String imageUrl = file.downloadUrl ?? file.path;
+
                 return GestureDetector(
                   onTap: () => _openFile(file),
                   onLongPress: () => _showFileOptions(file),
                   child: Container(
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(12),
-                      image: DecorationImage(
-                        image: NetworkImage(file.downloadUrl ?? file.path),
-                        fit: BoxFit.cover,
-                      ),
+                      color: Colors.white.withOpacity(0.05),
+                      border: Border.all(color: Colors.white.withOpacity(0.1)),
                     ),
+                    clipBehavior: Clip.antiAlias,
+                    child: imageUrl.isEmpty
+                        ? const Center(
+                            child: CircularProgressIndicator(
+                              color: Colors.amber,
+                              strokeWidth: 2,
+                            ),
+                          )
+                        : Hero(
+                            tag: file.id,
+                            child: CachedNetworkImage(
+                              imageUrl: imageUrl,
+                              cacheKey: file.path,
+                              fit: BoxFit.cover,
+                              placeholder: (context, url) => Container(
+                                color: Colors.white.withOpacity(0.05),
+                                child: const Center(
+                                  child: CircularProgressIndicator(
+                                    color: Colors.amber,
+                                    strokeWidth: 2,
+                                  ),
+                                ),
+                              ),
+                              errorWidget: (context, url, error) => const Icon(
+                                Icons.error_outline,
+                                color: Colors.red,
+                              ),
+                            ),
+                          ),
                   ),
                 );
               },
@@ -428,35 +568,105 @@ class _HiddenFolderScreenState extends State<HiddenFolderScreen> {
               itemCount: hiddenFiles.length,
               itemBuilder: (context, index) {
                 final file = hiddenFiles[index];
-                return Card(
-                  margin: const EdgeInsets.only(bottom: 12),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: ListTile(
-                    onTap: () => _openFile(file),
-                    onLongPress: () => _showFileOptions(file),
-                    leading: Container(
-                      padding: const EdgeInsets.all(10),
+                return Stack(
+                  children: [
+                    Container(
+                      margin: const EdgeInsets.only(bottom: 12),
                       decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          colors: [Colors.amber.shade400, Colors.amber.shade700],
+                        color: Colors.white.withOpacity(0.04),
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(
+                          color: Colors.white.withOpacity(0.08),
                         ),
-                        borderRadius: BorderRadius.circular(10),
                       ),
-                      child: Icon(
-                        file.type == FileType.music
-                            ? Icons.music_note_rounded
-                            : Icons.description_rounded,
-                        color: Colors.white,
+                      child: Material(
+                        color: Colors.transparent,
+                        borderRadius: BorderRadius.circular(16),
+                        child: InkWell(
+                          onTap: () => _openFile(file),
+                          onLongPress: () => _showFileOptions(file),
+                          borderRadius: BorderRadius.circular(16),
+                          child: Padding(
+                            padding: const EdgeInsets.all(12),
+                            child: Row(
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.all(12),
+                                  decoration: BoxDecoration(
+                                    gradient: LinearGradient(
+                                      colors: [
+                                        Colors.amber.shade400,
+                                        Colors.amber.shade700,
+                                      ],
+                                    ),
+                                    borderRadius: BorderRadius.circular(12),
+                                    boxShadow: [
+                                      BoxShadow(
+                                        color: Colors.amber.withOpacity(0.3),
+                                        blurRadius: 8,
+                                        offset: const Offset(0, 2),
+                                      ),
+                                    ],
+                                  ),
+                                  child: Icon(
+                                    file.type == FileType.music
+                                        ? Icons.music_note_rounded
+                                        : Icons.description_rounded,
+                                    color: Colors.white,
+                                    size: 24,
+                                  ),
+                                ),
+                                const SizedBox(width: 16),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        file.name,
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 16,
+                                          color: Colors.white,
+                                        ),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Row(
+                                        children: [
+                                          Icon(
+                                            Icons.sd_storage_rounded,
+                                            size: 12,
+                                            color: Colors.amber.shade300,
+                                          ),
+                                          const SizedBox(width: 4),
+                                          Text(
+                                            file.size,
+                                            style: const TextStyle(
+                                              color: Colors.white54,
+                                              fontSize: 13,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                IconButton(
+                                  icon: const Icon(
+                                    Icons.more_vert_rounded,
+                                    color: Colors.white54,
+                                  ),
+                                  onPressed: () => _showFileOptions(file),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
                       ),
                     ),
-                    title: Text(
-                      file.name,
-                      style: const TextStyle(fontWeight: FontWeight.w600),
-                    ),
-                    subtitle: Text(file.size),
-                  ),
+                  ],
                 );
               },
             );
@@ -464,12 +674,30 @@ class _HiddenFolderScreenState extends State<HiddenFolderScreen> {
         },
       ),
       floatingActionButton: _isUploading
-          ? const CircularProgressIndicator()
+          ? FloatingActionButton(
+              onPressed: null,
+              backgroundColor: Colors.amber.shade700,
+              child: const SizedBox(
+                width: 24,
+                height: 24,
+                child: CircularProgressIndicator(
+                  color: Colors.white,
+                  strokeWidth: 2,
+                ),
+              ),
+            )
           : FloatingActionButton.extended(
               onPressed: _pickAndUploadFile,
               backgroundColor: Colors.amber.shade600,
-              icon: const Icon(Icons.add_rounded),
-              label: const Text('Upload'),
+              elevation: 4,
+              icon: const Icon(Icons.add_rounded, color: Colors.white),
+              label: const Text(
+                'Upload',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
             ),
     );
   }

@@ -46,11 +46,12 @@ class HomeClock extends StatelessWidget {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: const Color(0xFF1E1E2E),
                 borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: Colors.white10),
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withOpacity(0.02),
+                    color: Colors.black.withOpacity(0.2),
                     blurRadius: 10,
                     offset: const Offset(0, 4),
                   ),
@@ -64,15 +65,15 @@ class HomeClock extends StatelessWidget {
                       Icon(
                         Icons.calendar_today_outlined,
                         size: 16,
-                        color: Colors.blueAccent.withOpacity(0.7),
+                        color: Colors.blueAccent,
                       ),
                       const SizedBox(width: 8),
                       Text(
                         dateStr,
-                        style: TextStyle(
+                        style: const TextStyle(
                           fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: Colors.grey[700],
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white,
                         ),
                       ),
                     ],
@@ -82,15 +83,15 @@ class HomeClock extends StatelessWidget {
                       Icon(
                         Icons.access_time_rounded,
                         size: 16,
-                        color: Colors.orange.withOpacity(0.7),
+                        color: Colors.orange,
                       ),
                       const SizedBox(width: 8),
                       Text(
                         timeStr,
-                        style: TextStyle(
+                        style: const TextStyle(
                           fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: Colors.grey[700],
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white,
                         ),
                       ),
                     ],

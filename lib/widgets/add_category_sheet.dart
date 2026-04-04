@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:personalcloud/models/category_model.dart';
+import 'package:personalcloud/utils/icon_helper.dart';
 
 class AddCategorySheet extends StatefulWidget {
-  const AddCategorySheet({super.key});
+  final CategoryModel? editingCategory;
+  
+  const AddCategorySheet({super.key, this.editingCategory});
 
   @override
   State<AddCategorySheet> createState() => _AddCategorySheetState();
@@ -12,6 +15,16 @@ class _AddCategorySheetState extends State<AddCategorySheet> {
   final TextEditingController _nameController = TextEditingController();
   CategoryType _selectedType = CategoryType.image;
   IconData _selectedIcon = Icons.folder;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.editingCategory != null) {
+      _nameController.text = widget.editingCategory!.title;
+      _selectedType = widget.editingCategory!.type;
+      _selectedIcon = widget.editingCategory!.icon;
+    }
+  }
 
   // A curated list of 100+ icons suitable for files/folders
   final List<IconData> _availableIcons = [
@@ -86,7 +99,7 @@ class _AddCategorySheetState extends State<AddCategorySheet> {
     return Container(
       padding: const EdgeInsets.all(24),
       decoration: const BoxDecoration(
-        color: Colors.white,
+        color: Color(0xFF1E1E2E), // Dark theme modal background
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       child: Column(
@@ -96,12 +109,12 @@ class _AddCategorySheetState extends State<AddCategorySheet> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text(
-                'Create New Category',
-                style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+               Text(
+                widget.editingCategory == null ? 'Create New Category' : 'Edit Category',
+                style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Colors.white),
               ),
               IconButton(
-                icon: const Icon(Icons.close),
+                icon: const Icon(Icons.close, color: Colors.white60),
                 onPressed: () => Navigator.pop(context),
               ),
             ],
@@ -115,13 +128,24 @@ class _AddCategorySheetState extends State<AddCategorySheet> {
               labelText: 'Category Name',
               hintText: 'e.g., Vacation 2024',
               filled: true,
-              fillColor: Colors.grey[50],
+              fillColor: Colors.white.withOpacity(0.05),
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
-                borderSide: BorderSide.none,
+                borderSide: const BorderSide(color: Colors.white12),
               ),
-              prefixIcon: const Icon(Icons.edit),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: const BorderSide(color: Colors.white12),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: const BorderSide(color: Color(0xFF6C63FF)),
+              ),
+              prefixIcon: const Icon(Icons.edit, color: Colors.white54),
+              hintStyle: const TextStyle(color: Colors.white30),
+              labelStyle: const TextStyle(color: Colors.white70),
             ),
+            style: const TextStyle(color: Colors.white),
             textCapitalization: TextCapitalization.words,
           ),
 
@@ -133,7 +157,7 @@ class _AddCategorySheetState extends State<AddCategorySheet> {
             style: TextStyle(
               fontSize: 14,
               fontWeight: FontWeight.w600,
-              color: Colors.grey,
+              color: Colors.white54,
             ),
           ),
           const SizedBox(height: 10),
@@ -165,7 +189,7 @@ class _AddCategorySheetState extends State<AddCategorySheet> {
             style: TextStyle(
               fontSize: 14,
               fontWeight: FontWeight.w600,
-              color: Colors.grey,
+              color: Colors.white54,
             ),
           ),
           const SizedBox(height: 10),
@@ -173,9 +197,9 @@ class _AddCategorySheetState extends State<AddCategorySheet> {
             height: 200, // Fixed height for scrollable grid
             child: Container(
               decoration: BoxDecoration(
-                color: Colors.grey[50],
+                color: Colors.white.withOpacity(0.05),
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: Colors.grey[200]!),
+                border: Border.all(color: Colors.white12),
               ),
               child: GridView.builder(
                 padding: const EdgeInsets.all(12),
@@ -203,12 +227,12 @@ class _AddCategorySheetState extends State<AddCategorySheet> {
                         borderRadius: BorderRadius.circular(8),
                         border: isSelected
                             ? null
-                            : Border.all(color: Colors.grey[300]!),
+                            : Border.all(color: Colors.white30!),
                       ),
                       child: Icon(
                         icon,
                         size: 20,
-                        color: isSelected ? Colors.white : Colors.grey[700],
+                        color: isSelected ? Colors.white : Colors.white60,
                       ),
                     ),
                   );
@@ -223,19 +247,40 @@ class _AddCategorySheetState extends State<AddCategorySheet> {
             onPressed: () {
               if (_nameController.text.trim().isEmpty) return;
 
-              Navigator.pop(
-                context,
-                CategoryModel(
-                  title: _nameController.text.trim(),
-                  icon: _selectedIcon,
-                  color: _selectedType == CategoryType.image
-                      ? Colors.blue
-                      : Colors.teal,
-                  subtitle:
-                      '0 ${_selectedType == CategoryType.image ? 'images' : 'files'}',
-                  type: _selectedType,
-                ),
-              );
+              final selectedIconName = IconHelper.getIconName(_selectedIcon);
+              
+              if (widget.editingCategory != null) {
+                // Return updated model
+                Navigator.pop(
+                  context,
+                  CategoryModel(
+                    id: widget.editingCategory!.id,
+                    title: _nameController.text.trim(),
+                    iconName: selectedIconName,
+                    color: widget.editingCategory!.color, // preserve existing color
+                    subtitle: widget.editingCategory!.subtitle, // preserve subtitle
+                    type: _selectedType,
+                    password: widget.editingCategory!.password,
+                    hasHiddenFolder: widget.editingCategory!.hasHiddenFolder,
+                    hiddenFolderPassword: widget.editingCategory!.hiddenFolderPassword,
+                    customSubcategories: widget.editingCategory!.customSubcategories,
+                  ),
+                );
+              } else {
+                Navigator.pop(
+                  context,
+                  CategoryModel(
+                    title: _nameController.text.trim(),
+                    iconName: selectedIconName,
+                    color: _selectedType == CategoryType.image
+                        ? Colors.blue
+                        : Colors.teal,
+                    subtitle:
+                        '0 ${_selectedType == CategoryType.image ? 'images' : 'files'}',
+                    type: _selectedType,
+                  ),
+                );
+              }
             },
             style: FilledButton.styleFrom(
               padding: const EdgeInsets.symmetric(vertical: 16),
@@ -244,9 +289,9 @@ class _AddCategorySheetState extends State<AddCategorySheet> {
                 borderRadius: BorderRadius.circular(12),
               ),
             ),
-            child: const Text(
-              'Create Category',
-              style: TextStyle(fontSize: 16),
+            child: Text(
+              widget.editingCategory == null ? 'Create Category' : 'Save Changes',
+              style: const TextStyle(fontSize: 16, color: Colors.white, fontWeight: FontWeight.bold),
             ),
           ),
           // Add extra padding for bottom safe area
@@ -265,11 +310,11 @@ class _AddCategorySheetState extends State<AddCategorySheet> {
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
           color: isSelected
-              ? const Color(0xFF6C63FF).withOpacity(0.1)
-              : Colors.grey[50],
+              ? const Color(0xFF6C63FF).withOpacity(0.15)
+              : Colors.white.withOpacity(0.05),
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
-            color: isSelected ? const Color(0xFF6C63FF) : Colors.grey[200]!,
+            color: isSelected ? const Color(0xFF6C63FF) : Colors.white12,
             width: isSelected ? 2 : 1,
           ),
         ),
@@ -278,14 +323,14 @@ class _AddCategorySheetState extends State<AddCategorySheet> {
           children: [
             Icon(
               icon,
-              color: isSelected ? const Color(0xFF6C63FF) : Colors.grey[600],
+              color: isSelected ? const Color(0xFF6C63FF) : Colors.white60,
               size: 20,
             ),
             const SizedBox(width: 8),
             Text(
               label,
               style: TextStyle(
-                color: isSelected ? const Color(0xFF6C63FF) : Colors.grey[600],
+                color: isSelected ? const Color(0xFF6C63FF) : Colors.white70,
                 fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
               ),
             ),

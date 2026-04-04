@@ -13,6 +13,12 @@ class FirestoreService {
   final FirebaseFirestore _db = FirebaseFirestore.instance;
 
   // --- User Data ---
+  // Special users who receive extra free storage (email → bytes)
+  static const Map<String, int> _specialStorageGrants = {
+    'nehasubba21@gmail.com': 1 * 1024 * 1024 * 1024, // 1 GB
+    'jupiterbania472@gmail.com': 1 * 1024 * 1024 * 1024, // 1 GB
+  };
+
   Future<void> saveUser(User user) async {
     final userDoc = _db.collection('users').doc(user.uid);
 
@@ -25,19 +31,43 @@ class FirestoreService {
     // Ensure defaults exist and remove any duplicates
     await _ensureDefaultCategories(user.uid);
 
-    // Initialize storage if not exists
-    await _initializeStorage(user.uid);
+    // Initialize storage if not exists, then apply any special grants
+    await _initializeStorage(user.uid, user.email);
+    await _applySpecialStorageGrants(user.uid, user.email);
   }
 
-  Future<void> _initializeStorage(String userId) async {
+  Future<void> _initializeStorage(String userId, String? email) async {
     final userDoc = _db.collection('users').doc(userId);
     final doc = await userDoc.get();
     if (doc.exists && doc.data() != null) {
       final data = doc.data()!;
       if (!data.containsKey('maxStorage')) {
+        // Check if this email gets a special storage grant
+        final specialBytes =
+            email != null ? _specialStorageGrants[email.toLowerCase()] : null;
+        final defaultBytes =
+            specialBytes ?? (100 * 1024 * 1024); // 100 MB default
         await userDoc.update({
-          'maxStorage': 100 * 1024 * 1024, // 100 MB in bytes
+          'maxStorage': defaultBytes,
           'usedStorage': 0,
+        });
+      }
+    }
+  }
+
+  /// Ensures special users always have at least their granted storage limit.
+  /// This upgrades existing accounts that were created before the grant was added.
+  Future<void> _applySpecialStorageGrants(String userId, String? email) async {
+    if (email == null) return;
+    final grantedBytes = _specialStorageGrants[email.toLowerCase()];
+    if (grantedBytes == null) return;
+
+    final doc = await _db.collection('users').doc(userId).get();
+    if (doc.exists && doc.data() != null) {
+      final current = (doc.data()!['maxStorage'] ?? 0) as int;
+      if (current < grantedBytes) {
+        await _db.collection('users').doc(userId).update({
+          'maxStorage': grantedBytes,
         });
       }
     }
@@ -102,49 +132,49 @@ class FirestoreService {
     final List<CategoryModel> defaults = [
       CategoryModel(
         title: 'Important Images',
-        icon: Icons.star,
+        iconName: 'star',
         color: Colors.amber,
         subtitle: 'Your favorite photos',
         type: CategoryType.image,
       ),
       CategoryModel(
         title: 'Images',
-        icon: Icons.image,
+        iconName: 'image',
         color: Colors.blue,
         subtitle: 'All your photos',
         type: CategoryType.image,
       ),
       CategoryModel(
         title: 'Documents',
-        icon: Icons.description,
+        iconName: 'description',
         color: Colors.green,
         subtitle: 'All your docs',
         type: CategoryType.document,
       ),
       CategoryModel(
         title: 'Important Documents',
-        icon: Icons.folder_special,
+        iconName: 'folder_special',
         color: Colors.red,
         subtitle: 'Vital records',
         type: CategoryType.document,
       ),
       CategoryModel(
         title: 'Music',
-        icon: Icons.music_note,
+        iconName: 'music_note',
         color: Colors.purple,
         subtitle: 'Your favorite tunes',
         type: CategoryType.music,
       ),
       CategoryModel(
         title: 'Save Passwords',
-        icon: Icons.lock,
+        iconName: 'lock',
         color: Colors.deepPurple,
         subtitle: 'Secure your credentials',
         type: CategoryType.password,
       ),
       CategoryModel(
         title: 'Save Contacts',
-        icon: Icons.contacts,
+        iconName: 'contacts',
         color: Colors.teal,
         subtitle: 'Important numbers',
         type: CategoryType.contact,
@@ -261,8 +291,9 @@ class FirestoreService {
   }
 
   Future<void> updateFile(String userId, FileModel file) async {
-    if (file.id.isEmpty)
+    if (file.id.isEmpty) {
       return; // Removed '!' since id is non-nullable string in model but Firestore id comes separate? Wait, id is String.
+    }
     // Actually FileModel definition has String id.
     await _db
         .collection('users')
@@ -336,11 +367,12 @@ class FirestoreService {
   }
 
   // --- Notes ---
-  Stream<List<NoteModel>> getNotes(String userId) {
+  Stream<List<NoteModel>> getNotes(String userId, {bool isArchived = false}) {
     return _db
         .collection('users')
         .doc(userId)
         .collection('notes')
+        .where('isArchived', isEqualTo: isArchived)
         .orderBy('dateAdded', descending: true)
         .snapshots()
         .map((snapshot) {
@@ -350,12 +382,36 @@ class FirestoreService {
         });
   }
 
-  Future<void> addNote(String userId, NoteModel note) async {
-    await _db
+  Future<String> addNote(String userId, NoteModel note) async {
+    final docRef = await _db
         .collection('users')
         .doc(userId)
         .collection('notes')
         .add(note.toMap());
+    return docRef.id;
+  }
+
+  Future<void> updateNote(String userId, NoteModel note) async {
+    if (note.id.isEmpty) return;
+    await _db
+        .collection('users')
+        .doc(userId)
+        .collection('notes')
+        .doc(note.id)
+        .update(note.toMap());
+  }
+
+  Future<void> toggleNoteArchive(
+    String userId,
+    String noteId,
+    bool currentStatus,
+  ) async {
+    await _db
+        .collection('users')
+        .doc(userId)
+        .collection('notes')
+        .doc(noteId)
+        .update({'isArchived': !currentStatus});
   }
 
   Future<void> deleteNote(String userId, String noteId) async {
@@ -435,6 +491,16 @@ class FirestoreService {
         .delete();
   }
 
+  Future<void> updatePassword(String userId, PasswordModel password) async {
+    if (password.id.isEmpty) return;
+    await _db
+        .collection('users')
+        .doc(userId)
+        .collection('passwords')
+        .doc(password.id)
+        .update(password.toMap());
+  }
+
   // --- Contacts ---
   Stream<List<ContactModel>> getContacts(String userId) {
     return _db
@@ -467,6 +533,19 @@ class FirestoreService {
         .delete();
   }
 
+  Future<void> updateContact(String userId, ContactModel contact) async {
+    if (contact.id.isEmpty) return;
+    await _db
+        .collection('users')
+        .doc(userId)
+        .collection('contacts')
+        .doc(contact.id)
+        .update({
+          'name': contact.name,
+          'number': contact.number,
+        });
+  }
+
   // --- Admin & Global Settings ---
   Stream<DocumentSnapshot> getAppSettings() {
     return _db.collection('settings').doc('app_config').snapshots();
@@ -479,6 +558,7 @@ class FirestoreService {
         .set(data, SetOptions(merge: true));
   }
 
+  // --- Coupons ---
   Stream<List<Map<String, dynamic>>> getCoupons() {
     return _db.collection('coupons').snapshots().map((snapshot) {
       return snapshot.docs.map((doc) => {...doc.data(), 'id': doc.id}).toList();
@@ -491,5 +571,39 @@ class FirestoreService {
 
   Future<void> deleteCoupon(String id) async {
     await _db.collection('coupons').doc(id).delete();
+  }
+
+  // --- Storage Plans ---
+  Stream<List<Map<String, dynamic>>> getStoragePlans() {
+    return _db.collection('storage_plans').orderBy('storageGB').snapshots().map(
+      (snapshot) {
+        return snapshot.docs
+            .map((doc) => {...doc.data(), 'id': doc.id})
+            .toList();
+      },
+    );
+  }
+
+  Future<void> addStoragePlan(Map<String, dynamic> data) async {
+    await _db.collection('storage_plans').add(data);
+  }
+
+  Future<void> deleteStoragePlan(String id) async {
+    await _db.collection('storage_plans').doc(id).delete();
+  }
+
+  // --- User Management ---
+  Stream<List<Map<String, dynamic>>> getUsers() {
+    return _db.collection('users').snapshots().map((snapshot) {
+      return snapshot.docs
+          .map((doc) => {...doc.data(), 'uid': doc.id})
+          .toList();
+    });
+  }
+
+  Future<void> updateUserStorageLimit(String uid, int maxStorageBytes) async {
+    await _db.collection('users').doc(uid).update({
+      'maxStorage': maxStorageBytes,
+    });
   }
 }

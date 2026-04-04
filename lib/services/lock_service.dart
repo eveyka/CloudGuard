@@ -1,4 +1,3 @@
-import 'package:flutter/services.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -39,7 +38,9 @@ class LockService {
 
   Future<void> setLockType(LockType type) async {
     await _prefs.setString(
-        'app_lock_type', type == LockType.pin ? 'pin' : 'system');
+      'app_lock_type',
+      type == LockType.pin ? 'pin' : 'system',
+    );
   }
 
   Future<void> setPin(String pin) async {
@@ -48,7 +49,8 @@ class LockService {
 
   Future<bool> authenticateWithSystem() async {
     try {
-      final canCheck = await _localAuth.canCheckBiometrics ||
+      final canCheck =
+          await _localAuth.canCheckBiometrics ||
           await _localAuth.isDeviceSupported();
 
       if (!canCheck) {

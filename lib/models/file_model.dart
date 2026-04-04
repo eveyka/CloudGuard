@@ -53,10 +53,27 @@ class FileModel {
 
   factory FileModel.fromSnapshot(DocumentSnapshot doc) {
     Map<String, dynamic> data = doc.data() as Map<String, dynamic>;
+
+    String rawPath = data['path'] ?? '';
+    final urlStr = data['downloadUrl'] as String?;
+
+    // Repair old records that didn't save the 'path' by extracting from URL
+    if (rawPath.isEmpty && urlStr != null && urlStr.isNotEmpty) {
+      try {
+        final uri = Uri.parse(urlStr);
+        if (uri.pathSegments.isNotEmpty) {
+          final startIdx = uri.pathSegments[0] == 'personalcloud-files' ? 1 : 0;
+          if (startIdx < uri.pathSegments.length) {
+            rawPath = uri.pathSegments.sublist(startIdx).join('/');
+          }
+        }
+      } catch (_) {}
+    }
+
     return FileModel(
       id: doc.id,
       name: data['name'] ?? '',
-      path: data['path'] ?? '',
+      path: rawPath,
       type: FileType.values.firstWhere(
         (e) => e.toString().split('.').last == data['type'],
         orElse: () => FileType.image,

@@ -53,7 +53,7 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen>
     try {
       // Check if global handler is already initialized
       if (audioHandler != null) {
-        _audioHandler = audioHandler as AudioPlayerHandler?;
+        _audioHandler = audioHandler;
       } else {
         _audioHandler = await AudioService.init(
           builder: () => AudioPlayerHandler(),
@@ -267,9 +267,9 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen>
         backgroundColor: Colors.transparent,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(
+          icon: Icon(
             Icons.keyboard_arrow_down,
-            color: Colors.white,
+            color: Theme.of(context).cardColor,
             size: 32,
           ),
           onPressed: () => Navigator.pop(context),
@@ -281,7 +281,7 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen>
         centerTitle: true,
         actions: [
           IconButton(
-            icon: const Icon(Icons.more_vert, color: Colors.white),
+            icon: Icon(Icons.more_vert, color: Theme.of(context).cardColor),
             onPressed: () {},
           ),
         ],
@@ -314,7 +314,7 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen>
                             borderRadius: BorderRadius.circular(20),
                             boxShadow: [
                               BoxShadow(
-                                color: Colors.black.withOpacity(0.3),
+                                color: Colors.white.withOpacity(0.3),
                                 blurRadius: 20,
                                 offset: const Offset(0, 10),
                               ),
@@ -366,7 +366,7 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen>
                             ),
                             '',
                           ),
-                          style: const TextStyle(
+                          style: TextStyle(
                             color: Colors.white,
                             fontSize: 24,
                             fontWeight: FontWeight.bold,
@@ -382,7 +382,7 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen>
                         Text(
                           currentFile.size,
                           style: TextStyle(
-                            color: Colors.white.withOpacity(0.6),
+                            color: Theme.of(context).cardColor.withOpacity(0.6),
                             fontSize: 14,
                           ),
                         ),
@@ -428,14 +428,18 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen>
                                   Text(
                                     _formatDuration(_position),
                                     style: TextStyle(
-                                      color: Colors.white.withOpacity(0.6),
+                                      color: Theme.of(
+                                        context,
+                                      ).cardColor.withOpacity(0.6),
                                       fontSize: 12,
                                     ),
                                   ),
                                   Text(
                                     _formatDuration(_duration),
                                     style: TextStyle(
-                                      color: Colors.white.withOpacity(0.6),
+                                      color: Theme.of(
+                                        context,
+                                      ).cardColor.withOpacity(0.6),
                                       fontSize: 12,
                                     ),
                                   ),
@@ -485,11 +489,11 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen>
                               ),
                               child: IconButton(
                                 icon: _isLoading
-                                    ? const SizedBox(
+                                    ? SizedBox(
                                         width: 30,
                                         height: 30,
                                         child: CircularProgressIndicator(
-                                          color: Colors.white,
+                                          color: Theme.of(context).cardColor,
                                           strokeWidth: 3,
                                         ),
                                       )
@@ -497,7 +501,7 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen>
                                         _isPlaying
                                             ? Icons.pause_rounded
                                             : Icons.play_arrow_rounded,
-                                        color: Colors.white,
+                                        color: Theme.of(context).cardColor,
                                         size: 40,
                                       ),
                                 onPressed: _isLoading ? null : _playPause,

@@ -4,6 +4,7 @@ import 'package:audio_service/audio_service.dart';
 import 'package:personalcloud/services/audio_handler_manager.dart';
 import 'package:personalcloud/services/audio_handler_service.dart';
 import 'package:personalcloud/screens/music_player_screen.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 
 class MiniPlayer extends StatefulWidget {
   const MiniPlayer({super.key});
@@ -81,7 +82,7 @@ class _MiniPlayerState extends State<MiniPlayer> {
                           ),
                           boxShadow: [
                             BoxShadow(
-                              color: Colors.black.withOpacity(0.3),
+                              color: Colors.white.withOpacity(0.3),
                               blurRadius: 10,
                               offset: const Offset(0, -2),
                             ),
@@ -123,26 +124,39 @@ class _MiniPlayerState extends State<MiniPlayer> {
                                                   ),
                                                   fit: BoxFit.cover,
                                                   errorBuilder: (_, __, ___) =>
-                                                      const Icon(
+                                                      Icon(
                                                         Icons.music_note,
-                                                        color: Colors.white,
+                                                        color: Theme.of(
+                                                          context,
+                                                        ).cardColor,
                                                         size: 24,
                                                       ),
                                                 )
-                                              : Image.network(
-                                                  mediaItem.artUri!.toString(),
+                                              : CachedNetworkImage(
+                                                  imageUrl: mediaItem.artUri!
+                                                      .toString(),
                                                   fit: BoxFit.cover,
-                                                  errorBuilder: (_, __, ___) =>
-                                                      const Icon(
-                                                        Icons.music_note,
-                                                        color: Colors.white,
-                                                        size: 24,
+                                                  placeholder: (context, url) =>
+                                                      const Center(
+                                                        child:
+                                                            CircularProgressIndicator(
+                                                              strokeWidth: 2,
+                                                            ),
                                                       ),
+                                                  errorWidget:
+                                                      (context, url, error) =>
+                                                          Icon(
+                                                            Icons.music_note,
+                                                            color: Theme.of(
+                                                              context,
+                                                            ).cardColor,
+                                                            size: 24,
+                                                          ),
                                                 ),
                                         )
-                                      : const Icon(
+                                      : Icon(
                                           Icons.music_note,
-                                          color: Colors.white,
+                                          color: Theme.of(context).cardColor,
                                           size: 24,
                                         ),
                                 ),
@@ -157,7 +171,7 @@ class _MiniPlayerState extends State<MiniPlayer> {
                                     children: [
                                       Text(
                                         mediaItem.title,
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                           color: Colors.white,
                                           fontSize: 14,
                                           fontWeight: FontWeight.w600,
@@ -169,7 +183,9 @@ class _MiniPlayerState extends State<MiniPlayer> {
                                       Text(
                                         mediaItem.artist ?? 'Unknown Artist',
                                         style: TextStyle(
-                                          color: Colors.white.withOpacity(0.7),
+                                          color: Theme.of(
+                                            context,
+                                          ).cardColor.withOpacity(0.7),
                                           fontSize: 12,
                                         ),
                                         maxLines: 1,
@@ -185,7 +201,7 @@ class _MiniPlayerState extends State<MiniPlayer> {
                                     isPlaying
                                         ? Icons.pause_rounded
                                         : Icons.play_arrow_rounded,
-                                    color: Colors.white,
+                                    color: Theme.of(context).cardColor,
                                     size: 32,
                                   ),
                                   onPressed: () {
@@ -199,9 +215,9 @@ class _MiniPlayerState extends State<MiniPlayer> {
 
                                 // Hide button (Changed from Stop)
                                 IconButton(
-                                  icon: const Icon(
+                                  icon: Icon(
                                     Icons.keyboard_arrow_down_rounded,
-                                    color: Colors.white,
+                                    color: Theme.of(context).cardColor,
                                     size: 28,
                                   ),
                                   onPressed: () {

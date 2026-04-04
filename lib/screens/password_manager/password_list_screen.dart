@@ -1,15 +1,22 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_animate/flutter_animate.dart';
 import '../../models/category_model.dart';
 import '../../models/password_model.dart';
 import '../../services/auth_service.dart';
 import '../../services/firestore_service.dart';
-import '../../widgets/enhanced_dialogs.dart';
+import '../../utils/icon_helper.dart';
 
 class PasswordListScreen extends StatefulWidget {
   final CategoryModel category;
+  /// If set, only passwords with this subcategory are shown
+  final String? subcategoryFilter;
 
-  const PasswordListScreen({super.key, required this.category});
+  const PasswordListScreen({
+    super.key,
+    required this.category,
+    this.subcategoryFilter,
+  });
 
   @override
   State<PasswordListScreen> createState() => _PasswordListScreenState();
@@ -19,6 +26,23 @@ class _PasswordListScreenState extends State<PasswordListScreen> {
   final FirestoreService _firestoreService = FirestoreService();
   final AuthService _authService = AuthService();
   late Stream<List<PasswordModel>> _passwordsStream;
+  final TextEditingController _searchController = TextEditingController();
+  String _searchQuery = '';
+
+  static const _builtInSubcats = [
+    'Email',
+    'Instagram',
+    'Facebook',
+    'Other',
+  ];
+
+  List<String> get _allSubcats {
+    return [
+      ..._builtInSubcats.where((s) => s != 'Other'),
+      ...(widget.category.customSubcategories ?? []),
+      'Other',
+    ];
+  }
 
   @override
   void initState() {
@@ -39,114 +63,884 @@ class _PasswordListScreenState extends State<PasswordListScreen> {
     final nameController = TextEditingController();
     final usernameController = TextEditingController();
     final passwordController = TextEditingController();
+    final noteController = TextEditingController();
     final formKey = GlobalKey<FormState>();
     bool obscurePassword = true;
+    String selectedIcon = '';
+    // Pre-select the active subcategory filter
+    String selectedSubcategory = widget.subcategoryFilter ?? '';
+    // If 'Other' was the filter, treat it as an empty subcategory internally
+    if (selectedSubcategory == 'Other') selectedSubcategory = '';
 
-    await showDialog(
+    // Auto-detect icon as user types
+    String autoDetectedIcon = '';
+    void Function(void Function())? stateSetter;
+
+    nameController.addListener(() {
+      final detected = IconHelper.detectIcon(nameController.text);
+      if (detected != autoDetectedIcon) {
+        autoDetectedIcon = detected;
+        if (stateSetter != null) {
+          stateSetter!(() {});
+        }
+      }
+    });
+
+    await showGeneralDialog(
       context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-          ),
-          title: const Text(
-            'Add Password',
-            style: TextStyle(fontWeight: FontWeight.bold),
-          ),
-          content: Form(
-            key: formKey,
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  TextFormField(
-                    controller: nameController,
-                    decoration: InputDecoration(
-                      labelText: 'Name',
-                      hintText: 'e.g., Netflix, Facebook',
-                      prefixIcon: const Icon(Icons.label_outline),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                    ),
-                    validator: (value) =>
-                        value == null || value.isEmpty ? 'Required' : null,
+      barrierDismissible: true,
+      barrierLabel: 'Dismiss',
+      barrierColor: Colors.black.withValues(alpha: 0.6),
+      transitionDuration: const Duration(milliseconds: 300),
+      pageBuilder: (context, animation, secondaryAnimation) => Center(
+        child: Material(
+          color: Colors.transparent,
+          child: StatefulBuilder(
+            builder: (context, setDialogState) {
+              stateSetter = setDialogState;
+              return Container(
+                margin: const EdgeInsets.symmetric(horizontal: 24),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF15151A).withValues(alpha: 0.9),
+                  borderRadius: BorderRadius.circular(28),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.1),
                   ),
-                  const SizedBox(height: 16),
-                  TextFormField(
-                    controller: usernameController,
-                    decoration: InputDecoration(
-                      labelText: 'Username/Email',
-                      prefixIcon: const Icon(Icons.person_outline),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: widget.category.color.withValues(alpha: 0.2),
+                      blurRadius: 40,
+                      spreadRadius: -10,
                     ),
-                    validator: (value) =>
-                        value == null || value.isEmpty ? 'Required' : null,
-                  ),
-                  const SizedBox(height: 16),
-                  TextFormField(
-                    controller: passwordController,
-                    obscureText: obscurePassword,
-                    decoration: InputDecoration(
-                      labelText: 'Password',
-                      prefixIcon: const Icon(Icons.lock_outline),
-                      suffixIcon: IconButton(
-                        icon: Icon(
-                          obscurePassword
-                              ? Icons.visibility_off_outlined
-                              : Icons.visibility_outlined,
+                  ],
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(28),
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Form(
+                      key: formKey,
+                      child: SingleChildScrollView(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.all(12),
+                                  decoration: BoxDecoration(
+                                    color: widget.category.color.withValues(
+                                      alpha: 0.15,
+                                    ),
+                                    borderRadius: BorderRadius.circular(16),
+                                  ),
+                                  child: Icon(
+                                    Icons.vpn_key_rounded,
+                                    color: widget.category.color,
+                                  ),
+                                ),
+                                const SizedBox(width: 16),
+                                const Text(
+                                  'New Entry',
+                                  style: TextStyle(
+                                    fontSize: 22,
+                                    fontWeight: FontWeight.bold,
+                                    color: Colors.white,
+                                    letterSpacing: 0.5,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 32),
+                            _buildPremiumTextField(
+                              controller: nameController,
+                              label: 'Service Name',
+                              icon: Icons.public_rounded,
+                              hint: 'e.g., Netflix, Google',
+                              textCapitalization: TextCapitalization.words,
+                            ),
+                            const SizedBox(height: 20),
+                            _buildPremiumTextField(
+                              controller: usernameController,
+                              label: 'Username / Email',
+                              icon: Icons.person_outline_rounded,
+                            ),
+                            const SizedBox(height: 20),
+                            _buildPremiumTextField(
+                              controller: passwordController,
+                              label: 'Password',
+                              icon: Icons.lock_outline_rounded,
+                              isPassword: true,
+                              obscureText: obscurePassword,
+                              onToggleObscure: () {
+                                setDialogState(() {
+                                  obscurePassword = !obscurePassword;
+                                });
+                              },
+                            ),
+                            const SizedBox(height: 20),
+                            _buildPremiumTextField(
+                              controller: noteController,
+                              label: 'Note (Optional)',
+                              icon: Icons.notes_rounded,
+                              hint: 'Additional context...',
+                              maxLines: 3,
+                              isRequired: false,
+                              textCapitalization: TextCapitalization.sentences,
+                            ),
+                            const SizedBox(height: 24),
+                            const Text(
+                              'Select Icon',
+                              style: TextStyle(
+                                color: Colors.white70,
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            SizedBox(
+                              height: 60,
+                              child: ListView(
+                                scrollDirection: Axis.horizontal,
+                                children: [
+                                  // Auto Icon (if detected)
+                                  if (autoDetectedIcon.isNotEmpty)
+                                    _buildIconOption(
+                                      autoDetectedIcon,
+                                      selectedIcon,
+                                      (icon) => setDialogState(
+                                        () => selectedIcon = icon,
+                                      ),
+                                      isAuto: true,
+                                    ),
+
+                                  // Common Icons
+                                  ...IconHelper.serviceIcons.keys
+                                      .where(
+                                        (iconName) =>
+                                            iconName != autoDetectedIcon,
+                                      )
+                                      .map((iconName) {
+                                        return _buildIconOption(
+                                          iconName,
+                                          selectedIcon,
+                                          (icon) => setDialogState(
+                                            () => selectedIcon = icon,
+                                          ),
+                                        );
+                                      }),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 20),
+                            // ── Subcategory picker ──────────────────────────
+                            const Text(
+                              'Subcategory',
+                              style: TextStyle(
+                                color: Colors.white70,
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                            SizedBox(
+                              height: 38,
+                              child: ListView(
+                                scrollDirection: Axis.horizontal,
+                                children: [
+                                  ..._allSubcats.map((s) {
+                                    final isSelected =
+                                        selectedSubcategory == s ||
+                                        (s == 'Other' &&
+                                            selectedSubcategory.isEmpty);
+                                    return GestureDetector(
+                                      onTap: () => setDialogState(() {
+                                        selectedSubcategory =
+                                            s == 'Other' ? '' : s;
+                                      }),
+                                      child: Container(
+                                        margin: const EdgeInsets.only(right: 8),
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 14,
+                                          vertical: 8,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: isSelected
+                                              ? widget.category.color
+                                                  .withValues(alpha: 0.25)
+                                              : Colors.white.withValues(
+                                                  alpha: 0.05),
+                                          borderRadius:
+                                              BorderRadius.circular(10),
+                                          border: Border.all(
+                                            color: isSelected
+                                                ? widget.category.color
+                                                : Colors.white
+                                                    .withValues(alpha: 0.1),
+                                          ),
+                                        ),
+                                        child: Text(
+                                          s,
+                                          style: TextStyle(
+                                            color: isSelected
+                                                ? Colors.white
+                                                : Colors.white.withValues(
+                                                    alpha: 0.5),
+                                            fontSize: 13,
+                                            fontWeight: isSelected
+                                                ? FontWeight.w700
+                                                : FontWeight.w500,
+                                          ),
+                                        ),
+                                      ),
+                                    );
+                                  }),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 36),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: TextButton(
+                                    onPressed: () => Navigator.pop(context),
+                                    style: TextButton.styleFrom(
+                                      padding: const EdgeInsets.symmetric(
+                                        vertical: 16,
+                                      ),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(16),
+                                      ),
+                                    ),
+                                    child: Text(
+                                      'Cancel',
+                                      style: TextStyle(
+                                        color: Colors.white.withValues(
+                                          alpha: 0.5,
+                                        ),
+                                        fontSize: 16,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 16),
+                                Expanded(
+                                  child: ElevatedButton(
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: widget.category.color,
+                                      foregroundColor: Colors.white,
+                                      padding: const EdgeInsets.symmetric(
+                                        vertical: 16,
+                                      ),
+                                      elevation: 0,
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(16),
+                                      ),
+                                    ),
+                                    onPressed: () async {
+                                      if (formKey.currentState!.validate()) {
+                                        final user = _authService.currentUser;
+                                        if (user != null) {
+                                          final newPassword = PasswordModel(
+                                            name: nameController.text.trim(),
+                                            username: usernameController.text
+                                                .trim(),
+                                            password: passwordController.text
+                                                .trim(),
+                                            iconName: selectedIcon.isEmpty
+                                                ? IconHelper.detectIcon(
+                                                    nameController.text,
+                                                  )
+                                                : selectedIcon,
+                                            dateAdded: DateTime.now(),
+                                            subcategory: selectedSubcategory,
+                                            note: noteController.text.trim(),
+                                          );
+                                          await _firestoreService.addPassword(
+                                            user.uid,
+                                            newPassword,
+                                          );
+                                          if (!context.mounted) return;
+                                          Navigator.pop(context);
+                                        }
+                                      }
+                                    },
+                                    child: const Text(
+                                      'Save Entry',
+                                      style: TextStyle(
+                                        fontSize: 16,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
                         ),
-                        onPressed: () {
-                          setDialogState(() {
-                            obscurePassword = !obscurePassword;
-                          });
-                        },
-                      ),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
                       ),
                     ),
-                    validator: (value) =>
-                        value == null || value.isEmpty ? 'Required' : null,
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ),
+      transitionBuilder: (context, animation, secondaryAnimation, child) {
+        return Transform.scale(
+          scale: CurvedAnimation(
+            parent: animation,
+            curve: Curves.easeOutBack,
+          ).value,
+          child: child,
+        );
+      },
+    );
+  }
+
+  Future<void> _showEditPasswordDialog(PasswordModel password) async {
+    final nameController = TextEditingController(text: password.name);
+    final usernameController = TextEditingController(text: password.username);
+    final passwordController = TextEditingController(text: password.password);
+    final noteController = TextEditingController(text: password.note);
+    final formKey = GlobalKey<FormState>();
+    bool obscurePassword = true;
+    String selectedIcon = password.iconName;
+    String selectedSubcategory = password.subcategory;
+    String autoDetectedIcon = IconHelper.detectIcon(password.name);
+    void Function(void Function())? stateSetter;
+
+    nameController.addListener(() {
+      final detected = IconHelper.detectIcon(nameController.text);
+      if (detected != autoDetectedIcon) {
+        autoDetectedIcon = detected;
+        if (stateSetter != null) stateSetter!(() {});
+      }
+    });
+
+    await showGeneralDialog(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'Dismiss',
+      barrierColor: Colors.black.withValues(alpha: 0.6),
+      transitionDuration: const Duration(milliseconds: 300),
+      pageBuilder: (context, animation, secondaryAnimation) => Center(
+        child: Material(
+          color: Colors.transparent,
+          child: StatefulBuilder(
+            builder: (context, setDialogState) {
+              stateSetter = setDialogState;
+              return Container(
+                margin: const EdgeInsets.symmetric(horizontal: 24),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF15151A).withValues(alpha: 0.97),
+                  borderRadius: BorderRadius.circular(28),
+                  border: Border.all(
+                    color: widget.category.color.withValues(alpha: 0.3),
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: widget.category.color.withValues(alpha: 0.25),
+                      blurRadius: 48,
+                      spreadRadius: -8,
+                    ),
+                  ],
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(28),
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Form(
+                      key: formKey,
+                      child: SingleChildScrollView(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.all(12),
+                                  decoration: BoxDecoration(
+                                    color: Colors.orangeAccent.withValues(alpha: 0.15),
+                                    borderRadius: BorderRadius.circular(16),
+                                  ),
+                                  child: const Icon(
+                                    Icons.edit_rounded,
+                                    color: Colors.orangeAccent,
+                                  ),
+                                ),
+                                const SizedBox(width: 16),
+                                const Text(
+                                  'Edit Entry',
+                                  style: TextStyle(
+                                    fontSize: 22,
+                                    fontWeight: FontWeight.bold,
+                                    color: Colors.white,
+                                    letterSpacing: 0.5,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 32),
+                            _buildPremiumTextField(
+                              controller: nameController,
+                              label: 'Service Name',
+                              icon: Icons.public_rounded,
+                              hint: 'e.g., Netflix, Google',
+                              textCapitalization: TextCapitalization.words,
+                            ),
+                            const SizedBox(height: 20),
+                            _buildPremiumTextField(
+                              controller: usernameController,
+                              label: 'Username / Email',
+                              icon: Icons.person_outline_rounded,
+                            ),
+                            const SizedBox(height: 20),
+                            _buildPremiumTextField(
+                              controller: passwordController,
+                              label: 'Password',
+                              icon: Icons.lock_outline_rounded,
+                              isPassword: true,
+                              obscureText: obscurePassword,
+                              onToggleObscure: () {
+                                setDialogState(() {
+                                  obscurePassword = !obscurePassword;
+                                });
+                              },
+                            ),
+                            const SizedBox(height: 20),
+                            _buildPremiumTextField(
+                              controller: noteController,
+                              label: 'Note (Optional)',
+                              icon: Icons.notes_rounded,
+                              hint: 'Additional context...',
+                              maxLines: 3,
+                              isRequired: false,
+                              textCapitalization: TextCapitalization.sentences,
+                            ),
+                            const SizedBox(height: 24),
+                            const Text(
+                              'Select Icon',
+                              style: TextStyle(
+                                color: Colors.white70,
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            SizedBox(
+                              height: 60,
+                              child: ListView(
+                                scrollDirection: Axis.horizontal,
+                                children: [
+                                  if (autoDetectedIcon.isNotEmpty)
+                                    _buildIconOption(
+                                      autoDetectedIcon,
+                                      selectedIcon,
+                                      (icon) => setDialogState(() => selectedIcon = icon),
+                                      isAuto: true,
+                                    ),
+                                  ...IconHelper.serviceIcons.keys
+                                      .where((n) => n != autoDetectedIcon)
+                                      .map((iconName) => _buildIconOption(
+                                            iconName,
+                                            selectedIcon,
+                                            (icon) => setDialogState(() => selectedIcon = icon),
+                                          )),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 20),
+                            const Text(
+                              'Subcategory',
+                              style: TextStyle(
+                                color: Colors.white70,
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                            SizedBox(
+                              height: 38,
+                              child: ListView(
+                                scrollDirection: Axis.horizontal,
+                                children: [
+                                  ..._allSubcats.map((s) {
+                                    final isSelected =
+                                        selectedSubcategory == s ||
+                                        (s == 'Other' && selectedSubcategory.isEmpty);
+                                    return GestureDetector(
+                                      onTap: () => setDialogState(() {
+                                        selectedSubcategory = s == 'Other' ? '' : s;
+                                      }),
+                                      child: Container(
+                                        margin: const EdgeInsets.only(right: 8),
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 14, vertical: 8),
+                                        decoration: BoxDecoration(
+                                          color: isSelected
+                                              ? widget.category.color.withValues(alpha: 0.25)
+                                              : Colors.white.withValues(alpha: 0.05),
+                                          borderRadius: BorderRadius.circular(10),
+                                          border: Border.all(
+                                            color: isSelected
+                                                ? widget.category.color
+                                                : Colors.white.withValues(alpha: 0.1),
+                                          ),
+                                        ),
+                                        child: Text(
+                                          s,
+                                          style: TextStyle(
+                                            color: isSelected
+                                                ? Colors.white
+                                                : Colors.white.withValues(alpha: 0.5),
+                                            fontSize: 13,
+                                            fontWeight: isSelected
+                                                ? FontWeight.w700
+                                                : FontWeight.w500,
+                                          ),
+                                        ),
+                                      ),
+                                    );
+                                  }),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 36),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: TextButton(
+                                    onPressed: () => Navigator.pop(context),
+                                    style: TextButton.styleFrom(
+                                      padding: const EdgeInsets.symmetric(vertical: 16),
+                                      shape: RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.circular(16)),
+                                    ),
+                                    child: Text(
+                                      'Cancel',
+                                      style: TextStyle(
+                                        color: Colors.white.withValues(alpha: 0.5),
+                                        fontSize: 16,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 16),
+                                Expanded(
+                                  child: ElevatedButton(
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: Colors.orangeAccent,
+                                      foregroundColor: Colors.white,
+                                      padding: const EdgeInsets.symmetric(vertical: 16),
+                                      elevation: 0,
+                                      shape: RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.circular(16)),
+                                    ),
+                                    onPressed: () async {
+                                      if (formKey.currentState!.validate()) {
+                                        final user = _authService.currentUser;
+                                        if (user != null) {
+                                          final updated = PasswordModel(
+                                            id: password.id,
+                                            name: nameController.text.trim(),
+                                            username: usernameController.text.trim(),
+                                            password: passwordController.text.trim(),
+                                            iconName: selectedIcon.isEmpty
+                                                ? IconHelper.detectIcon(nameController.text)
+                                                : selectedIcon,
+                                            dateAdded: password.dateAdded,
+                                            subcategory: selectedSubcategory,
+                                            note: noteController.text.trim(),
+                                          );
+                                          await _firestoreService.updatePassword(
+                                              user.uid, updated);
+                                          if (!context.mounted) return;
+                                          Navigator.pop(context);
+                                        }
+                                      }
+                                    },
+                                    child: const Text(
+                                      'Update',
+                                      style: TextStyle(
+                                        fontSize: 16,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ),
+      transitionBuilder: (context, animation, secondaryAnimation, child) {
+        return Transform.scale(
+          scale: CurvedAnimation(
+            parent: animation,
+            curve: Curves.easeOutBack,
+          ).value,
+          child: child,
+        );
+      },
+    );
+  }
+
+  Future<void> _showDeleteConfirmDialog(PasswordModel password) async {
+    final confirmed = await showGeneralDialog<bool>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'Dismiss',
+      barrierColor: Colors.black.withValues(alpha: 0.6),
+      transitionDuration: const Duration(milliseconds: 250),
+      pageBuilder: (context, animation, secondaryAnimation) => Center(
+        child: Material(
+          color: Colors.transparent,
+          child: Container(
+            margin: const EdgeInsets.symmetric(horizontal: 32),
+            padding: const EdgeInsets.all(28),
+            decoration: BoxDecoration(
+              color: const Color(0xFF15151A),
+              borderRadius: BorderRadius.circular(28),
+              border: Border.all(
+                color: Colors.redAccent.withValues(alpha: 0.3),
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.redAccent.withValues(alpha: 0.2),
+                  blurRadius: 40,
+                  spreadRadius: -8,
+                ),
+              ],
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: Colors.redAccent.withValues(alpha: 0.1),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(
+                    Icons.delete_forever_rounded,
+                    color: Colors.redAccent,
+                    size: 36,
+                  ),
+                ),
+                const SizedBox(height: 20),
+                const Text(
+                  'Delete Entry?',
+                  style: TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.white,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  'Are you sure you want to delete "${password.name}"? This action cannot be undone.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 14,
+                    color: Colors.white.withValues(alpha: 0.55),
+                    height: 1.5,
+                  ),
+                ),
+                const SizedBox(height: 28),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextButton(
+                        onPressed: () => Navigator.pop(context, false),
+                        style: TextButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14)),
+                          backgroundColor: Colors.white.withValues(alpha: 0.05),
+                        ),
+                        child: Text(
+                          'Cancel',
+                          style: TextStyle(
+                            color: Colors.white.withValues(alpha: 0.6),
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: ElevatedButton(
+                        onPressed: () => Navigator.pop(context, true),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Colors.redAccent,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          elevation: 0,
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14)),
+                        ),
+                        child: const Text(
+                          'Delete',
+                          style: TextStyle(
+                              fontWeight: FontWeight.bold, fontSize: 15),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+      transitionBuilder: (context, animation, secondaryAnimation, child) {
+        return ScaleTransition(
+          scale: CurvedAnimation(
+            parent: animation,
+            curve: Curves.easeOutBack,
+          ),
+          child: child,
+        );
+      },
+    );
+
+    if (confirmed == true) {
+      final user = _authService.currentUser;
+      if (user != null && mounted) {
+        await _firestoreService.deletePassword(user.uid, password.id);
+        if (mounted) {
+          ScaffoldMessenger.of(context).clearSnackBars();
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Row(
+                children: [
+                  const Icon(Icons.check_circle_rounded,
+                      color: Colors.redAccent, size: 20),
+                  const SizedBox(width: 12),
+                  Text(
+                    '"${password.name}" deleted',
+                    style: const TextStyle(
+                        color: Colors.white, fontWeight: FontWeight.w500),
                   ),
                 ],
               ),
+              behavior: SnackBarBehavior.floating,
+              backgroundColor: const Color(0xFF1E1E24),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12)),
+              margin: const EdgeInsets.only(bottom: 24, left: 24, right: 24),
             ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Cancel'),
-            ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: widget.category.color,
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
+          );
+        }
+      }
+    }
+  }
+
+
+  Widget _buildPremiumTextField({
+    required TextEditingController controller,
+    required String label,
+    required IconData icon,
+    String? hint,
+    bool isPassword = false,
+    bool obscureText = false,
+    bool isRequired = true,
+    int maxLines = 1,
+    VoidCallback? onToggleObscure,
+    TextCapitalization textCapitalization = TextCapitalization.none,
+  }) {
+    return TextFormField(
+      controller: controller,
+      textCapitalization: textCapitalization,
+      obscureText: obscureText,
+      maxLines: obscureText ? 1 : maxLines,
+      style: const TextStyle(color: Colors.white),
+      decoration: InputDecoration(
+        labelText: label,
+        hintText: hint,
+        hintStyle: TextStyle(color: Colors.white.withValues(alpha: 0.2)),
+        labelStyle: TextStyle(color: Colors.white.withValues(alpha: 0.6)),
+        prefixIcon: Icon(
+          icon,
+          color: widget.category.color.withValues(alpha: 0.8),
+        ),
+        suffixIcon: isPassword
+            ? IconButton(
+                icon: Icon(
+                  obscureText
+                      ? Icons.visibility_off_outlined
+                      : Icons.visibility_outlined,
+                  color: Colors.white.withValues(alpha: 0.5),
                 ),
-              ),
-              onPressed: () async {
-                if (formKey.currentState!.validate()) {
-                  final user = _authService.currentUser;
-                  if (user != null) {
-                    final newPassword = PasswordModel(
-                      name: nameController.text.trim(),
-                      username: usernameController.text.trim(),
-                      password: passwordController.text.trim(),
-                      dateAdded: DateTime.now(),
-                    );
-                    await _firestoreService.addPassword(user.uid, newPassword);
-                    if (!context.mounted) return;
-                    Navigator.pop(context);
-                  }
-                }
-              },
-              child: const Text('Save'),
-            ),
-          ],
+                onPressed: onToggleObscure,
+              )
+            : null,
+        filled: true,
+        fillColor: Colors.black.withValues(alpha: 0.2),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(16),
+          borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.05)),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(16),
+          borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.05)),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(16),
+          borderSide: BorderSide(
+            color: widget.category.color.withValues(alpha: 0.5),
+          ),
+        ),
+      ),
+      validator: (value) =>
+          isRequired && (value == null || value.isEmpty) ? 'Required' : null,
+    );
+  }
+
+  Widget _buildIconOption(
+    String iconName,
+    String selectedIcon,
+    Function(String) onSelect, {
+    bool isAuto = false,
+  }) {
+    final isSelected =
+        selectedIcon == iconName || (selectedIcon.isEmpty && isAuto);
+    return GestureDetector(
+      onTap: () => onSelect(iconName),
+      child: Container(
+        width: 50,
+        height: 50,
+        alignment: Alignment.center,
+        margin: const EdgeInsets.only(right: 12),
+        decoration: BoxDecoration(
+          color: isSelected
+              ? widget.category.color.withValues(alpha: 0.2)
+              : Colors.white.withValues(alpha: 0.05),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: isSelected
+                ? widget.category.color
+                : Colors.white.withValues(alpha: 0.1),
+          ),
+        ),
+        child: IconHelper.buildIcon(
+          iconName,
+          color: isSelected ? Colors.white : Colors.white70,
+          size: 24,
         ),
       ),
     );
@@ -155,107 +949,373 @@ class _PasswordListScreenState extends State<PasswordListScreen> {
   void _copyToClipboard(String text, String label) {
     Clipboard.setData(ClipboardData(text: text));
     if (!mounted) return;
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text('$label copied to clipboard')));
-  }
-
-  Future<void> _deletePassword(String passwordId) async {
-    final confirmed = await EnhancedDialog.showDeleteConfirmation(
-      context: context,
-      title: 'Delete Password?',
-      message: 'Are you sure you want to delete this password?',
-      confirmText: 'Delete',
+    ScaffoldMessenger.of(context).clearSnackBars();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: widget.category.color.withValues(alpha: 0.2),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                Icons.check_circle_rounded,
+                color: widget.category.color,
+                size: 20,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Text(
+              '$label copied to clipboard',
+              style: const TextStyle(
+                fontFamily: 'Inter',
+                fontWeight: FontWeight.w500,
+                color: Colors.white,
+              ),
+            ),
+          ],
+        ),
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: const Color(0xFF1E1E24),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        margin: const EdgeInsets.only(bottom: 24, left: 24, right: 24),
+      ),
     );
-
-    if (confirmed == true) {
-      final user = _authService.currentUser;
-      if (user != null) {
-        await _firestoreService.deletePassword(user.uid, passwordId);
-      }
-    }
   }
 
   @override
   Widget build(BuildContext context) {
     final user = _authService.currentUser;
     if (user == null) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      return const Scaffold(
+        backgroundColor: Color(0xFF09090B),
+        body: Center(child: CircularProgressIndicator(color: Colors.white)),
+      );
     }
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF7F8FC),
-      appBar: AppBar(
-        title: Text(
-          widget.category.title,
-          style: const TextStyle(fontWeight: FontWeight.bold),
-        ),
-        backgroundColor: widget.category.color.withValues(alpha: 0.1),
-        foregroundColor: widget.category.color,
-        elevation: 0,
-      ),
-      body: StreamBuilder<List<PasswordModel>>(
-        stream: _passwordsStream,
-        builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator());
-          }
+      backgroundColor: const Color(0xFF09090B),
+      body: Stack(
+        children: [
+          // Background ambient glows (Optimized with RadialGradient instead of BackdropFilter)
+          Positioned(
+            top: -150,
+            right: -150,
+            child: Container(
+              width: 400,
+              height: 400,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: RadialGradient(
+                  colors: [
+                    widget.category.color.withValues(alpha: 0.15),
+                    Colors.transparent,
+                  ],
+                  stops: const [0.1, 0.8],
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            bottom: -100,
+            left: -100,
+            child: Container(
+              width: 350,
+              height: 350,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: RadialGradient(
+                  colors: [
+                    Colors.blueAccent.withValues(alpha: 0.1),
+                    Colors.transparent,
+                  ],
+                  stops: const [0.1, 0.8],
+                ),
+              ),
+            ),
+          ),
 
-          if (snapshot.hasError) {
-            return Center(child: Text('Error: ${snapshot.error}'));
-          }
+          SafeArea(
+            child: Column(
+              children: [
+                _buildModernAppBar(),
+                _buildSearchBar(),
+                Expanded(
+                  child: StreamBuilder<List<PasswordModel>>(
+                    stream: _passwordsStream,
+                    builder: (context, snapshot) {
+                      if (snapshot.connectionState == ConnectionState.waiting) {
+                        return const Center(
+                          child: CircularProgressIndicator(
+                            color: Colors.white54,
+                          ),
+                        );
+                      }
 
-          final passwords = snapshot.data ?? [];
+                      if (snapshot.hasError) {
+                        return Center(
+                          child: Text(
+                            'Error: ${snapshot.error}',
+                            style: const TextStyle(color: Colors.redAccent),
+                          ),
+                        );
+                      }
 
-          if (passwords.isEmpty) {
-            return Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(
-                    widget.category.icon,
-                    size: 64,
-                    color: widget.category.color.withValues(alpha: 0.5),
+                      var passwords = snapshot.data ?? [];
+
+                      // 1. First apply Subcategory Filter
+                      if (widget.subcategoryFilter != null) {
+                        if (widget.subcategoryFilter == 'Other') {
+                          final allKnown = [
+                            ..._builtInSubcats,
+                            ...(widget.category.customSubcategories ?? []),
+                          ];
+                          passwords = passwords.where((p) {
+                            return !allKnown.contains(p.subcategory) ||
+                                p.subcategory.isEmpty;
+                          }).toList();
+                        } else {
+                          passwords = passwords
+                              .where((p) =>
+                                  p.subcategory == widget.subcategoryFilter)
+                              .toList();
+                        }
+                      }
+
+                      // 2. Then apply Search Filter
+                      if (_searchQuery.isNotEmpty) {
+                        passwords = passwords
+                            .where(
+                              (p) =>
+                                  p.name.toLowerCase().contains(
+                                    _searchQuery.toLowerCase(),
+                                  ) ||
+                                  p.username.toLowerCase().contains(
+                                    _searchQuery.toLowerCase(),
+                                  ),
+                            )
+                            .toList();
+                      }
+
+                      if (passwords.isEmpty) {
+                        return _buildEmptyState();
+                      }
+
+                      return ListView.builder(
+                        padding: const EdgeInsets.fromLTRB(20, 10, 20, 100),
+                        itemCount: passwords.length,
+                        physics: const BouncingScrollPhysics(),
+                        itemBuilder: (context, index) {
+                          return RepaintBoundary(
+                            child: Padding(
+                              padding: const EdgeInsets.only(bottom: 16),
+                              child: PasswordCard(
+                                password: passwords[index],
+                                category: widget.category,
+                                onCopy: (val, lab) =>
+                                    _copyToClipboard(val, lab),
+                                onEdit: () => _showEditPasswordDialog(
+                                    passwords[index]),
+                                onDelete: () => _showDeleteConfirmDialog(
+                                    passwords[index]),
+                              ),
+                            ),
+                          );
+                        },
+                      );
+                    },
                   ),
-                  const SizedBox(height: 16),
-                  const Text(
-                    'No Passwords Saved Yet',
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w500,
-                      color: Colors.grey,
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+      floatingActionButton:
+          FloatingActionButton.extended(
+            onPressed: _showAddPasswordDialog,
+            backgroundColor: widget.category.color,
+            icon: const Icon(Icons.add_rounded, color: Colors.white),
+            label: const Text(
+              'Add Entry',
+              style: TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.bold,
+                letterSpacing: 1,
+              ),
+            ),
+            elevation: 8,
+          ).animate().scale(
+            delay: const Duration(milliseconds: 300),
+            curve: Curves.easeOutBack,
+          ),
+    );
+  }
+
+  Widget _buildModernAppBar() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Row(
+            children: [
+              GestureDetector(
+                onTap: () => Navigator.pop(context),
+                child: Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.05),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.1),
                     ),
                   ),
-                  const SizedBox(height: 8),
-                  const Text(
-                    'Tap + to add a new password',
-                    style: TextStyle(color: Colors.grey),
+                  child: const Icon(
+                    Icons.arrow_back_ios_new_rounded,
+                    color: Colors.white,
+                    size: 20,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 16),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    widget.category.title,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 24,
+                      fontWeight: FontWeight.bold,
+                      letterSpacing: -0.5,
+                    ),
+                  ),
+                  Text(
+                    'Vault Manager',
+                    style: TextStyle(
+                      color: widget.category.color,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: 1.2,
+                    ),
                   ),
                 ],
               ),
-            );
-          }
+            ],
+          ),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                colors: [
+                  widget.category.color.withValues(alpha: 0.2),
+                  widget.category.color.withValues(alpha: 0.05),
+                ],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              ),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: widget.category.color.withValues(alpha: 0.2),
+              ),
+            ),
+            child: Icon(widget.category.icon, color: widget.category.color),
+          ),
+        ],
+      ),
+    ).animate().fadeIn().slideY(begin: -0.2, end: 0, curve: Curves.easeOutQuad);
+  }
 
-          return ListView.separated(
-            padding: const EdgeInsets.all(16),
-            itemCount: passwords.length,
-            separatorBuilder: (context, index) => const SizedBox(height: 12),
-            itemBuilder: (context, index) {
-              return PasswordCard(
-                password: passwords[index],
-                category: widget.category,
-                onDelete: () => _deletePassword(passwords[index].id),
-                onCopy: (val, lab) => _copyToClipboard(val, lab),
-              );
-            },
-          );
-        },
-      ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _showAddPasswordDialog,
-        backgroundColor: widget.category.color,
-        child: const Icon(Icons.add),
-      ),
+  Widget _buildSearchBar() {
+    return Padding(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
+          child: Container(
+            height: 54,
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.03),
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.05)),
+            ),
+            child: TextField(
+              controller: _searchController,
+              onChanged: (value) => setState(() => _searchQuery = value),
+              style: const TextStyle(color: Colors.white),
+              decoration: InputDecoration(
+                hintText: 'Search vaults...',
+                hintStyle: TextStyle(
+                  color: Colors.white.withValues(alpha: 0.3),
+                ),
+                prefixIcon: Icon(
+                  Icons.search_rounded,
+                  color: Colors.white.withValues(alpha: 0.4),
+                ),
+                border: InputBorder.none,
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 20,
+                  vertical: 16,
+                ),
+              ),
+            ),
+          ),
+        )
+        .animate()
+        .fadeIn(delay: const Duration(milliseconds: 100))
+        .slideY(begin: -0.2, end: 0);
+  }
+
+  Widget _buildEmptyState() {
+    return Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Container(
+                padding: const EdgeInsets.all(32),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.02),
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.05),
+                  ),
+                ),
+                child: Icon(
+                  widget.category.icon,
+                  size: 64,
+                  color: Colors.white.withValues(alpha: 0.2),
+                ),
+              )
+              .animate(onPlay: (controller) => controller.repeat(reverse: true))
+              .scale(
+                begin: const Offset(0.95, 0.95),
+                end: const Offset(1.05, 1.05),
+                duration: const Duration(seconds: 2),
+              ),
+          const SizedBox(height: 24),
+          const Text(
+            'Digital Vault Empty',
+            style: TextStyle(
+              fontSize: 22,
+              fontWeight: FontWeight.bold,
+              color: Colors.white,
+              letterSpacing: -0.5,
+            ),
+          ),
+          const SizedBox(height: 12),
+          Text(
+            _searchQuery.isEmpty
+                ? 'Your credentials are safe here.\nTap + to secure a new password.'
+                : 'No passwords matching your search.',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 15,
+              color: Colors.white.withValues(alpha: 0.5),
+              height: 1.5,
+            ),
+          ),
+        ],
+      ).animate().fadeIn(duration: const Duration(milliseconds: 800)),
     );
   }
 }
@@ -263,15 +1323,17 @@ class _PasswordListScreenState extends State<PasswordListScreen> {
 class PasswordCard extends StatefulWidget {
   final PasswordModel password;
   final CategoryModel category;
-  final VoidCallback onDelete;
   final Function(String, String) onCopy;
+  final VoidCallback onEdit;
+  final VoidCallback onDelete;
 
   const PasswordCard({
     super.key,
     required this.password,
     required this.category,
-    required this.onDelete,
     required this.onCopy,
+    required this.onEdit,
+    required this.onDelete,
   });
 
   @override
@@ -280,109 +1342,202 @@ class PasswordCard extends StatefulWidget {
 
 class _PasswordCardState extends State<PasswordCard> {
   bool _isVisible = false;
+  bool _isExpanded = false;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      clipBehavior: Clip.antiAlias,
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 200),
+      curve: Curves.easeInOut,
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: Colors.grey.withAlpha(30)),
-        boxShadow: [
-          BoxShadow(
-            color: widget.category.color.withAlpha(20),
-            blurRadius: 15,
-            offset: const Offset(0, 4),
-          ),
-        ],
+        color: _isExpanded ? const Color(0xFF1A1A22) : const Color(0xFF121217),
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(
+          color: _isExpanded
+              ? widget.category.color.withValues(alpha: 0.3)
+              : Colors.white.withValues(alpha: 0.05),
+        ),
       ),
-      child: Theme(
-        data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-        child: ExpansionTile(
-          key: PageStorageKey(widget.password.id),
-          tilePadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-          leading: Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: [
-                  widget.category.color.withAlpha(40),
-                  widget.category.color.withAlpha(20),
-                ],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(24),
+        child: Theme(
+          data: Theme.of(context).copyWith(
+            dividerColor: Colors.transparent,
+            splashColor: Colors.transparent,
+            highlightColor: Colors.transparent,
+          ),
+          child: ExpansionTile(
+            onExpansionChanged: (expanded) {
+              setState(() => _isExpanded = expanded);
+            },
+            key: PageStorageKey(widget.password.id),
+            tilePadding: const EdgeInsets.symmetric(
+              horizontal: 20,
+              vertical: 12,
+            ),
+            iconColor: Colors.white,
+            collapsedIconColor: Colors.white.withValues(alpha: 0.5),
+            leading: Container(
+              width: 48,
+              height: 48,
+              alignment: Alignment.center,
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [
+                    widget.category.color.withValues(alpha: 0.3),
+                    widget.category.color.withValues(alpha: 0.1),
+                  ],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(
+                  color: widget.category.color.withValues(alpha: 0.3),
+                ),
               ),
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: Icon(
-              widget.category.icon,
-              color: widget.category.color,
-              size: 24,
-            ),
-          ),
-          title: Text(
-            widget.password.name,
-            style: const TextStyle(
-              fontWeight: FontWeight.bold,
-              fontSize: 16,
-              letterSpacing: 0.5,
-            ),
-          ),
-          subtitle: Text(
-            widget.password.username,
-            style: TextStyle(color: Colors.grey[600], fontSize: 13),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const Divider(height: 1, thickness: 0.5),
-                  const SizedBox(height: 12),
-                  _buildDetailRow(
-                    'Username',
-                    widget.password.username,
-                    Icons.person_pin_rounded,
+              child: () {
+                final String effectiveIconName =
+                    widget.password.iconName.isNotEmpty
+                    ? widget.password.iconName
+                    : IconHelper.detectIcon(widget.password.name);
+
+                if (effectiveIconName.isNotEmpty) {
+                  return IconHelper.buildIcon(
+                    effectiveIconName,
+                    color: widget.category.color.withValues(alpha: 0.9),
+                    size: 24,
+                  );
+                }
+
+                return Text(
+                  widget.password.name.isNotEmpty
+                      ? widget.password.name[0].toUpperCase()
+                      : '?',
+                  style: TextStyle(
+                    color: widget.category.color.withValues(alpha: 0.9),
+                    fontWeight: FontWeight.bold,
+                    fontSize: 20,
                   ),
-                  const SizedBox(height: 8),
-                  _buildDetailRow(
-                    'Password',
-                    widget.password.password,
-                    Icons.vpn_key_rounded,
-                    isPassword: true,
-                  ),
-                  const SizedBox(height: 16),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    children: [
-                      Container(
-                        decoration: BoxDecoration(
-                          color: Colors.red.withAlpha(20),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: TextButton.icon(
-                          onPressed: widget.onDelete,
-                          icon: const Icon(
-                            Icons.delete_sweep_rounded,
-                            color: Colors.redAccent,
-                            size: 20,
-                          ),
-                          label: const Text(
-                            'Delete',
-                            style: TextStyle(
-                              color: Colors.redAccent,
-                              fontWeight: FontWeight.w600,
+                );
+              }(),
+            ),
+            title: Text(
+              widget.password.name,
+              style: const TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.bold,
+                fontSize: 18,
+                letterSpacing: -0.3,
+              ),
+            ),
+            subtitle: Padding(
+              padding: const EdgeInsets.only(top: 4.0),
+              child: Text(
+                widget.password.username,
+                style: TextStyle(
+                  color: Colors.white.withValues(alpha: 0.5),
+                  fontSize: 13,
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            children:
+                [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Container(
+                              height: 1,
+                              color: Colors.white.withValues(alpha: 0.05),
+                              margin: const EdgeInsets.only(bottom: 16),
                             ),
-                          ),
+                            _buildDetailField(
+                              'Username / Email',
+                              widget.password.username,
+                              Icons.alternate_email_rounded,
+                            ),
+                            const SizedBox(height: 12),
+                            _buildDetailField(
+                              'Password',
+                              widget.password.password,
+                              Icons.password_rounded,
+                              isPassword: true,
+                            ),
+                            if (widget.password.note.isNotEmpty) ...[
+                              const SizedBox(height: 12),
+                              _buildDetailField(
+                                'Note',
+                                widget.password.note,
+                                Icons.notes_rounded,
+                                isNote: true,
+                              ),
+                            ],
+                            const SizedBox(height: 16),
+                            // ── Edit / Delete action row ──────────────────
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: _buildActionButton(
+                                    label: 'Edit',
+                                    icon: Icons.edit_rounded,
+                                    color: Colors.orangeAccent,
+                                    onTap: widget.onEdit,
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: _buildActionButton(
+                                    label: 'Delete',
+                                    icon: Icons.delete_rounded,
+                                    color: Colors.redAccent,
+                                    onTap: widget.onDelete,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
                         ),
                       ),
-                    ],
-                  ),
-                ],
+                    ]
+                    .animate(interval: const Duration(milliseconds: 50))
+                    .fadeIn()
+                    .slideY(begin: -0.1, end: 0),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildActionButton({
+    required String label,
+    required IconData icon,
+    required Color color,
+    required VoidCallback onTap,
+  }) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.1),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: color.withValues(alpha: 0.25)),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, color: color, size: 18),
+            const SizedBox(width: 8),
+            Text(
+              label,
+              style: TextStyle(
+                color: color,
+                fontWeight: FontWeight.bold,
+                fontSize: 14,
               ),
             ),
           ],
@@ -391,25 +1546,26 @@ class _PasswordCardState extends State<PasswordCard> {
     );
   }
 
-  Widget _buildDetailRow(
+  Widget _buildDetailField(
     String label,
     String value,
     IconData icon, {
     bool isPassword = false,
+    bool isNote = false,
   }) {
     return Container(
-      padding: const EdgeInsets.symmetric(vertical: 8),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.2),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.03)),
+      ),
       child: Row(
+        crossAxisAlignment:
+            isNote ? CrossAxisAlignment.start : CrossAxisAlignment.center,
         children: [
-          Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: Colors.grey.withAlpha(25),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Icon(icon, size: 18, color: Colors.grey[700]),
-          ),
-          const SizedBox(width: 12),
+          Icon(icon, size: 20, color: Colors.white.withValues(alpha: 0.4)),
+          const SizedBox(width: 16),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -417,52 +1573,60 @@ class _PasswordCardState extends State<PasswordCard> {
                 Text(
                   label,
                   style: TextStyle(
-                    fontSize: 11,
+                    fontSize: 12,
                     fontWeight: FontWeight.w600,
-                    color: Colors.grey[500],
+                    color: Colors.white.withValues(alpha: 0.4),
                     letterSpacing: 0.5,
                   ),
                 ),
-                const SizedBox(height: 2),
+                const SizedBox(height: 4),
                 Text(
-                  (isPassword && !_isVisible) ? '••••••••' : value,
-                  style: const TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w500,
-                    letterSpacing: 0.3,
+                  (isPassword && !_isVisible) ? '••••••••••••' : value,
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: isNote ? 14 : 16,
+                    fontFamily: isPassword ? 'Courier' : 'Inter',
+                    fontWeight: isNote ? FontWeight.w400 : FontWeight.w600,
+                    letterSpacing: isPassword ? 1.0 : 0.0,
+                    height: isNote ? 1.4 : 1.0,
                   ),
                 ),
               ],
             ),
           ),
           if (isPassword)
-            IconButton(
-              icon: Icon(
-                _isVisible
-                    ? Icons.visibility_off_outlined
-                    : Icons.visibility_outlined,
-                size: 20,
-                color: Colors.grey[600],
-              ),
-              onPressed: () {
-                setState(() {
-                  _isVisible = !_isVisible;
-                });
-              },
-            ),
-          IconButton(
-            style: IconButton.styleFrom(
-              backgroundColor: Colors.blue.withAlpha(20),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10),
+            GestureDetector(
+              onTap: () => setState(() => _isVisible = !_isVisible),
+              child: Container(
+                padding: const EdgeInsets.all(8),
+                margin: const EdgeInsets.only(right: 8),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.05),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Icon(
+                  _isVisible
+                      ? Icons.visibility_off_rounded
+                      : Icons.visibility_rounded,
+                  size: 18,
+                  color: Colors.white.withValues(alpha: 0.7),
+                ),
               ),
             ),
-            icon: const Icon(
-              Icons.copy_all_rounded,
-              size: 18,
-              color: Colors.blue,
+          GestureDetector(
+            onTap: () => widget.onCopy(value, label),
+            child: Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: widget.category.color.withValues(alpha: 0.2),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Icon(
+                Icons.copy_rounded,
+                size: 18,
+                color: widget.category.color,
+              ),
             ),
-            onPressed: () => widget.onCopy(value, label),
           ),
         ],
       ),

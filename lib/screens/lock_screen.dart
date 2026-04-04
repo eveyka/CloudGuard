@@ -14,7 +14,7 @@ class _LockScreenState extends State<LockScreen> {
   final LockService _lockService = LockService();
   String _pin = '';
   bool _isLoading = false;
-  
+
   @override
   void initState() {
     super.initState();
@@ -24,7 +24,7 @@ class _LockScreenState extends State<LockScreen> {
   Future<void> _checkLockTypeAndAuthenticate() async {
     // Ensure service is initialized (it might be already, but safe check)
     await _lockService.init(); // It's cheap if already init
-    
+
     if (_lockService.lockType == LockType.system) {
       _authenticateSystem();
     }
@@ -34,7 +34,7 @@ class _LockScreenState extends State<LockScreen> {
     setState(() => _isLoading = true);
     final success = await _lockService.authenticateWithSystem();
     setState(() => _isLoading = false);
-    
+
     if (success) {
       widget.onAuthenticated();
     }
@@ -46,7 +46,7 @@ class _LockScreenState extends State<LockScreen> {
         _pin += number;
       });
       // For now, let's verify immediately if length >= 4
-       _verifyPin();
+      _verifyPin();
     }
   }
 
@@ -57,7 +57,7 @@ class _LockScreenState extends State<LockScreen> {
       widget.onAuthenticated();
       return;
     }
-    
+
     if (_pin.length == stored.length) {
       if (_pin == stored) {
         widget.onAuthenticated();
@@ -93,7 +93,10 @@ class _LockScreenState extends State<LockScreen> {
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: [Color(0xFFE0EAFC), Color(0xFFCFDEF3)], // Light subtle gradient
+            colors: [
+              Color(0xFFE0EAFC),
+              Color(0xFFCFDEF3),
+            ], // Light subtle gradient
           ),
         ),
         child: SafeArea(
@@ -109,7 +112,7 @@ class _LockScreenState extends State<LockScreen> {
                     Container(
                       padding: const EdgeInsets.all(24),
                       decoration: BoxDecoration(
-                        color: Colors.white,
+                        color: Theme.of(context).cardColor,
                         shape: BoxShape.circle,
                         boxShadow: [
                           BoxShadow(
@@ -131,7 +134,7 @@ class _LockScreenState extends State<LockScreen> {
                       style: TextStyle(
                         fontSize: 24,
                         fontWeight: FontWeight.bold,
-                        color: Colors.black87,
+                        color: Colors.white,
                       ),
                     ),
                     const SizedBox(height: 12),
@@ -139,22 +142,21 @@ class _LockScreenState extends State<LockScreen> {
                       _lockService.lockType == LockType.system
                           ? 'Authenticate to continue'
                           : 'Enter your PIN',
-                      style: TextStyle(
-                        fontSize: 15,
-                        color: Colors.grey[600],
-                      ),
+                      style: TextStyle(fontSize: 15, color: Colors.white70),
                     ),
-                    
+
                     const SizedBox(height: 60),
 
-                    if (_lockService.lockType == LockType.pin) ...[ 
+                    if (_lockService.lockType == LockType.pin) ...[
                       // PIN Dots
                       Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: List.generate(
-                          _lockService.storedPin?.length ?? 4, 
+                          _lockService.storedPin?.length ?? 4,
                           (index) => Container(
-                            margin: const EdgeInsets.symmetric(horizontal: 10.0),
+                            margin: const EdgeInsets.symmetric(
+                              horizontal: 10.0,
+                            ),
                             width: 18,
                             height: 18,
                             decoration: BoxDecoration(
@@ -176,7 +178,7 @@ class _LockScreenState extends State<LockScreen> {
                       // Keypad
                       _buildKeypad(),
                       const SizedBox(height: 40),
-                    ] else ...[ 
+                    ] else ...[
                       // System Auth Button
                       const SizedBox(height: 40),
                       if (!_isLoading)
@@ -202,10 +204,14 @@ class _LockScreenState extends State<LockScreen> {
                               ),
                             ),
                             style: ElevatedButton.styleFrom(
-                              backgroundColor: Colors.white,
+                              backgroundColor: Theme.of(
+                                context,
+                              ).scaffoldBackgroundColor,
                               foregroundColor: const Color(0xFF1565C0),
                               padding: const EdgeInsets.symmetric(
-                                  horizontal: 48, vertical: 18),
+                                horizontal: 48,
+                                vertical: 18,
+                              ),
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(30),
                               ),
@@ -249,7 +255,7 @@ class _LockScreenState extends State<LockScreen> {
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: keys.map((key) {
         if (key.isEmpty) return const SizedBox(width: 70, height: 70);
-        
+
         if (key == 'DEL') {
           return InkWell(
             onTap: _onDelete,
@@ -258,7 +264,7 @@ class _LockScreenState extends State<LockScreen> {
               width: 70,
               height: 70,
               alignment: Alignment.center,
-              child: const Icon(Icons.backspace_rounded, color: Colors.black54),
+              child: const Icon(Icons.backspace_rounded, color: Colors.white54),
             ),
           );
         }
@@ -271,7 +277,7 @@ class _LockScreenState extends State<LockScreen> {
             height: 70,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: Colors.white.withOpacity(0.5),
+              color: Theme.of(context).cardColor.withOpacity(0.5),
             ),
             alignment: Alignment.center,
             child: Text(
@@ -279,7 +285,7 @@ class _LockScreenState extends State<LockScreen> {
               style: const TextStyle(
                 fontSize: 24,
                 fontWeight: FontWeight.w600,
-                color: Colors.black87,
+                color: Colors.white,
               ),
             ),
           ),

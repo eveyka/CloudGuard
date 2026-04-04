@@ -1,6 +1,5 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import 'package:id3/id3.dart';
 import 'package:path_provider/path_provider.dart';
@@ -74,28 +73,28 @@ class MetadataService {
       }
 
       final tagBytes = tagResponse.bodyBytes;
-      
+
       // Parse with id3 package
       final mp3 = MP3Instance(tagBytes);
       if (mp3.parseTagsSync()) {
-         final meta = mp3.getMetaTags();
-         if (meta != null && meta['APIC'] != null) {
-           final apic = meta['APIC'];
-           // APIC usually returns a Map or object depending on implementation?
-           // The id3 package doc says:
-           // "APIC": { "mime": "image/jpeg", "textEncoding": "0", "picType": "0", "desc": "", "base64": "..." }
-           
-           if (apic is Map && apic['base64'] != null) {
-              final base64Image = apic['base64'] as String;
-              final imageBytes = base64Decode(base64Image);
-              
-              await tempFile.writeAsBytes(imageBytes);
-              _artworkCache[fileId] = tempFile.path;
-              return tempFile.path;
-           }
-         }
+        final meta = mp3.getMetaTags();
+        if (meta != null && meta['APIC'] != null) {
+          final apic = meta['APIC'];
+          // APIC usually returns a Map or object depending on implementation?
+          // The id3 package doc says:
+          // "APIC": { "mime": "image/jpeg", "textEncoding": "0", "picType": "0", "desc": "", "base64": "..." }
+
+          if (apic is Map && apic['base64'] != null) {
+            final base64Image = apic['base64'] as String;
+            final imageBytes = base64Decode(base64Image);
+
+            await tempFile.writeAsBytes(imageBytes);
+            _artworkCache[fileId] = tempFile.path;
+            return tempFile.path;
+          }
+        }
       }
-      
+
       return null;
     } catch (e) {
       print('Error extracting artwork: $e');

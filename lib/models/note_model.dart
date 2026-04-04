@@ -6,6 +6,7 @@ class NoteModel {
   final String content;
   final DateTime dateAdded;
   final int color; // Store color as int (ARGB)
+  final bool isArchived;
 
   NoteModel({
     required this.id,
@@ -13,6 +14,7 @@ class NoteModel {
     required this.content,
     required this.dateAdded,
     this.color = 0xFFFFFFFF, // Default white
+    this.isArchived = false,
   });
 
   Map<String, dynamic> toMap() {
@@ -21,6 +23,7 @@ class NoteModel {
       'content': content,
       'dateAdded': Timestamp.fromDate(dateAdded),
       'color': color,
+      'isArchived': isArchived,
     };
   }
 
@@ -32,6 +35,7 @@ class NoteModel {
       content: data['content'] ?? '',
       dateAdded: (data['dateAdded'] as Timestamp).toDate(),
       color: data['color'] ?? 0xFFFFFFFF,
+      isArchived: data['isArchived'] ?? false,
     );
   }
 }

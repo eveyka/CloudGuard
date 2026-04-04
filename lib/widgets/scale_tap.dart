@@ -22,7 +22,8 @@ class ScaleTap extends StatefulWidget {
   State<ScaleTap> createState() => _ScaleTapState();
 }
 
-class _ScaleTapState extends State<ScaleTap> with SingleTickerProviderStateMixin {
+class _ScaleTapState extends State<ScaleTap>
+    with SingleTickerProviderStateMixin {
   late AnimationController _controller;
   late Animation<double> _scaleAnimation;
 
@@ -30,12 +31,14 @@ class _ScaleTapState extends State<ScaleTap> with SingleTickerProviderStateMixin
   void initState() {
     super.initState();
     _controller = AnimationController(
-        vsync: this,
-        duration: widget.duration,
-        reverseDuration: widget.duration
+      vsync: this,
+      duration: widget.duration,
+      reverseDuration: widget.duration,
     );
-    _scaleAnimation = Tween<double>(begin: 1.0, end: widget.scaleMinValue)
-        .animate(CurvedAnimation(parent: _controller, curve: Curves.easeInOut));
+    _scaleAnimation = Tween<double>(
+      begin: 1.0,
+      end: widget.scaleMinValue,
+    ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeInOut));
   }
 
   @override

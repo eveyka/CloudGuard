@@ -1,15 +1,19 @@
 import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart' as fp;
 import 'package:image_picker/image_picker.dart';
+import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:personalcloud/models/category_model.dart';
 import 'package:personalcloud/models/file_model.dart';
 import 'package:personalcloud/widgets/enhanced_dialogs.dart';
 import '../services/auth_service.dart';
 import '../services/firestore_service.dart';
 import '../services/r2_service.dart';
+import '../services/upload_quality_service.dart';
 import 'package:personalcloud/screens/trash_screen.dart';
 import 'package:personalcloud/screens/image_viewer_screen.dart';
+import 'package:personalcloud/utils/app_router.dart';
 import 'package:personalcloud/screens/music_player_screen.dart';
 import 'package:personalcloud/services/metadata_service.dart';
 import 'package:path/path.dart' as path;
@@ -19,15 +23,22 @@ import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:gal/gal.dart';
 import 'package:personalcloud/screens/purchase_storage_screen.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 
 class CategoryDetailScreen extends StatefulWidget {
   final CategoryModel category;
   final bool isHiddenFolder;
+  /// 'normal' → non-important files from this category
+  /// 'important' → isImportant files from this category
+  /// 'custom_XYZ' → files with section == 'XYZ' from this category
+  /// null → all files (default legacy behaviour)
+  final String? subcategoryFilter;
 
   const CategoryDetailScreen({
     super.key,
     required this.category,
     this.isHiddenFolder = false,
+    this.subcategoryFilter,
   });
 
   @override
@@ -40,8 +51,24 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
   final CloudflareR2Service _r2Service = CloudflareR2Service();
   bool _isUploading = false;
   final List<FileModel> _uploadingFiles = [];
-  String?
-  _selectedSection; // null = viewing folders, value = viewing specific folder
+  String? _selectedSection;
+  late CategoryModel _localCategory;
+
+  @override
+  void initState() {
+    super.initState();
+    _localCategory = widget.category;
+  }
+
+  /// URL cache: file.path → presigned URL. Prevents re-fetching on every rebuild.
+  final Map<String, String> _urlCache = {};
+
+  Future<String> _getCachedUrl(String filePath) async {
+    if (_urlCache.containsKey(filePath)) return _urlCache[filePath]!;
+    final url = await _r2Service.getPresignedUrl(filePath);
+    _urlCache[filePath] = url;
+    return url;
+  }
 
   final Map<String, Map<String, dynamic>> _sections = {
     'government_id': {
@@ -63,6 +90,41 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
 
   bool get _isImportantCategory =>
       widget.category.title.toLowerCase().contains('important');
+
+  String _subcategoryFilterTitle(String filter) {
+    if (filter == 'normal') {
+      return widget.category.type == CategoryType.image
+          ? 'Normal Images'
+          : 'Normal Documents';
+    } else if (filter == 'important') {
+      return widget.category.type == CategoryType.image
+          ? 'Important Images'
+          : 'Important Documents';
+    } else if (filter.startsWith('custom_')) {
+      return filter.substring(7);
+    }
+    return widget.category.title;
+  }
+
+  /// Returns true if the file being uploaded should be marked as important,
+  /// based on the active subcategoryFilter.
+  bool _resolveIsImportant(String? passedSection) {
+    if (widget.subcategoryFilter == 'important') return true;
+    if (widget.subcategoryFilter == 'normal') return false;
+    // Legacy: fall back to the category title check
+    return _isImportantCategory;
+  }
+
+  /// Returns the Firestore 'section' value for the uploaded file.
+  /// Custom subcategories encode their name as 'custom_<name>', but Firestore
+  /// stores only the plain name.
+  String? _resolveSection(String? passedSection) {
+    final sf = widget.subcategoryFilter;
+    if (sf != null && sf.startsWith('custom_')) {
+      return sf.substring(7); // strip the 'custom_' prefix
+    }
+    return passedSection; // whatever was explicitly passed (document sections)
+  }
 
   String _formatBytes(int bytes, int decimals) {
     if (bytes <= 0) return "0 B";
@@ -137,7 +199,7 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
             'wma',
             'opus',
           ];
-          final extension = fileName!.toLowerCase().split('.').last;
+          final extension = fileName.toLowerCase().split('.').last;
 
           if (!validExtensions.contains(extension)) {
             if (context.mounted) {
@@ -199,12 +261,16 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
         fileName = customName.trim();
         // Ideally we preserve extension here, but user might want to rename extension too?
         // Let's check if new name has extension
-        if (!fileName!.contains('.') && path.extension(file.path).isNotEmpty) {
+        if (!fileName.contains('.') && path.extension(file.path).isNotEmpty) {
           fileName = '$fileName${path.extension(file.path)}';
         }
       }
 
       // 0. Create optimistic file model
+      // Derive isImportant and section from subcategoryFilter when present
+      final bool uploadIsImportant = _resolveIsImportant(section);
+      final String? uploadSection = _resolveSection(section);
+
       tempId = DateTime.now().millisecondsSinceEpoch.toString();
       final tempFile = FileModel(
         id: tempId,
@@ -212,12 +278,12 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
         path: '', // Temporary path
         type: fileType,
         dateAdded: DateTime.now(),
-        isImportant: _isImportantCategory,
+        isImportant: uploadIsImportant,
         size: _formatBytes(fileSize, 2),
         downloadUrl: null, // No URL yet
         categoryId:
             widget.category.id, // Track which category this file belongs to
-        section: section,
+        section: uploadSection,
         localFile: file,
       );
 
@@ -268,32 +334,38 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
       }
       // ----------------------
 
-      // 1. Upload to R2
-      final uploadResult = await _r2Service.uploadFile(
+      // 1. Compress image if needed based on quality setting
+      final fileToUpload = await UploadQualityService.compressImageIfNeeded(
         file,
+        fileName,
+      );
+      final actualSize = await fileToUpload.length();
+
+      // 2. Upload to R2
+      final uploadResult = await _r2Service.uploadFile(
+        fileToUpload,
         user.uid,
         widget.category.title,
       );
 
-      // 2. Add metadata to Firestore
+      // 3. Add metadata to Firestore
       final newFile = FileModel(
         id: '', // Firestore will generate
-        name: fileName!,
+        name: fileName,
         path: uploadResult.objectName, // Store R2 Object Name
         type: fileType,
         dateAdded: DateTime.now(),
-        isImportant: _isImportantCategory,
-        size: _formatBytes(fileSize, 2),
+        isImportant: uploadIsImportant,
+        size: _formatBytes(actualSize, 2),
         downloadUrl: uploadResult.downloadUrl,
-        categoryId:
-            widget.category.id, // Track which category this file belongs to
-        section: section,
+        categoryId: widget.category.id,
+        section: uploadSection,
       );
 
       await _firestoreService.addFile(user.uid, newFile);
 
-      // 3. Update storage usage in Firestore
-      await _firestoreService.updateUsedStorage(user.uid, fileSize);
+      // 4. Update storage usage in Firestore (use compressed size)
+      await _firestoreService.updateUsedStorage(user.uid, actualSize);
 
       if (context.mounted) {
         ScaffoldMessenger.of(context).hideCurrentSnackBar();
@@ -306,7 +378,7 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                 borderRadius: BorderRadius.circular(12),
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withOpacity(0.1),
+                    color: Colors.white.withOpacity(0.1),
                     blurRadius: 10,
                     offset: const Offset(0, 4),
                   ),
@@ -320,18 +392,18 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                       color: Colors.white24,
                       shape: BoxShape.circle,
                     ),
-                    child: const Icon(
+                    child: Icon(
                       Icons.check,
-                      color: Colors.white,
+                      color: Theme.of(context).cardColor,
                       size: 20,
                     ),
                   ),
                   const SizedBox(width: 12),
-                  const Expanded(
+                  Expanded(
                     child: Text(
                       'Upload Successful!',
                       style: TextStyle(
-                        color: Colors.white,
+                        color: Theme.of(context).cardColor,
                         fontWeight: FontWeight.w600,
                         fontSize: 15,
                       ),
@@ -384,90 +456,255 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
   }
 
   void _showFileOptionsBottomSheet(BuildContext context, FileModel file) {
+    // Determine file icon and color
+    final ext = file.name.split('.').last.toLowerCase();
+    IconData fileIcon;
+    Color fileColor;
+    if (['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'heic'].contains(ext)) {
+      fileIcon = Icons.image_rounded;
+      fileColor = Colors.blue;
+    } else if (ext == 'pdf') {
+      fileIcon = Icons.picture_as_pdf_rounded;
+      fileColor = Colors.red;
+    } else if (['mp3', 'wav', 'flac', 'm4a', 'aac'].contains(ext)) {
+      fileIcon = Icons.music_note_rounded;
+      fileColor = Colors.purple;
+    } else if (['doc', 'docx'].contains(ext)) {
+      fileIcon = Icons.description_rounded;
+      fileColor = Colors.blue;
+    } else {
+      fileIcon = Icons.insert_drive_file_rounded;
+      fileColor = Colors.grey;
+    }
+
     showModalBottomSheet(
       context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
-      builder: (context) {
+      builder: (sheetCtx) {
         return Container(
-          padding: const EdgeInsets.all(20),
+          decoration: BoxDecoration(
+            color: const Color(0xFF1A1A2E),
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+            border: Border.all(color: Colors.white.withOpacity(0.08)),
+          ),
+          padding: EdgeInsets.fromLTRB(
+            20,
+            16,
+            20,
+            MediaQuery.of(context).padding.bottom + 20,
+          ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              // Handle
               Container(
-                width: 40,
+                width: 36,
                 height: 4,
                 margin: const EdgeInsets.only(bottom: 20),
                 decoration: BoxDecoration(
-                  color: Colors.grey[300],
+                  color: Colors.white24,
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
-              ListTile(
-                leading: Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    color: Colors.blue.withOpacity(0.1),
-                    shape: BoxShape.circle,
-                  ),
-                  child: const Icon(Icons.edit, color: Colors.blue),
+
+              // File header card
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: Colors.white.withOpacity(0.06),
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: Colors.white.withOpacity(0.08)),
                 ),
-                title: const Text(
-                  'Rename File',
-                  style: TextStyle(fontWeight: FontWeight.w600),
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: fileColor.withOpacity(0.15),
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Icon(fileIcon, color: fileColor, size: 26),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            file.name,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 15,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            '${file.size} • ${file.dateAdded.toString().split(' ')[0]}',
+                            style: const TextStyle(
+                              color: Colors.white54,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (file.isImportant)
+                      const Icon(
+                        Icons.star_rounded,
+                        color: Colors.amber,
+                        size: 18,
+                      ),
+                  ],
                 ),
-                onTap: () {
-                  Navigator.pop(context);
-                  _showRenameDialog(context, file);
-                },
               ),
-              const SizedBox(height: 8),
-              ListTile(
-                leading: Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    color: Colors.green.withOpacity(0.1), // Green for download
-                    shape: BoxShape.circle,
-                  ),
-                  child: const Icon(
-                    Icons.download_rounded,
-                    color: Colors.green,
-                  ),
+
+              const SizedBox(height: 16),
+
+              // Action tiles
+              if (widget.category.title.toLowerCase() != 'cards') ...[
+                _optionTile(
+                  icon: Icons.edit_rounded,
+                  label: 'Rename File',
+                  subtitle: 'Change the file name',
+                  color: Colors.orangeAccent,
+                  onTap: () {
+                    Navigator.pop(sheetCtx);
+                    _showRenameDialog(context, file);
+                  },
                 ),
-                title: const Text(
-                  'Download File',
-                  style: TextStyle(fontWeight: FontWeight.w600),
-                ),
+                const SizedBox(height: 8),
+              ],
+              _optionTile(
+                icon: Icons.download_rounded,
+                label: 'Download File',
+                subtitle: 'Save to local storage',
+                color: Colors.greenAccent,
                 onTap: () {
-                  Navigator.pop(context);
+                  Navigator.pop(sheetCtx);
                   _downloadFile(context, file);
                 },
               ),
-              const SizedBox(height: 8),
-              ListTile(
-                leading: Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    color: Colors.red.withOpacity(0.1),
-                    shape: BoxShape.circle,
-                  ),
-                  child: const Icon(Icons.delete, color: Colors.red),
-                ),
-                title: const Text(
-                  'Delete File',
-                  style: TextStyle(fontWeight: FontWeight.w600),
-                ),
-                onTap: () {
-                  Navigator.pop(context);
-                  _confirmDelete(context, file);
-                },
-              ),
+
               const SizedBox(height: 16),
+
+              if (widget.category.title.toLowerCase() != 'cards') ...[
+                // Divider with label
+                Row(
+                  children: [
+                    const Expanded(child: Divider(color: Colors.white12)),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      child: Text(
+                        'Danger Zone',
+                        style: TextStyle(
+                          color: Colors.red.shade300,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: 1,
+                        ),
+                      ),
+                    ),
+                    const Expanded(child: Divider(color: Colors.white12)),
+                  ],
+                ),
+
+                const SizedBox(height: 12),
+
+                _optionTile(
+                  icon: Icons.delete_rounded,
+                  label: 'Delete File',
+                  subtitle: 'Move to Trash',
+                  color: Colors.redAccent,
+                  isDangerous: true,
+                  onTap: () {
+                    Navigator.pop(sheetCtx);
+                    _confirmDelete(context, file);
+                  },
+                ),
+              ],
             ],
           ),
         );
       },
+    );
+  }
+
+  Widget _optionTile({
+    required IconData icon,
+    required String label,
+    required String subtitle,
+    required Color color,
+    required VoidCallback onTap,
+    bool isDangerous = false,
+  }) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(16),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+          decoration: BoxDecoration(
+            color: isDangerous
+                ? Colors.red.withOpacity(0.08)
+                : Colors.white.withOpacity(0.05),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: isDangerous
+                  ? Colors.red.withOpacity(0.2)
+                  : Colors.white.withOpacity(0.07),
+            ),
+          ),
+          child: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: color.withOpacity(0.15),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(icon, color: color, size: 20),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      label,
+                      style: TextStyle(
+                        color: isDangerous ? Colors.red.shade300 : Colors.white,
+                        fontWeight: FontWeight.w600,
+                        fontSize: 14,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      style: const TextStyle(
+                        color: Colors.white38,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(
+                Icons.arrow_forward_ios_rounded,
+                size: 13,
+                color: isDangerous ? Colors.red.shade300 : Colors.white24,
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
@@ -509,12 +746,12 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
         SnackBar(
           content: Row(
             children: [
-              const SizedBox(
+              SizedBox(
                 width: 20,
                 height: 20,
                 child: CircularProgressIndicator(
                   strokeWidth: 2,
-                  color: Colors.white,
+                  color: Theme.of(context).cardColor,
                 ),
               ),
               const SizedBox(width: 16),
@@ -635,7 +872,7 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
     if (confirmed == true) {
       final user = _authService.currentUser;
       if (user != null) {
-        await _firestoreService.softDeleteFile(user.uid, file.id!);
+        await _firestoreService.softDeleteFile(user.uid, file.id);
         if (context.mounted) {
           EnhancedDialog.showSuccessSnackbar(context, 'File moved to trash');
         }
@@ -646,7 +883,7 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
   void _showSetPasswordDialog(BuildContext context) async {
     final password = await EnhancedDialog.showSetPasswordDialog(
       context: context,
-      currentPassword: widget.category.password,
+      currentPassword: _localCategory.password,
     );
 
     if (password != null) {
@@ -654,21 +891,24 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
       if (user == null) return;
 
       final updatedCategory = CategoryModel(
-        id: widget.category.id,
-        title: widget.category.title,
-        icon: widget.category.icon,
-        color: widget.category.color,
-        subtitle: widget.category.subtitle,
-        type: widget.category.type,
+        id: _localCategory.id,
+        title: _localCategory.title,
+        iconName: _localCategory.iconName,
+        color: _localCategory.color,
+        subtitle: _localCategory.subtitle,
+        type: _localCategory.type,
         password: password.isEmpty ? null : password,
       );
 
       try {
         await _firestoreService.updateCategory(user.uid, updatedCategory);
+        setState(() {
+          _localCategory = updatedCategory;
+        });
         if (context.mounted) {
           EnhancedDialog.showSuccessSnackbar(
             context,
-            password.isEmpty ? 'PIN removed' : 'PIN set successfully',
+            password.isEmpty ? 'PIN removed' : 'PIN updated successfully',
           );
         }
       } catch (e) {
@@ -677,6 +917,123 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
         }
       }
     }
+  }
+
+  void _showCategoryOptionsSheet(BuildContext context) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (sheetCtx) {
+        return Container(
+          decoration: const BoxDecoration(
+            color: Color(0xFF1A1A2E),
+            borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+          ),
+          padding: EdgeInsets.fromLTRB(
+            20,
+            16,
+            20,
+            MediaQuery.of(context).padding.bottom + 24,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // Handle
+              Container(
+                width: 36,
+                height: 4,
+                margin: const EdgeInsets.only(bottom: 20),
+                decoration: BoxDecoration(
+                  color: Colors.white24,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+
+              // Category name header
+              Padding(
+                padding: const EdgeInsets.only(bottom: 16),
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: widget.category.color.withValues(alpha: 0.15),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Icon(
+                        widget.category.icon,
+                        color: widget.category.color,
+                        size: 22,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Text(
+                      widget.category.title,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+              const Divider(color: Colors.white10, height: 1),
+              const SizedBox(height: 12),
+
+              // Set Password option
+              _optionTile(
+                icon:
+                    _localCategory.password != null &&
+                        _localCategory.password!.isNotEmpty
+                    ? Icons.lock_reset_rounded
+                    : Icons.lock_outline_rounded,
+                label:
+                    _localCategory.password != null &&
+                        _localCategory.password!.isNotEmpty
+                    ? 'Update Password'
+                    : 'Set Password',
+                subtitle:
+                    _localCategory.password != null &&
+                        _localCategory.password!.isNotEmpty
+                    ? 'Change or remove your PIN'
+                    : 'Protect this category with a PIN',
+                color: Colors.purpleAccent,
+                onTap: () {
+                  Navigator.pop(sheetCtx);
+                  _showSetPasswordDialog(context);
+                },
+              ),
+              const SizedBox(height: 10),
+
+              // Trash option
+              _optionTile(
+                icon: Icons.delete_outline_rounded,
+                label: 'Trash',
+                subtitle: 'View & restore deleted files',
+                color: Colors.redAccent,
+                isDangerous: false,
+                onTap: () {
+                  Navigator.pop(sheetCtx);
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => TrashScreen(
+                        categoryId: widget.category.id,
+                        categoryName: widget.category.title,
+                        categoryType: widget.category.type,
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ],
+          ),
+        );
+      },
+    );
   }
 
   @override
@@ -695,19 +1052,21 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
         });
       },
       child: Scaffold(
-        backgroundColor: const Color(0xFFF7F8FC),
+        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
         appBar: AppBar(
           title: Text(
             _selectedSection != null
                 ? _sections[_selectedSection]!['title']
-                : widget.category.title,
+                : widget.subcategoryFilter != null
+                    ? _subcategoryFilterTitle(widget.subcategoryFilter!)
+                    : widget.category.title,
             style: const TextStyle(
-              color: Colors.black87,
+              color: Colors.white,
               fontWeight: FontWeight.bold,
             ),
           ),
           leading: IconButton(
-            icon: const Icon(Icons.arrow_back_ios_new, color: Colors.black87),
+            icon: const Icon(Icons.arrow_back_ios_new, color: Colors.white),
             onPressed: () {
               if (_selectedSection != null) {
                 setState(() {
@@ -719,178 +1078,13 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
             },
           ),
           actions: [
-            Container(
-              margin: const EdgeInsets.only(right: 8),
-              decoration: BoxDecoration(
+            IconButton(
+              icon: const Icon(
+                Icons.more_vert_rounded,
                 color: Colors.white,
-                borderRadius: BorderRadius.circular(12),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withOpacity(0.05),
-                    blurRadius: 8,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
+                size: 24,
               ),
-              child: PopupMenuButton<String>(
-                icon: Icon(
-                  Icons.more_vert_rounded,
-                  color: Colors.grey[700],
-                  size: 24,
-                ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                elevation: 8,
-                offset: const Offset(0, 50),
-                color: Colors.white,
-                onSelected: (value) {
-                  if (value == 'set_password') {
-                    _showSetPasswordDialog(context);
-                  } else if (value == 'open_trash') {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => TrashScreen(
-                          categoryId: widget.category.id,
-                          categoryName: widget.category.title,
-                          categoryType: widget.category.type,
-                        ),
-                      ),
-                    );
-                  }
-                },
-                itemBuilder: (context) => [
-                  PopupMenuItem(
-                    value: 'set_password',
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 12,
-                    ),
-                    child: Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(8),
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              colors: [
-                                Colors.purple.shade400,
-                                Colors.purple.shade600,
-                              ],
-                            ),
-                            borderRadius: BorderRadius.circular(10),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.purple.withOpacity(0.3),
-                                blurRadius: 8,
-                                offset: const Offset(0, 2),
-                              ),
-                            ],
-                          ),
-                          child: const Icon(
-                            Icons.lock_outline_rounded,
-                            color: Colors.white,
-                            size: 20,
-                          ),
-                        ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text(
-                                'Set Password',
-                                style: TextStyle(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w600,
-                                  color: Colors.black87,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                'Protect this category',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: Colors.grey[600],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        Icon(
-                          Icons.arrow_forward_ios_rounded,
-                          size: 14,
-                          color: Colors.grey[400],
-                        ),
-                      ],
-                    ),
-                  ),
-                  PopupMenuItem(
-                    value: 'open_trash',
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 12,
-                    ),
-                    child: Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(8),
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              colors: [
-                                Colors.red.shade400,
-                                Colors.red.shade600,
-                              ],
-                            ),
-                            borderRadius: BorderRadius.circular(10),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.red.withOpacity(0.3),
-                                blurRadius: 8,
-                                offset: const Offset(0, 2),
-                              ),
-                            ],
-                          ),
-                          child: const Icon(
-                            Icons.delete_outline_rounded,
-                            color: Colors.white,
-                            size: 20,
-                          ),
-                        ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text(
-                                'Trash',
-                                style: TextStyle(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w600,
-                                  color: Colors.black87,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                'View deleted files',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: Colors.grey[600],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        Icon(
-                          Icons.arrow_forward_ios_rounded,
-                          size: 14,
-                          color: Colors.grey[400],
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
+              onPressed: () => _showCategoryOptionsSheet(context),
             ),
           ],
         ),
@@ -916,11 +1110,27 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
               if (file.isDeleted) return false;
 
               // 1. Exclude Hidden Files FIRST (Hidden files only show in HiddenFolderScreen)
-              // This must be checked before categoryId to prevent hidden files from appearing
               if (file.isHidden) return false;
 
+              // ── Subcategory-filter mode ──────────────────────────────────
+              if (widget.subcategoryFilter != null) {
+                final sf = widget.subcategoryFilter!;
+                if (sf == 'normal') {
+                  // Normal = same category, NOT important
+                  return file.categoryId == widget.category.id && !file.isImportant;
+                } else if (sf == 'important') {
+                  // Important = same category, IS important (legacy: any important in this cat)
+                  return file.categoryId == widget.category.id && file.isImportant;
+                } else if (sf.startsWith('custom_')) {
+                  final sectionName = sf.substring(7);
+                  return file.categoryId == widget.category.id &&
+                      file.section == sectionName;
+                }
+                return false;
+              }
+              // ────────────────────────────────────────────────────────────
+
               // 2. Precise Category Match (Prioritize folder behavior)
-              // This ensures files show up ONLY in the category they were uploaded to
               if (file.categoryId != null) {
                 return file.categoryId == widget.category.id;
               }
@@ -943,11 +1153,8 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
 
               // 4. Filter by "Important" status (Separation logic)
               if (_isImportantCategory) {
-                // In Important Category: Show ONLY Important files
                 if (!file.isImportant) return false;
               } else {
-                // In Regular Category: Show ONLY Regular files (Exclude Important)
-                // This ensures Important Images don't show in standard Images
                 if (file.isImportant) return false;
               }
 
@@ -986,38 +1193,88 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
         ),
         floatingActionButton:
             _isImportantCategory &&
-                widget.category.type == CategoryType.document
+                widget.category.type == CategoryType.document &&
+                widget.subcategoryFilter == null
             ? (_selectedSection == null
                   ? null
                   : _buildFab(context, section: _selectedSection))
-            : _buildFab(context),
+            : _buildFab(
+                context,
+                section: widget.subcategoryFilter != null &&
+                        widget.subcategoryFilter!.startsWith('custom_')
+                    ? widget.subcategoryFilter!.substring(7)
+                    : null,
+              ),
       ),
     );
   }
 
   Widget _buildFab(BuildContext context, {String? section}) {
-    return FloatingActionButton.extended(
-      onPressed: _isUploading
-          ? null
-          : () => _pickAndUploadFile(context, section: section),
-      label: _isUploading
-          ? const SizedBox(
-              width: 20,
-              height: 20,
-              child: CircularProgressIndicator(
-                color: Colors.white,
-                strokeWidth: 2,
+    final label = widget.category.type == CategoryType.image
+        ? 'Upload Image'
+        : widget.category.type == CategoryType.music
+        ? 'Upload Music'
+        : 'Upload File';
+
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 300),
+      child: _isUploading
+          ? Container(
+              key: const ValueKey('uploading'),
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+              decoration: BoxDecoration(
+                color: const Color(0xFF1E1E2E),
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: Colors.white12),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.3),
+                    blurRadius: 16,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2.5,
+                      color: widget.category.color,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Text(
+                    'Uploading…',
+                    style: TextStyle(
+                      color: widget.category.color,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 14,
+                    ),
+                  ),
+                ],
               ),
             )
-          : Text(
-              'Upload ${widget.category.type == CategoryType.image
-                  ? 'Image'
-                  : widget.category.type == CategoryType.music
-                  ? 'Music'
-                  : 'File'}',
+          : FloatingActionButton.extended(
+              key: const ValueKey('fab'),
+              onPressed: () => _pickAndUploadFile(context, section: section),
+              label: Text(
+                label,
+                style: const TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 15,
+                ),
+              ),
+              icon: const Icon(Icons.add_rounded, size: 22),
+              backgroundColor: widget.category.color,
+              foregroundColor: Colors.white,
+              elevation: 6,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
             ),
-      icon: _isUploading ? null : const Icon(Icons.add),
-      backgroundColor: widget.category.color,
     );
   }
 
@@ -1044,12 +1301,12 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
             child: Container(
               padding: const EdgeInsets.all(20),
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: Theme.of(context).cardColor,
                 borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: Colors.grey.withOpacity(0.1)),
+                border: Border.all(color: Colors.white54.withOpacity(0.1)),
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withOpacity(0.04),
+                    color: Colors.white.withOpacity(0.04),
                     blurRadius: 10,
                     offset: const Offset(0, 4),
                   ),
@@ -1076,17 +1333,17 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                       children: [
                         Text(
                           data['title'] as String,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 18,
                             fontWeight: FontWeight.w600,
-                            color: Colors.black87,
+                            color: Colors.white,
                           ),
                         ),
                         const SizedBox(height: 4),
                         Text(
                           '$count items',
                           style: TextStyle(
-                            color: Colors.grey[500],
+                            color: Colors.white.withValues(alpha: 0.500),
                             fontSize: 14,
                           ),
                         ),
@@ -1095,7 +1352,7 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                   ),
                   Icon(
                     Icons.arrow_forward_ios_rounded,
-                    color: Colors.grey[300],
+                    color: Colors.white30,
                     size: 18,
                   ),
                 ],
@@ -1116,21 +1373,21 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
             Icon(
               _sections[sectionKey]!['icon'] as IconData,
               size: 80,
-              color: Colors.grey[200],
+              color: Colors.white12,
             ),
             const SizedBox(height: 16),
             Text(
               'No documents in ${_sections[sectionKey]!['title']}',
               style: TextStyle(
                 fontSize: 16,
-                color: Colors.grey[400],
+                color: Colors.white54,
                 fontWeight: FontWeight.w500,
               ),
             ),
             const SizedBox(height: 8),
             Text(
               'Tap "Upload" to add files',
-              style: TextStyle(fontSize: 14, color: Colors.grey[400]),
+              style: TextStyle(fontSize: 14, color: Colors.white54),
             ),
           ],
         ),
@@ -1144,11 +1401,12 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
         final file = files[index];
         return Container(
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: const Color(0xFF1E1E2E),
             borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: Colors.white10),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withOpacity(0.04),
+                color: Colors.black.withOpacity(0.3),
                 blurRadius: 8,
                 offset: const Offset(0, 2),
               ),
@@ -1159,12 +1417,16 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
             leading: _buildFileLeading(file),
             title: Text(
               file.name,
-              style: const TextStyle(fontWeight: FontWeight.w600),
+              style: const TextStyle(
+                fontWeight: FontWeight.w600,
+                color: Colors.white,
+              ),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
             subtitle: Text(
               '${file.size} • ${file.dateAdded.toString().split(' ')[0]}',
+              style: const TextStyle(color: Colors.white60),
             ),
             trailing: IconButton(
               icon: const Icon(Icons.more_vert),
@@ -1180,8 +1442,8 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                 if (initialIndex != -1) {
                   Navigator.push(
                     context,
-                    MaterialPageRoute(
-                      builder: (_) => ImageViewerScreen(
+                    AppRouter.fade(
+                      ImageViewerScreen(
                         file: file,
                         allImages: allImages,
                         initialIndex: initialIndex,
@@ -1223,7 +1485,7 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
           height: 48,
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(8),
-            color: Colors.grey[100],
+            color: Colors.white10,
             image: DecorationImage(
               image: FileImage(file.localFile!),
               fit: BoxFit.cover,
@@ -1241,9 +1503,12 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
               height: 48,
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(8),
-                color: Colors.grey[100],
+                color: Colors.white10,
                 image: DecorationImage(
-                  image: NetworkImage(snapshot.data!),
+                  image: CachedNetworkImageProvider(
+                    snapshot.data!,
+                    cacheKey: file.path,
+                  ),
                   fit: BoxFit.cover,
                 ),
               ),
@@ -1254,9 +1519,9 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
             height: 48,
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(8),
-              color: Colors.grey[200],
+              color: Colors.white12,
             ),
-            child: const Icon(Icons.image, size: 20, color: Colors.grey),
+            child: const Icon(Icons.image, size: 20, color: Colors.white54),
           );
         },
       );
@@ -1336,11 +1601,11 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
             style: const TextStyle(
               fontSize: 18,
               fontWeight: FontWeight.w500,
-              color: Colors.grey,
+              color: Colors.white54,
             ),
           ),
           const SizedBox(height: 8),
-          Text(subText, style: const TextStyle(color: Colors.grey)),
+          Text(subText, style: const TextStyle(color: Colors.white54)),
         ],
       ),
     );
@@ -1355,11 +1620,12 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
         final file = files[index];
         return Container(
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: const Color(0xFF1E1E2E),
             borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: Colors.white10),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withOpacity(0.04),
+                color: Colors.black.withOpacity(0.3),
                 blurRadius: 8,
                 offset: const Offset(0, 2),
               ),
@@ -1410,12 +1676,16 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                   ),
             title: Text(
               file.name,
-              style: const TextStyle(fontWeight: FontWeight.w600),
+              style: const TextStyle(
+                fontWeight: FontWeight.w600,
+                color: Colors.white,
+              ),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
             subtitle: Text(
               '${file.size} • ${file.dateAdded.toString().split(' ')[0]}',
+              style: const TextStyle(color: Colors.white60),
             ),
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
@@ -1449,165 +1719,280 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
 
   Widget _buildImageGrid(List<FileModel> files) {
     return GridView.builder(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(14, 14, 14, 100),
       gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
         crossAxisCount: 2,
-        crossAxisSpacing: 12,
-        mainAxisSpacing: 12,
-        childAspectRatio: 0.8,
+        crossAxisSpacing: 10,
+        mainAxisSpacing: 10,
+        childAspectRatio: 0.75,
       ),
       itemCount: files.length,
       itemBuilder: (context, index) {
         final file = files[index];
-        return Container(
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(16),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withOpacity(0.04),
-                blurRadius: 8,
-                offset: const Offset(0, 2),
-              ),
-            ],
+        // ── Uploading placeholder card ──
+        final isUploading = file.localFile != null && file.downloadUrl == null;
+        if (isUploading) {
+          return _buildUploadingCard(file);
+        }
+
+        // ── Regular image card ──
+        return _buildImageCard(file, files, index);
+      },
+    );
+  }
+
+  Widget _buildUploadingCard(FileModel file) {
+    return Container(
+      decoration: BoxDecoration(
+        color: const Color(0xFF1E1E2E),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: Colors.white10),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.3),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
           ),
-          child: GestureDetector(
-            onLongPress: () => _showFileOptionsBottomSheet(context, file),
-            onTap: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => ImageViewerScreen(
-                    file: file,
-                    allImages: files,
-                    initialIndex: index,
-                    isFromImportantCategory: _isImportantCategory,
-                    isImageCategory: widget.category.type == CategoryType.image,
-                  ),
-                ),
-              );
-            },
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: Colors.grey[100],
-                      borderRadius: const BorderRadius.vertical(
-                        top: Radius.circular(16),
-                      ),
-                    ),
-                    child: file.downloadUrl != null
-                        ? ClipRRect(
-                            borderRadius: const BorderRadius.vertical(
-                              top: Radius.circular(16),
-                            ),
-                            child: Hero(
-                              tag: file.id,
-                              child: file.localFile != null
-                                  ? Stack(
-                                      fit: StackFit.expand,
-                                      children: [
-                                        Image.file(
-                                          file.localFile!,
-                                          fit: BoxFit.cover,
-                                          width: double.infinity,
-                                        ),
-                                        Container(
-                                          color: Colors.black.withOpacity(0.3),
-                                          child: const Center(
-                                            child: CircularProgressIndicator(
-                                              color: Colors.white,
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    )
-                                  : FutureBuilder<String>(
-                                      future: _r2Service.getPresignedUrl(
-                                        file.path,
-                                      ),
-                                      builder: (context, snapshot) {
-                                        if (snapshot.hasData) {
-                                          return Image.network(
-                                            snapshot.data!,
-                                            fit: BoxFit.cover,
-                                            width: double.infinity,
-                                            loadingBuilder: (context, child, loadingProgress) {
-                                              if (loadingProgress == null)
-                                                return child;
-                                              return Center(
-                                                child: CircularProgressIndicator(
-                                                  value:
-                                                      loadingProgress
-                                                              .expectedTotalBytes !=
-                                                          null
-                                                      ? loadingProgress
-                                                                .cumulativeBytesLoaded /
-                                                            loadingProgress
-                                                                .expectedTotalBytes!
-                                                      : null,
-                                                ),
-                                              );
-                                            },
-                                          );
-                                        }
-                                        return const Center(
-                                          child: CircularProgressIndicator(),
-                                        );
-                                      },
-                                    ),
-                            ),
-                          )
-                        : Center(
-                            child: Icon(
-                              Icons.image,
-                              size: 40,
-                              color: Colors.grey[400],
-                            ),
-                          ),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: ClipRRect(
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(18),
+              ),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  Image.file(file.localFile!, fit: BoxFit.cover),
+                  // Blurred overlay
+                  Container(color: Colors.black.withOpacity(0.45)),
+                  // Upload progress indicator
+                  Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              file.name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w600,
-                                fontSize: 14,
-                              ),
-                            ),
-                          ),
-                          if (file.isImportant)
-                            const Icon(
-                              Icons.star,
-                              size: 16,
-                              color: Colors.amber,
-                            ),
-                        ],
+                      SizedBox(
+                        width: 36,
+                        height: 36,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 3,
+                          color: Colors.white,
+                          backgroundColor: Colors.white24,
+                        ),
                       ),
-                      const SizedBox(height: 4),
-                      Text(
-                        file.size,
-                        style: TextStyle(color: Colors.grey[500], fontSize: 12),
+                      const SizedBox(height: 10),
+                      const Text(
+                        'Uploading…',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  file.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 13,
+                    color: Colors.white,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Container(
+                  height: 3,
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [Colors.blue.shade400, Colors.blue.shade700],
+                    ),
+                    borderRadius: BorderRadius.circular(4),
                   ),
                 ),
               ],
             ),
           ),
-        );
-      },
+        ],
+      ),
+    );
+  }
+
+  Widget _buildImageCard(FileModel file, List<FileModel> files, int index) {
+    return GestureDetector(
+      onTap: () => Navigator.push(
+        context,
+        AppRouter.fade(
+          ImageViewerScreen(
+            file: file,
+            allImages: files,
+            initialIndex: index,
+            isFromImportantCategory: _isImportantCategory,
+            isImageCategory: widget.category.type == CategoryType.image,
+          ),
+        ),
+      ),
+      onLongPress: () => _showFileOptionsBottomSheet(context, file),
+      child: Container(
+        decoration: BoxDecoration(
+          color: Colors.grey.shade100,
+          borderRadius: BorderRadius.circular(18),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withOpacity(0.06),
+              blurRadius: 10,
+              offset: const Offset(0, 3),
+            ),
+          ],
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(18),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              // Image — always use a fresh presigned URL via file.path
+              // (stored downloadUrl expires after 7 days, causing broken thumbnails for old images)
+              Hero(
+                tag: file.id,
+                child: file.path.isNotEmpty
+                    ? FutureBuilder<String>(
+                        future: _getCachedUrl(file.path),
+                        builder: (context, snapshot) {
+                          if (snapshot.hasData) {
+                            return CachedNetworkImage(
+                              imageUrl: snapshot.data!,
+                              cacheKey: file.path,
+                              fit: BoxFit.cover,
+                              placeholder: (_, __) => Container(
+                                color: Colors.grey.shade200,
+                                child: Center(
+                                  child: Icon(
+                                    Icons.image_outlined,
+                                    color: Colors.grey.shade400,
+                                    size: 32,
+                                  ),
+                                ),
+                              ),
+                              errorWidget: (_, __, ___) => Container(
+                                color: Colors.grey.shade100,
+                                child: const Icon(
+                                  Icons.broken_image_outlined,
+                                  color: Colors.grey,
+                                  size: 32,
+                                ),
+                              ),
+                            );
+                          }
+                          return Container(
+                            color: Colors.grey.shade200,
+                            child: Center(
+                              child: SizedBox(
+                                width: 24,
+                                height: 24,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.grey.shade400,
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      )
+                    : file.downloadUrl != null && file.downloadUrl!.isNotEmpty
+                    ? CachedNetworkImage(
+                        imageUrl: file.downloadUrl!,
+                        fit: BoxFit.cover,
+                        placeholder: (_, __) => Container(
+                          color: Colors.grey.shade200,
+                          child: Center(
+                            child: Icon(
+                              Icons.image_outlined,
+                              color: Colors.grey.shade400,
+                              size: 32,
+                            ),
+                          ),
+                        ),
+                        errorWidget: (_, __, ___) => Container(
+                          color: Colors.grey.shade100,
+                          child: const Icon(
+                            Icons.broken_image_outlined,
+                            color: Colors.grey,
+                            size: 32,
+                          ),
+                        ),
+                      )
+                    : Container(
+                        color: Colors.grey.shade200,
+                        child: Center(
+                          child: Icon(
+                            Icons.image_outlined,
+                            color: Colors.grey.shade400,
+                            size: 32,
+                          ),
+                        ),
+                      ),
+              ),
+
+              // Gradient overlay at bottom
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 10,
+                  ),
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.bottomCenter,
+                      end: Alignment.topCenter,
+                      colors: [
+                        Colors.black.withOpacity(0.75),
+                        Colors.transparent,
+                      ],
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          file.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      if (file.isImportant)
+                        const Icon(
+                          Icons.star_rounded,
+                          color: Colors.amber,
+                          size: 14,
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
@@ -1620,11 +2005,12 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
         final file = files[index];
         return Container(
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: const Color(0xFF1E1E2E),
             borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: Colors.white10),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withOpacity(0.04),
+                color: Colors.black.withOpacity(0.3),
                 blurRadius: 8,
                 offset: const Offset(0, 2),
               ),
@@ -1635,12 +2021,16 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
             leading: _buildFileLeading(file),
             title: Text(
               file.name,
-              style: const TextStyle(fontWeight: FontWeight.w600),
+              style: const TextStyle(
+                fontWeight: FontWeight.w600,
+                color: Colors.white,
+              ),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
             subtitle: Text(
               '${file.size} • ${file.dateAdded.toString().split(' ')[0]}',
+              style: const TextStyle(color: Colors.white60),
             ),
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
@@ -1661,8 +2051,8 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                 if (initialIndex != -1) {
                   Navigator.push(
                     context,
-                    MaterialPageRoute(
-                      builder: (_) => ImageViewerScreen(
+                    AppRouter.fade(
+                      ImageViewerScreen(
                         file: file,
                         allImages: allImages,
                         initialIndex: initialIndex,

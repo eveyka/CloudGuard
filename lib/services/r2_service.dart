@@ -94,7 +94,7 @@ class CloudflareR2Service {
       await _minio.removeObject(_bucketName, objectName);
     } catch (e) {
       print('Error deleting file from R2: $e');
-      throw e;
+      rethrow;
     }
   }
 }

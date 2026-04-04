@@ -14,8 +14,7 @@ class AuthService {
   User? get currentUser => _auth.currentUser;
 
   // Admin Check
-  static const String adminEmail =
-      'baniarohan009@gmail.com'; // Admin set as requested
+  static const String adminEmail = 'jupiterbania472@gmail.com'; // Admin email
 
   bool get isAdmin => currentUser?.email == adminEmail;
 
@@ -84,6 +83,27 @@ class AuthService {
     }
   }
 
+  // Set Password (for users logged in via Google)
+  Future<void> setPassword(String password) async {
+    User? user = _auth.currentUser;
+    if (user != null) {
+      await user.updatePassword(password);
+    }
+  }
+
+  // Check if user has password provider
+  bool hasPasswordProvider() {
+    User? user = _auth.currentUser;
+    if (user != null) {
+      for (UserInfo userInfo in user.providerData) {
+        if (userInfo.providerId == 'password') {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
   // Re-authenticate with Email
   Future<void> reauthenticateWithEmail(String password) async {
     User? user = _auth.currentUser;
@@ -101,11 +121,12 @@ class AuthService {
     User? user = _auth.currentUser;
     if (user != null) {
       final GoogleSignInAccount? googleUser = await _googleSignIn.signIn();
-      if (googleUser == null)
+      if (googleUser == null) {
         throw FirebaseAuthException(
           code: 'canceled',
           message: 'Re-authentication canceled',
         );
+      }
 
       final GoogleSignInAuthentication googleAuth =
           await googleUser.authentication;

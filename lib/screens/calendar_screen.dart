@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:personalcloud/models/note_model.dart';
@@ -52,9 +53,9 @@ class _CalendarScreenState extends State<CalendarScreen>
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
             colors: [
-              const Color(0xFFF7F8FC),
-              Colors.blue.shade50,
-              const Color(0xFFF7F8FC),
+              Theme.of(context).scaffoldBackgroundColor,
+              Color(0xFF1A1A2E),
+              Theme.of(context).scaffoldBackgroundColor,
             ],
           ),
         ),
@@ -68,18 +69,22 @@ class _CalendarScreenState extends State<CalendarScreen>
                   children: [
                     Container(
                       decoration: BoxDecoration(
-                        color: Colors.white,
+                        color: Theme.of(context).cardColor,
                         borderRadius: BorderRadius.circular(12),
                         boxShadow: [
                           BoxShadow(
-                            color: Colors.black.withOpacity(0.05),
+                            color: Colors.white.withOpacity(0.05),
                             blurRadius: 10,
                             offset: const Offset(0, 4),
                           ),
                         ],
                       ),
                       child: IconButton(
-                        icon: const Icon(Icons.arrow_back_ios_new, size: 20),
+                        icon: const Icon(
+                          Icons.arrow_back_ios_new,
+                          size: 20,
+                          color: Colors.white,
+                        ),
                         onPressed: () => Navigator.pop(context),
                       ),
                     ),
@@ -93,14 +98,14 @@ class _CalendarScreenState extends State<CalendarScreen>
                             style: TextStyle(
                               fontSize: 24,
                               fontWeight: FontWeight.bold,
-                              color: Colors.black87,
+                              color: Colors.white,
                             ),
                           ),
                           Text(
                             DateFormat('EEEE, MMMM d').format(DateTime.now()),
                             style: TextStyle(
                               fontSize: 13,
-                              color: Colors.grey[600],
+                              color: Colors.white60,
                               fontWeight: FontWeight.w500,
                             ),
                           ),
@@ -114,11 +119,11 @@ class _CalendarScreenState extends State<CalendarScreen>
               Container(
                 margin: const EdgeInsets.symmetric(horizontal: 16),
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: Theme.of(context).cardColor,
                   borderRadius: BorderRadius.circular(16),
                   boxShadow: [
                     BoxShadow(
-                      color: Colors.black.withOpacity(0.05),
+                      color: Colors.white.withOpacity(0.05),
                       blurRadius: 10,
                       offset: const Offset(0, 4),
                     ),
@@ -134,7 +139,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                   ),
                   labelColor: Colors.white,
                   unselectedLabelColor: Colors.grey[600],
-                  labelStyle: const TextStyle(
+                  labelStyle: TextStyle(
                     fontWeight: FontWeight.bold,
                     fontSize: 14,
                   ),
@@ -232,11 +237,11 @@ class _CalendarScreenState extends State<CalendarScreen>
                   Container(
                     margin: const EdgeInsets.symmetric(horizontal: 16),
                     decoration: BoxDecoration(
-                      color: Colors.white,
+                      color: Theme.of(context).cardColor,
                       borderRadius: BorderRadius.circular(24),
                       boxShadow: [
                         BoxShadow(
-                          color: Colors.black.withOpacity(0.04),
+                          color: Colors.white.withOpacity(0.04),
                           blurRadius: 12,
                           offset: const Offset(0, 4),
                         ),
@@ -277,6 +282,9 @@ class _CalendarScreenState extends State<CalendarScreen>
                             .toList();
                       },
                       calendarStyle: CalendarStyle(
+                        defaultTextStyle: TextStyle(color: Colors.white),
+                        weekendTextStyle: TextStyle(color: Colors.white60),
+                        outsideTextStyle: TextStyle(color: Colors.white30),
                         markersMaxCount: 4,
                         markerDecoration: const BoxDecoration(
                           color: Colors.blueAccent,
@@ -305,12 +313,21 @@ class _CalendarScreenState extends State<CalendarScreen>
                             width: 1.5,
                           ),
                         ),
-                        todayTextStyle: const TextStyle(
+                        todayTextStyle: TextStyle(
                           color: Colors.blueAccent,
                           fontWeight: FontWeight.bold,
                         ),
                       ),
+                      daysOfWeekStyle: const DaysOfWeekStyle(
+                        weekdayStyle: TextStyle(color: Colors.white),
+                        weekendStyle: TextStyle(color: Colors.white60),
+                      ),
                       headerStyle: const HeaderStyle(
+                        titleTextStyle: TextStyle(
+                          color: Colors.white,
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                        ),
                         formatButtonVisible: true,
                         titleCentered: true,
                         formatButtonTextStyle: TextStyle(
@@ -326,11 +343,11 @@ class _CalendarScreenState extends State<CalendarScreen>
                         ),
                         leftChevronIcon: Icon(
                           Icons.chevron_left,
-                          color: Colors.black87,
+                          color: Colors.white,
                         ),
                         rightChevronIcon: Icon(
                           Icons.chevron_right,
-                          color: Colors.black87,
+                          color: Colors.white,
                         ),
                       ),
                     ),
@@ -348,7 +365,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                           style: const TextStyle(
                             fontSize: 18,
                             fontWeight: FontWeight.bold,
-                            color: Colors.black87,
+                            color: Colors.white,
                           ),
                         ),
                         const Spacer(),
@@ -388,13 +405,13 @@ class _CalendarScreenState extends State<CalendarScreen>
                       Icon(
                         Icons.event_note_rounded,
                         size: 64,
-                        color: Colors.grey.shade300,
+                        color: Colors.white12,
                       ),
                       const SizedBox(height: 16),
                       Text(
                         'No reminders for this day',
                         style: TextStyle(
-                          color: Colors.grey.shade500,
+                          color: Colors.white60,
                           fontSize: 16,
                           fontWeight: FontWeight.w500,
                         ),
@@ -402,10 +419,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                       const SizedBox(height: 8),
                       Text(
                         'Tap + to add one',
-                        style: TextStyle(
-                          color: Colors.grey.shade400,
-                          fontSize: 14,
-                        ),
+                        style: TextStyle(color: Colors.white30, fontSize: 14),
                       ),
                       const SizedBox(height: 50),
                     ],
@@ -457,6 +471,10 @@ class _CalendarScreenState extends State<CalendarScreen>
                         NotificationService().cancelNotification(
                           reminder.dateTime.millisecondsSinceEpoch ~/ 1000,
                         );
+                        // Also cancel by the exact id used when scheduling
+                        NotificationService().cancelNotification(
+                          reminder.dateTime.millisecondsSinceEpoch ~/ 1000,
+                        );
 
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
@@ -471,7 +489,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                       child: Container(
                         margin: const EdgeInsets.only(bottom: 12),
                         decoration: BoxDecoration(
-                          color: Colors.white,
+                          color: Theme.of(context).cardColor,
                           borderRadius: BorderRadius.circular(20),
                           boxShadow: [
                             BoxShadow(
@@ -503,7 +521,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                                     ),
                                     child: Icon(
                                       iconData,
-                                      color: Colors.white,
+                                      color: Theme.of(context).cardColor,
                                       size: 24,
                                     ),
                                   ),
@@ -515,10 +533,10 @@ class _CalendarScreenState extends State<CalendarScreen>
                                       children: [
                                         Text(
                                           reminder.title,
-                                          style: const TextStyle(
+                                          style: TextStyle(
                                             fontWeight: FontWeight.bold,
                                             fontSize: 16,
-                                            color: Colors.black87,
+                                            color: Colors.white,
                                           ),
                                         ),
                                         const SizedBox(height: 6),
@@ -527,7 +545,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                                             Icon(
                                               Icons.schedule,
                                               size: 14,
-                                              color: Colors.grey[600],
+                                              color: Colors.white60,
                                             ),
                                             const SizedBox(width: 4),
                                             Text(
@@ -535,7 +553,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                                                 'hh:mm a',
                                               ).format(reminder.dateTime),
                                               style: TextStyle(
-                                                color: Colors.grey[600],
+                                                color: Colors.white60,
                                                 fontSize: 13,
                                                 fontWeight: FontWeight.w500,
                                               ),
@@ -564,7 +582,7 @@ class _CalendarScreenState extends State<CalendarScreen>
   // --- Notes Tab (Google Keep Style) ---
   Widget _buildNotesTab(String userId) {
     return StreamBuilder<List<NoteModel>>(
-      stream: _firestoreService.getNotes(userId),
+      stream: _firestoreService.getNotes(userId, isArchived: false),
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const Center(child: CircularProgressIndicator());
@@ -584,14 +602,14 @@ class _CalendarScreenState extends State<CalendarScreen>
                   'No Notes Saved Yet',
                   style: TextStyle(
                     fontSize: 18,
-                    color: Colors.grey,
+                    color: Colors.white60,
                     fontWeight: FontWeight.w500,
                   ),
                 ),
                 const SizedBox(height: 8),
                 const Text(
                   'Tap + to add a new note',
-                  style: TextStyle(color: Colors.grey),
+                  style: TextStyle(color: Colors.white60),
                 ),
               ],
             ),
@@ -629,17 +647,33 @@ class _CalendarScreenState extends State<CalendarScreen>
   }
 
   Widget _buildNoteCard(BuildContext context, String userId, NoteModel note) {
+    final Color cardBg = Color(note.color);
+    final bool isDarkNote =
+        ThemeData.estimateBrightnessForColor(cardBg) == Brightness.dark;
+    final Color textColor = isDarkColor(cardBg) ? Colors.white : Colors.black87;
+    final Color subTextColor =
+        isDarkColor(cardBg) ? Colors.white60 : Colors.black54;
+
     return GestureDetector(
       onTap: () {
-        // TODO: Edit note
         _showAddNoteDialog(context, userId, noteToEdit: note);
       },
+      onLongPress: () => _showNoteOptions(context, userId, note),
       child: Container(
         margin: const EdgeInsets.only(bottom: 8),
         decoration: BoxDecoration(
-          color: Color(note.color),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: Colors.grey.withOpacity(0.2)),
+          color: cardBg,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: isDarkNote ? Colors.white12 : Colors.black.withValues(alpha: 0.05),
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.05),
+              blurRadius: 4,
+              offset: const Offset(0, 2),
+            ),
+          ],
         ),
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -650,74 +684,38 @@ class _CalendarScreenState extends State<CalendarScreen>
                 padding: const EdgeInsets.only(bottom: 8),
                 child: Text(
                   note.title,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 16,
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.bold,
                     height: 1.2,
+                    color: textColor,
+                    letterSpacing: -0.2,
                   ),
                 ),
               ),
             if (note.content.isNotEmpty)
               Text(
                 note.content,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 14,
-                  height: 1.4,
-                  color: Colors.black87,
+                  height: 1.5,
+                  color: textColor.withValues(alpha: 0.9),
                 ),
-                maxLines: 10,
+                maxLines: 8,
                 overflow: TextOverflow.ellipsis,
               ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 16),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(
                   DateFormat('MMM d').format(note.dateAdded),
-                  style: TextStyle(
-                    fontSize: 11,
-                    color: Colors.black.withOpacity(0.5),
-                  ),
+                  style: TextStyle(fontSize: 11, color: subTextColor),
                 ),
-                // Delete button with better tap area
-                IconButton(
-                  onPressed: () async {
-                    // Show confirmation dialog
-                    final confirmed = await showDialog<bool>(
-                      context: context,
-                      builder: (context) => AlertDialog(
-                        title: const Text('Delete Note?'),
-                        content: const Text(
-                          'Are you sure you want to delete this note?',
-                        ),
-                        actions: [
-                          TextButton(
-                            onPressed: () => Navigator.pop(context, false),
-                            child: const Text('Cancel'),
-                          ),
-                          TextButton(
-                            onPressed: () => Navigator.pop(context, true),
-                            style: TextButton.styleFrom(
-                              foregroundColor: Colors.red,
-                            ),
-                            child: const Text('Delete'),
-                          ),
-                        ],
-                      ),
-                    );
-
-                    if (confirmed == true) {
-                      await _firestoreService.deleteNote(userId, note.id);
-                    }
-                  },
-                  icon: Icon(
-                    Icons.delete_outline,
-                    size: 20,
-                    color: Colors.black.withOpacity(0.6),
-                  ),
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(),
-                  tooltip: 'Delete note',
+                Icon(
+                  note.isArchived ? Icons.archive : Icons.notes,
+                  size: 14,
+                  color: subTextColor.withValues(alpha: 0.5),
                 ),
               ],
             ),
@@ -725,6 +723,151 @@ class _CalendarScreenState extends State<CalendarScreen>
         ),
       ),
     );
+  }
+
+  void _showNoteOptions(BuildContext context, String userId, NoteModel note) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (context) => Container(
+        decoration: BoxDecoration(
+          color: Theme.of(context).cardColor,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 48,
+                  height: 48,
+                  decoration: BoxDecoration(
+                    color: Color(note.color),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: Colors.white10),
+                  ),
+                  child: Icon(
+                    Icons.note_alt,
+                    color: isDarkColor(Color(note.color))
+                        ? Colors.white
+                        : Colors.black54,
+                  ),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        note.title.isEmpty ? 'Untitled Note' : note.title,
+                        style: const TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      Text(
+                        'Last edited ${DateFormat('MMM d, h:mm a').format(note.dateAdded)}',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: Colors.white54,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 24),
+            ListTile(
+              leading: Icon(
+                note.isArchived ? Icons.unarchive_outlined : Icons.archive_outlined,
+                color: Colors.blueAccent,
+              ),
+              title: Text(note.isArchived ? 'Unarchive' : 'Archive Note'),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+              onTap: () {
+                _firestoreService.toggleNoteArchive(
+                  userId,
+                  note.id,
+                  note.isArchived,
+                );
+                Navigator.pop(context);
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      note.isArchived ? 'Note unarchived' : 'Note archived',
+                    ),
+                    duration: const Duration(seconds: 2),
+                  ),
+                );
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.delete_outline, color: Colors.redAccent),
+              title: const Text(
+                'Delete Note',
+                style: TextStyle(color: Colors.redAccent),
+              ),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+              onTap: () {
+                Navigator.pop(context);
+                _confirmDeleteNote(context, userId, note);
+              },
+            ),
+            const SizedBox(height: 16),
+          ],
+        ),
+      ),
+    );
+  }
+
+  bool isDarkColor(Color color) {
+    return ThemeData.estimateBrightnessForColor(color) == Brightness.dark;
+  }
+
+  Future<void> _confirmDeleteNote(
+    BuildContext context,
+    String userId,
+    NoteModel note,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Text('Delete Note?'),
+        content: const Text('This action cannot be undone.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(context, true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.redAccent,
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
+            ),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed == true) {
+      await _firestoreService.deleteNote(userId, note.id);
+    }
   }
 
   // --- Dialogs ---
@@ -753,8 +896,8 @@ class _CalendarScreenState extends State<CalendarScreen>
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                   colors: [
-                    Colors.white,
-                    const Color(0xFFF0F9FF).withOpacity(0.5),
+                    Theme.of(context).cardColor,
+                    const Color(0xFF1A1A2E),
                   ],
                 ),
               ),
@@ -795,7 +938,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                               style: TextStyle(
                                 fontSize: 24,
                                 fontWeight: FontWeight.bold,
-                                color: Colors.black87,
+                                color: Colors.white,
                               ),
                             ),
                             SizedBox(height: 2),
@@ -803,7 +946,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                               'Set a reminder for later',
                               style: TextStyle(
                                 fontSize: 13,
-                                color: Colors.grey,
+                                color: Colors.white60,
                                 fontWeight: FontWeight.w500,
                               ),
                             ),
@@ -825,11 +968,15 @@ class _CalendarScreenState extends State<CalendarScreen>
                       ),
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(16),
-                        borderSide: BorderSide(color: Colors.grey.shade300),
+                        borderSide: BorderSide(
+                          color: Colors.white.withValues(alpha: 0.300),
+                        ),
                       ),
                       enabledBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(16),
-                        borderSide: BorderSide(color: Colors.grey.shade300),
+                        borderSide: BorderSide(
+                          color: Colors.white.withValues(alpha: 0.300),
+                        ),
                       ),
                       focusedBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(16),
@@ -839,7 +986,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                         ),
                       ),
                       filled: true,
-                      fillColor: Colors.grey.shade50,
+                      fillColor: Colors.white.withOpacity(0.05),
                       contentPadding: const EdgeInsets.symmetric(
                         horizontal: 16,
                         vertical: 16,
@@ -850,9 +997,11 @@ class _CalendarScreenState extends State<CalendarScreen>
                   const SizedBox(height: 20),
                   Container(
                     decoration: BoxDecoration(
-                      color: Colors.grey.shade50,
+                      color: Colors.white.withOpacity(0.05),
                       borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: Colors.grey.shade300),
+                      border: Border.all(
+                        color: Colors.white.withOpacity(0.1),
+                      ),
                     ),
                     padding: const EdgeInsets.all(12),
                     child: Column(
@@ -875,7 +1024,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                           child: Container(
                             padding: const EdgeInsets.all(12),
                             decoration: BoxDecoration(
-                              color: Colors.white,
+                              color: Theme.of(context).cardColor,
                               borderRadius: BorderRadius.circular(12),
                             ),
                             child: Row(
@@ -894,14 +1043,14 @@ class _CalendarScreenState extends State<CalendarScreen>
                                         'Date',
                                         style: TextStyle(
                                           fontSize: 12,
-                                          color: Colors.grey[600],
+                                          color: Colors.white70,
                                         ),
                                       ),
                                       Text(
                                         DateFormat(
                                           'EEEE, MMM d, y',
                                         ).format(selectedDate),
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                           fontSize: 15,
                                           fontWeight: FontWeight.w600,
                                         ),
@@ -912,7 +1061,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                                 Icon(
                                   Icons.arrow_forward_ios,
                                   size: 16,
-                                  color: Colors.grey[400],
+                                  color: Colors.white30,
                                 ),
                               ],
                             ),
@@ -933,7 +1082,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                           child: Container(
                             padding: const EdgeInsets.all(12),
                             decoration: BoxDecoration(
-                              color: Colors.white,
+                              color: Theme.of(context).cardColor,
                               borderRadius: BorderRadius.circular(12),
                             ),
                             child: Row(
@@ -952,12 +1101,12 @@ class _CalendarScreenState extends State<CalendarScreen>
                                         'Time',
                                         style: TextStyle(
                                           fontSize: 12,
-                                          color: Colors.grey[600],
+                                          color: Colors.white70,
                                         ),
                                       ),
                                       Text(
                                         selectedTime.format(context),
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                           fontSize: 15,
                                           fontWeight: FontWeight.w600,
                                         ),
@@ -968,7 +1117,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                                 Icon(
                                   Icons.arrow_forward_ios,
                                   size: 16,
-                                  color: Colors.grey[400],
+                                  color: Colors.white30,
                                 ),
                               ],
                             ),
@@ -1032,10 +1181,9 @@ class _CalendarScreenState extends State<CalendarScreen>
 
                               // Schedule Notification
                               if (dateTime.isAfter(DateTime.now())) {
-                                NotificationService().scheduleNotification(
+                                NotificationService().scheduleReminderNotification(
                                   id: dateTime.millisecondsSinceEpoch ~/ 1000,
-                                  title: 'Reminder',
-                                  body: reminder.title,
+                                  title: reminder.title,
                                   scheduledDate: dateTime,
                                 );
                               }
@@ -1077,171 +1225,16 @@ class _CalendarScreenState extends State<CalendarScreen>
     String userId, {
     NoteModel? noteToEdit,
   }) {
-    final titleController = TextEditingController(
-      text: noteToEdit?.title ?? '',
-    );
-    final contentController = TextEditingController(
-      text: noteToEdit?.content ?? '',
-    );
-    int selectedColor = noteToEdit?.color ?? 0xFFFFFFFF;
-
-    final List<int> pastelColors = [
-      0xFFFFFFFF, // White
-      0xFFF28B82, // Red
-      0xFFFBBC04, // Orange
-      0xFFFFF475, // Yellow
-      0xFFCCFF90, // Green
-      0xFFA7FFEB, // Teal
-      0xFFCBF0F8, // Blue
-      0xFFAECBFA, // Dark Blue
-      0xFFD7AEFB, // Purple
-      0xFFFDCFE8, // Pink
-      0xFFE6C9A8, // Brown
-      0xFFE8EAED, // Grey
-    ];
-
     showGeneralDialog(
       context: context,
       barrierDismissible: true,
       barrierLabel: 'Dismiss',
+      transitionDuration: const Duration(milliseconds: 300),
       pageBuilder: (context, _, __) {
-        return StatefulBuilder(
-          builder: (context, setState) {
-            return Scaffold(
-              backgroundColor: Color(selectedColor),
-              appBar: AppBar(
-                backgroundColor: Colors.transparent,
-                elevation: 0,
-                leading: IconButton(
-                  icon: const Icon(Icons.arrow_back, color: Colors.black87),
-                  onPressed: () => Navigator.pop(context),
-                ),
-                actions: [
-                  IconButton(
-                    icon: const Icon(Icons.check, color: Colors.black87),
-                    onPressed: () {
-                      // Save even if empty (Google Keep behavior) - actually let's require at least one
-                      if (titleController.text.isEmpty &&
-                          contentController.text.isEmpty) {
-                        Navigator.pop(context);
-                        return;
-                      }
-
-                      if (noteToEdit != null) {
-                        // For now, FirestoreService needs an update method.
-                        // Actually, let's just delete and re-add for simplicity or better,
-                        // we need to add updateNote to FirestoreService to preserve ID.
-                        // Since I haven't added updateNote yet, I will simulate it by simple add
-                        // BUT for proper "Edit", I should really allow update.
-                        // Let's stick to "Add" for now or Delete+Add.
-                        // Since user asked for "like google notes", editing is key.
-                        // I'll assume I can just silently implement delete-add for now to be safe
-                        // OR I can quickly add update to service.
-                        // I'll stick to Add for new, and for Edit...
-                        // Let's implement full CRUD properly.
-                        // I'll just Delete-Recreate for now to save time on modifying Service again if I missed it,
-                        // but wait, I DID miss updateNote in previous steps.
-                        // To avoid breaking flow, I will just Delete+Add (with SAME ID if possible? No).
-                        // Delete old, Add new.
-                        _firestoreService.deleteNote(userId, noteToEdit.id);
-                      }
-
-                      final note = NoteModel(
-                        id: '', // New ID (sadly loose history but fine for now)
-                        title: titleController.text.trim(),
-                        content: contentController.text.trim(),
-                        dateAdded:
-                            noteToEdit?.dateAdded ??
-                            DateTime.now(), // Keep original date or update? Keep.
-                        color: selectedColor,
-                      );
-                      _firestoreService.addNote(userId, note);
-                      Navigator.pop(context);
-                    },
-                  ),
-                ],
-              ),
-              body: SafeArea(
-                child: Column(
-                  children: [
-                    Expanded(
-                      child: ListView(
-                        padding: const EdgeInsets.symmetric(horizontal: 20),
-                        children: [
-                          TextField(
-                            controller: titleController,
-                            textCapitalization: TextCapitalization.sentences,
-                            style: const TextStyle(
-                              fontSize: 22,
-                              fontWeight: FontWeight.bold,
-                            ),
-                            decoration: const InputDecoration(
-                              hintText: 'Title',
-                              border: InputBorder.none,
-                              hintStyle: TextStyle(color: Colors.black54),
-                            ),
-                            maxLines: null,
-                          ),
-                          TextField(
-                            controller: contentController,
-                            textCapitalization: TextCapitalization.sentences,
-                            style: const TextStyle(fontSize: 16),
-                            decoration: const InputDecoration(
-                              hintText: 'Note',
-                              border: InputBorder.none,
-                              hintStyle: TextStyle(color: Colors.black54),
-                            ),
-                            maxLines: null,
-                          ),
-                        ],
-                      ),
-                    ),
-                    // Color Picker Bar
-                    Container(
-                      height: 50,
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                      child: ListView.builder(
-                        scrollDirection: Axis.horizontal,
-                        itemCount: pastelColors.length,
-                        itemBuilder: (context, index) {
-                          final color = pastelColors[index];
-                          return GestureDetector(
-                            onTap: () {
-                              setState(() {
-                                selectedColor = color;
-                              });
-                            },
-                            child: Container(
-                              width: 36,
-                              height: 36,
-                              margin: const EdgeInsets.symmetric(horizontal: 4),
-                              decoration: BoxDecoration(
-                                color: Color(color),
-                                shape: BoxShape.circle,
-                                border: Border.all(
-                                  color: selectedColor == color
-                                      ? Colors.blue
-                                      : Colors.grey[300]!,
-                                  width: selectedColor == color ? 2 : 1,
-                                ),
-                              ),
-                              child: selectedColor == color
-                                  ? const Icon(
-                                      Icons.check,
-                                      size: 16,
-                                      color: Colors.blue,
-                                    )
-                                  : null,
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            );
-          },
+        return _NoteEditor(
+          userId: userId,
+          noteToEdit: noteToEdit,
+          firestoreService: _firestoreService,
         );
       },
     );
@@ -1270,14 +1263,14 @@ class _CalendarScreenState extends State<CalendarScreen>
                   'No Important Dates',
                   style: TextStyle(
                     fontSize: 18,
-                    color: Colors.grey,
+                    color: Colors.white60,
                     fontWeight: FontWeight.w500,
                   ),
                 ),
                 const SizedBox(height: 8),
                 const Text(
                   'Tap + to save a date',
-                  style: TextStyle(color: Colors.grey),
+                  style: TextStyle(color: Colors.black45),
                 ),
               ],
             ),
@@ -1318,7 +1311,7 @@ class _CalendarScreenState extends State<CalendarScreen>
               ),
               onDismissed: (direction) {
                 _firestoreService.deleteImportantDate(userId, dateItem.id);
-                _cancelDateNotifications(dateItem);
+                NotificationService().cancelImportantDateNotifications(dateItem.id);
               },
               child: Card(
                 elevation: 2,
@@ -1333,11 +1326,11 @@ class _CalendarScreenState extends State<CalendarScreen>
                   ),
                   title: Text(
                     dateItem.title,
-                    style: const TextStyle(fontWeight: FontWeight.w600),
+                    style: TextStyle(fontWeight: FontWeight.w600),
                   ),
                   subtitle: Text(
                     DateFormat('MMMM d, y').format(dateItem.date),
-                    style: TextStyle(color: Colors.grey[600]),
+                    style: TextStyle(color: Colors.white60),
                   ),
                   trailing: Text(
                     dateItem.type,
@@ -1390,7 +1383,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                 gradient: LinearGradient(
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
-                  colors: [Colors.white, Colors.blue.shade50.withOpacity(0.3)],
+                  colors: [Theme.of(context).cardColor, const Color(0xFF1A1A2E)],
                 ),
               ),
               child: SingleChildScrollView(
@@ -1424,7 +1417,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                           style: TextStyle(
                             fontSize: 22,
                             fontWeight: FontWeight.bold,
-                            color: Colors.black87,
+                            color: Colors.white,
                           ),
                         ),
                       ],
@@ -1443,7 +1436,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                           borderRadius: BorderRadius.circular(16),
                         ),
                         filled: true,
-                        fillColor: Colors.grey.shade50,
+                        fillColor: Colors.white.withOpacity(0.05),
                       ),
                       autofocus: true,
                     ),
@@ -1455,7 +1448,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                       style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w600,
-                        color: Colors.grey[700],
+                        color: Colors.white.withValues(alpha: 0.700),
                       ),
                     ),
                     const SizedBox(height: 12),
@@ -1499,12 +1492,12 @@ class _CalendarScreenState extends State<CalendarScreen>
                                         colors: [lightColor, darkColor],
                                       )
                                     : null,
-                                color: isSelected ? null : Colors.grey.shade100,
+                                color: isSelected ? null : Colors.white.withOpacity(0.05),
                                 borderRadius: BorderRadius.circular(12),
                                 border: Border.all(
                                   color: isSelected
                                       ? primaryColor
-                                      : Colors.grey.shade300,
+                                      : Colors.white24,
                                   width: isSelected ? 2 : 1,
                                 ),
                                 boxShadow: isSelected
@@ -1534,7 +1527,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                                       fontWeight: FontWeight.w600,
                                       color: isSelected
                                           ? Colors.white
-                                          : Colors.grey[700],
+                                          : Colors.white70,
                                     ),
                                   ),
                                 ],
@@ -1563,9 +1556,11 @@ class _CalendarScreenState extends State<CalendarScreen>
                       child: Container(
                         padding: const EdgeInsets.all(16),
                         decoration: BoxDecoration(
-                          color: Colors.grey.shade50,
+                          color: Colors.white.withOpacity(0.05),
                           borderRadius: BorderRadius.circular(16),
-                          border: Border.all(color: Colors.grey.shade300),
+                          border: Border.all(
+                            color: Colors.white.withOpacity(0.1),
+                          ),
                         ),
                         child: Row(
                           children: [
@@ -1582,14 +1577,14 @@ class _CalendarScreenState extends State<CalendarScreen>
                                     'Date',
                                     style: TextStyle(
                                       fontSize: 12,
-                                      color: Colors.grey[600],
+                                      color: Colors.white70,
                                     ),
                                   ),
                                   Text(
                                     DateFormat(
                                       'EEEE, MMMM d, y',
                                     ).format(selectedDate),
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontSize: 15,
                                       fontWeight: FontWeight.w600,
                                     ),
@@ -1600,7 +1595,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                             Icon(
                               Icons.arrow_forward_ios,
                               size: 16,
-                              color: Colors.grey[400],
+                              color: Colors.white54,
                             ),
                           ],
                         ),
@@ -1703,58 +1698,266 @@ class _CalendarScreenState extends State<CalendarScreen>
     );
   }
 
+  // Kept for any legacy calls — delegates to the service
   Future<void> _scheduleDateNotifications(ImportantDateModel dateModel) async {
-    final notifService = NotificationService();
-    final now = DateTime.now();
+    await NotificationService().scheduleImportantDateNotifications(dateModel);
+  }
+}
 
-    // Determine next occurrence (assuming 9 AM)
-    // If the date is selected as today or future, use it. If past (like birth year), find next.
-    DateTime nextInstance = DateTime(
-      now.year,
-      dateModel.date.month,
-      dateModel.date.day,
-      9,
-      0,
+class _NoteEditor extends StatefulWidget {
+  final String userId;
+  final NoteModel? noteToEdit;
+  final FirestoreService firestoreService;
+
+  const _NoteEditor({
+    required this.userId,
+    this.noteToEdit,
+    required this.firestoreService,
+  });
+
+  @override
+  State<_NoteEditor> createState() => _NoteEditorState();
+}
+
+class _NoteEditorState extends State<_NoteEditor> {
+  late TextEditingController _titleController;
+  late TextEditingController _contentController;
+  late int _selectedColor;
+  String? _currentNoteId;
+  DateTime? _dateAdded;
+  bool _isSaving = false;
+  Timer? _debounce;
+
+  final List<int> _premiumColors = [
+    0xFFFFFFFF, // Pure White
+    0xFFFBFAFB, // Snow
+    0xFFF8F9FA, // Ghost White
+    0xFFFEEAD1, // Champagne
+    0xFFE2F3F5, // Cloud Blue
+    0xFFFFF1F1, // Soft Blush
+    0xFFF1F0FF, // Lavender Mist
+    0xFFE7F6EC, // Sage Mint
+    0xFFFFF9E5, // Pale Gold
+    0xFFF5F5F5, // Platinum
+    0xFF2D2D2D, // Dark Graphite
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    _titleController = TextEditingController(text: widget.noteToEdit?.title ?? '');
+    _contentController =
+        TextEditingController(text: widget.noteToEdit?.content ?? '');
+    _selectedColor = widget.noteToEdit?.color ?? 0xFFFFFFFF;
+    _currentNoteId = widget.noteToEdit?.id;
+    _dateAdded = widget.noteToEdit?.dateAdded;
+
+    // Listeners for auto-save
+    _titleController.addListener(_onChanged);
+    _contentController.addListener(_onChanged);
+  }
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _titleController.dispose();
+    _contentController.dispose();
+    super.dispose();
+  }
+
+  void _onChanged() {
+    if (_debounce?.isActive ?? false) _debounce!.cancel();
+    setState(() => _isSaving = true);
+    _debounce = Timer(const Duration(milliseconds: 1500), () {
+      _saveNote();
+    });
+  }
+
+  Future<void> _saveNote() async {
+    if (_titleController.text.trim().isEmpty &&
+        _contentController.text.trim().isEmpty) {
+      if (mounted) setState(() => _isSaving = false);
+      return;
+    }
+
+    final note = NoteModel(
+      id: _currentNoteId ?? '',
+      title: _titleController.text.trim(),
+      content: _contentController.text.trim(),
+      dateAdded: _dateAdded ?? DateTime.now(),
+      color: _selectedColor,
     );
 
-    // If this year's date is already passed, move to next year
-    if (nextInstance.isBefore(now)) {
-      nextInstance = DateTime(
-        now.year + 1,
-        dateModel.date.month,
-        dateModel.date.day,
-        9,
-        0,
-      );
-    }
-
-    // 1. One day before
-    final dayBefore = nextInstance.subtract(const Duration(days: 1));
-    if (dayBefore.isAfter(now)) {
-      await notifService.scheduleNotification(
-        id: dateModel.id.hashCode, // Base hash for "1 day before"
-        title: 'Upcoming: ${dateModel.title}',
-        body: 'is tomorrow! Don\'t forget.',
-        scheduledDate: dayBefore,
-      );
-    }
-
-    // 2. Morning of event
-    if (nextInstance.isAfter(now)) {
-      await notifService.scheduleNotification(
-        id: dateModel.id.hashCode + 1, // Hash + 1 for "Day of"
-        title: 'Today: ${dateModel.title}',
-        body: dateModel.type == 'Birthday'
-            ? 'Wish them a Happy Birthday!'
-            : 'It is here!',
-        scheduledDate: nextInstance,
-      );
+    if (_currentNoteId == null) {
+      // Create new
+      final id = await widget.firestoreService.addNote(widget.userId, note);
+      if (mounted) {
+        setState(() {
+          _currentNoteId = id;
+          _dateAdded = note.dateAdded;
+          _isSaving = false;
+        });
+      }
+    } else {
+      // Update existing
+      await widget.firestoreService.updateNote(widget.userId, note);
+      if (mounted) setState(() => _isSaving = false);
     }
   }
 
-  Future<void> _cancelDateNotifications(ImportantDateModel dateModel) async {
-    final notifService = NotificationService();
-    await notifService.cancelNotification(dateModel.id.hashCode);
-    await notifService.cancelNotification(dateModel.id.hashCode + 1);
+  @override
+  Widget build(BuildContext context) {
+    // Determine if we need light or dark text based on background brightness
+    final Color bgColor = Color(_selectedColor);
+    final bool isDarkColor =
+        ThemeData.estimateBrightnessForColor(bgColor) == Brightness.dark;
+    final Color textColor = isDarkColor ? Colors.white : Colors.black87;
+    final Color hintColor = isDarkColor ? Colors.white54 : Colors.black38;
+
+    return Scaffold(
+      backgroundColor: bgColor,
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        leading: IconButton(
+          icon: Icon(Icons.arrow_back_ios_new, color: textColor, size: 20),
+          onPressed: () {
+            // Final save before closing
+            _saveNote();
+            Navigator.pop(context);
+          },
+        ),
+        title: Text(
+          _isSaving ? 'Saving...' : 'Saved',
+          style: TextStyle(
+            color: hintColor,
+            fontSize: 12,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+        centerTitle: true,
+      ),
+      body: Column(
+        children: [
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
+              children: [
+                TextField(
+                  controller: _titleController,
+                  textCapitalization: TextCapitalization.sentences,
+                  style: TextStyle(
+                    fontSize: 26,
+                    fontWeight: FontWeight.bold,
+                    color: textColor,
+                    letterSpacing: -0.5,
+                  ),
+                  decoration: InputDecoration(
+                    hintText: 'Title',
+                    border: InputBorder.none,
+                    hintStyle: TextStyle(color: hintColor),
+                  ),
+                  maxLines: null,
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: _contentController,
+                  textCapitalization: TextCapitalization.sentences,
+                  style: TextStyle(
+                    fontSize: 17,
+                    color: textColor.withValues(alpha: 0.9),
+                    height: 1.6,
+                  ),
+                  decoration: InputDecoration(
+                    hintText: 'Start writing...',
+                    border: InputBorder.none,
+                    hintStyle: TextStyle(color: hintColor),
+                  ),
+                  maxLines: null,
+                ),
+              ],
+            ),
+          ),
+          // Premium Color Picker
+          Container(
+            padding: const EdgeInsets.only(bottom: 24, top: 12),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.bottomCenter,
+                end: Alignment.topCenter,
+                colors: [
+                  bgColor.withValues(alpha: 0.8),
+                  bgColor.withValues(alpha: 0.0),
+                ],
+              ),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Divider(height: 1, color: Colors.black12),
+                const SizedBox(height: 16),
+                SizedBox(
+                  height: 48,
+                  child: ListView.builder(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    itemCount: _premiumColors.length,
+                    itemBuilder: (context, index) {
+                      final colorInt = _premiumColors[index];
+                      final bool isSelected = _selectedColor == colorInt;
+                      return GestureDetector(
+                        onTap: () {
+                          setState(() {
+                            _selectedColor = colorInt;
+                          });
+                          _onChanged(); // Trigger auto-save for color change
+                        },
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 200),
+                          width: isSelected ? 44 : 36,
+                          height: isSelected ? 44 : 36,
+                          margin: const EdgeInsets.symmetric(horizontal: 6),
+                          decoration: BoxDecoration(
+                            color: Color(colorInt),
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: isSelected
+                                  ? (isDarkColor ? Colors.white : Colors.blueAccent)
+                                  : Colors.black12,
+                              width: isSelected ? 3 : 1,
+                            ),
+                            boxShadow: isSelected
+                                ? [
+                                    BoxShadow(
+                                      color: Colors.black.withValues(alpha: 0.1),
+                                      blurRadius: 10,
+                                      offset: const Offset(0, 4),
+                                    )
+                                  ]
+                                : [],
+                          ),
+                          child: isSelected
+                              ? Icon(
+                                  Icons.check,
+                                  size: 20,
+                                  color: (ThemeData.estimateBrightnessForColor(
+                                                Color(colorInt),
+                                              ) ==
+                                              Brightness.dark
+                                          ? Colors.white
+                                          : Colors.blueAccent),
+                                )
+                              : null,
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }

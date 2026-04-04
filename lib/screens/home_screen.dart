@@ -12,9 +12,11 @@ import 'package:personalcloud/widgets/home_clock.dart';
 import 'calendar_screen.dart';
 import 'category_detail_screen.dart';
 import 'category_forgot_password_screen.dart';
+import 'cards_wallet_screen.dart';
 import 'hidden_folder_screen.dart';
 import 'hidden_folder_forgot_password_screen.dart';
-import 'password_manager/password_list_screen.dart';
+import 'media_subcategory_screen.dart';
+import 'password_manager/password_subcategory_screen.dart';
 import 'contact_manager/contact_list_screen.dart';
 import 'settings_screen.dart';
 import '../services/auth_service.dart';
@@ -22,6 +24,7 @@ import '../services/firestore_service.dart';
 import '../services/r2_service.dart';
 import 'package:personalcloud/screens/purchase_storage_screen.dart';
 import 'package:personalcloud/screens/admin_panel_screen.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -73,12 +76,15 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  void _navigateToCategory(CategoryModel category) {
+  void _navigateToCategory(
+    CategoryModel category, {
+    List<CategoryModel> allCategories = const [],
+  }) {
     if (category.type == CategoryType.password) {
       Navigator.push(
         context,
         MaterialPageRoute(
-          builder: (context) => PasswordListScreen(category: category),
+          builder: (context) => PasswordSubcategoryScreen(category: category),
         ),
       );
     } else if (category.type == CategoryType.contact) {
@@ -88,6 +94,28 @@ class _HomeScreenState extends State<HomeScreen> {
           builder: (context) => ContactListScreen(category: category),
         ),
       );
+    } else if (category.type == CategoryType.image ||
+        category.type == CategoryType.document) {
+      if (category.title.toLowerCase() == 'cards') {
+        // Intercept Cards category for a specialized wallet interface
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (context) => CardsWalletScreen(category: category),
+          ),
+        );
+      } else {
+        // Image & Document categories open the subcategory landing screen
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (context) => MediaSubcategoryScreen(
+              category: category,
+              allCategories: allCategories,
+            ),
+          ),
+        );
+      }
     } else {
       Navigator.push(
         context,
@@ -99,9 +127,6 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _handleForgotPassword(CategoryModel category) async {
-    // Close the password dialog first
-    Navigator.pop(context);
-
     // Navigate to the Forgot Password Screen
     await Navigator.push(
       context,
@@ -111,7 +136,10 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  void _showPasswordDialog(CategoryModel category) async {
+  void _showPasswordDialog(
+    CategoryModel category, {
+    List<CategoryModel> allCategories = const [],
+  }) async {
     final password = await EnhancedDialog.showPasswordDialog(
       context: context,
       title: category.title,
@@ -122,23 +150,73 @@ class _HomeScreenState extends State<HomeScreen> {
 
     if (password != null) {
       if (password == category.password) {
-        _navigateToCategory(category);
+        _navigateToCategory(category, allCategories: allCategories);
       } else {
         EnhancedDialog.showErrorSnackbar(context, 'Incorrect PIN');
       }
     }
   }
+  void _editCategory(CategoryModel category) async {
+    final CategoryModel? updatedCategory = await showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) => AddCategorySheet(editingCategory: category),
+    );
 
-  void _showHiddenFolderOptions(CategoryModel category) {
+    if (updatedCategory != null) {
+      final user = _authService.currentUser;
+      if (user != null) {
+        await _firestoreService.updateCategory(user.uid, updatedCategory);
+      }
+    }
+  }
+
+  void _confirmDeleteCategory(CategoryModel category) async {
+    final bool? confirmed = await EnhancedDialog.showDeleteConfirmation(
+      context: context,
+      title: 'Delete Category',
+      message: 'Are you sure you want to delete "${category.title}"? Files inside that category may become inaccessible.',
+      confirmText: 'Delete',
+    );
+    
+    if (confirmed == true) {
+      final user = _authService.currentUser;
+      if (user != null && category.id != null) {
+        await _firestoreService.deleteCategory(user.uid, category.id!);
+      }
+    }
+  }
+
+  void _showCategoryOptions(CategoryModel category) {
+    final isBuiltIn = [
+      'images',
+      'documents',
+      'music',
+      'passwords',
+      'contacts',
+      'important images',
+      'important documents',
+      'save passwords',
+      'save contacts',
+      'cards',
+    ].contains(category.title.toLowerCase());
+
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
+      isScrollControlled: true,
       builder: (context) => Container(
         decoration: const BoxDecoration(
-          color: Colors.white,
+          color: Color(0xFF1E1E2E), // Dark premium color
           borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
         ),
-        padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 20),
+        padding: EdgeInsets.fromLTRB(
+          20,
+          24,
+          20,
+          MediaQuery.of(context).padding.bottom + 24,
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -147,27 +225,56 @@ class _HomeScreenState extends State<HomeScreen> {
               width: 40,
               height: 4,
               decoration: BoxDecoration(
-                color: Colors.grey[300],
+                color: Colors.white24,
                 borderRadius: BorderRadius.circular(2),
               ),
             ),
             const SizedBox(height: 24),
 
             // Title
-            Text(
-              'Hidden Folder Options',
-              style: TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.bold,
-                color: Colors.grey[800],
-              ),
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: Colors.amber.withOpacity(0.15),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Icon(
+                    Icons.folder_special_rounded,
+                    color: Colors.amber,
+                    size: 24,
+                  ),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Category Options',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.white,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        category.title,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          color: Colors.white54,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: 8),
-            Text(
-              category.title,
-              style: TextStyle(fontSize: 14, color: Colors.grey[600]),
-            ),
-            const SizedBox(height: 24),
+            const SizedBox(height: 20),
+            const Divider(color: Colors.white10, height: 1),
+            const SizedBox(height: 16),
 
             // Options
             if (!category.hasHiddenFolder) ...[
@@ -207,7 +314,32 @@ class _HomeScreenState extends State<HomeScreen> {
                 },
               ),
             ],
-            const SizedBox(height: 16),
+            if (!isBuiltIn) ...[
+              const SizedBox(height: 12),
+              const Divider(color: Colors.white10, height: 1),
+              const SizedBox(height: 12),
+              _buildHiddenFolderOption(
+                icon: Icons.edit_rounded,
+                title: 'Edit Category',
+                subtitle: 'Change category details',
+                gradient: [Colors.blue.shade400, Colors.blue.shade700],
+                onTap: () {
+                  Navigator.pop(context);
+                  _editCategory(category);
+                },
+              ),
+              const SizedBox(height: 12),
+              _buildHiddenFolderOption(
+                icon: Icons.delete_outline_rounded,
+                title: 'Delete Category',
+                subtitle: 'Remove category cleanly',
+                gradient: [Colors.redAccent.shade400, Colors.redAccent.shade700],
+                onTap: () {
+                  Navigator.pop(context);
+                  _confirmDeleteCategory(category);
+                },
+              ),
+            ],
           ],
         ),
       ),
@@ -227,7 +359,8 @@ class _HomeScreenState extends State<HomeScreen> {
       child: Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          border: Border.all(color: Colors.grey.shade200),
+          color: Colors.white.withOpacity(0.03),
+          border: Border.all(color: Colors.white.withOpacity(0.08)),
           borderRadius: BorderRadius.circular(16),
         ),
         child: Row(
@@ -257,21 +390,21 @@ class _HomeScreenState extends State<HomeScreen> {
                     style: const TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.w600,
-                      color: Colors.black87,
+                      color: Colors.white,
                     ),
                   ),
                   const SizedBox(height: 2),
                   Text(
                     subtitle,
-                    style: TextStyle(fontSize: 13, color: Colors.grey[600]),
+                    style: const TextStyle(fontSize: 13, color: Colors.white54),
                   ),
                 ],
               ),
             ),
-            Icon(
+            const Icon(
               Icons.arrow_forward_ios_rounded,
               size: 16,
-              color: Colors.grey[400],
+              color: Colors.white30,
             ),
           ],
         ),
@@ -294,7 +427,7 @@ class _HomeScreenState extends State<HomeScreen> {
       final updatedCategory = CategoryModel(
         id: category.id,
         title: category.title,
-        icon: category.icon,
+        iconName: category.iconName,
         color: category.color,
         subtitle: category.subtitle,
         type: category.type,
@@ -345,7 +478,6 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _handleForgotPin(CategoryModel category) {
-    Navigator.pop(context); // Close the PIN dialog first
     Navigator.push(
       context,
       MaterialPageRoute(
@@ -422,7 +554,7 @@ class _HomeScreenState extends State<HomeScreen> {
         final updatedCategory = CategoryModel(
           id: category.id,
           title: category.title,
-          icon: category.icon,
+          iconName: category.iconName,
           color: category.color,
           subtitle: category.subtitle,
           type: category.type,
@@ -469,7 +601,7 @@ class _HomeScreenState extends State<HomeScreen> {
       builder: (context) {
         return Container(
           decoration: const BoxDecoration(
-            color: Colors.white,
+            color: Color(0xFF1E1E2E),
             borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
           ),
           child: Column(
@@ -482,7 +614,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   width: 40,
                   height: 4,
                   decoration: BoxDecoration(
-                    color: Colors.grey[300],
+                    color: Colors.white24,
                     borderRadius: BorderRadius.circular(2),
                   ),
                 ),
@@ -508,7 +640,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             radius: 30,
                             backgroundColor: Colors.blueAccent.withOpacity(0.1),
                             backgroundImage: user.photoURL != null
-                                ? NetworkImage(user.photoURL!)
+                                ? CachedNetworkImageProvider(user.photoURL!)
                                 : null,
                             child: user.photoURL == null
                                 ? Text(
@@ -535,7 +667,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                 style: const TextStyle(
                                   fontSize: 20,
                                   fontWeight: FontWeight.bold,
-                                  color: Colors.black87,
+                                  color: Colors.white,
                                 ),
                               ),
                               const SizedBox(height: 4),
@@ -543,7 +675,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                 user.email ?? '',
                                 style: TextStyle(
                                   fontSize: 14,
-                                  color: Colors.grey[600],
+                                  color: Colors.white60,
                                 ),
                               ),
                             ],
@@ -558,8 +690,9 @@ class _HomeScreenState extends State<HomeScreen> {
                     Container(
                       padding: const EdgeInsets.all(20),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFF7F8FC),
+                        color: Colors.white.withOpacity(0.04),
                         borderRadius: BorderRadius.circular(20),
+                        border: Border.all(color: Colors.white12),
                       ),
                       child: FutureBuilder<Map<String, int>>(
                         future: _firestoreService.getUserStorageInfo(user.uid),
@@ -599,7 +732,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                         style: TextStyle(
                                           fontSize: 16,
                                           fontWeight: FontWeight.w600,
-                                          color: Colors.black87,
+                                          color: Colors.white,
                                         ),
                                       ),
                                     ],
@@ -668,7 +801,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       _buildProfileOption(
                         icon: Icons.admin_panel_settings_outlined,
                         title: 'Admin Panel',
-                        color: Colors.blue.shade800,
+                        color: Colors.blueAccent,
                         onTap: () {
                           Navigator.pop(context);
                           Navigator.push(
@@ -719,7 +852,7 @@ class _HomeScreenState extends State<HomeScreen> {
     required IconData icon,
     required String title,
     required VoidCallback onTap,
-    Color color = Colors.black87,
+    Color color = Colors.white,
   }) {
     return InkWell(
       onTap: onTap,
@@ -727,8 +860,9 @@ class _HomeScreenState extends State<HomeScreen> {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
         decoration: BoxDecoration(
-          border: Border.all(color: Colors.grey[200]!),
+          border: Border.all(color: Colors.white12),
           borderRadius: BorderRadius.circular(16),
+          color: Colors.white.withOpacity(0.04),
         ),
         child: Row(
           children: [
@@ -746,7 +880,7 @@ class _HomeScreenState extends State<HomeScreen> {
             Icon(
               Icons.arrow_forward_ios_rounded,
               size: 16,
-              color: Colors.grey[300],
+              color: Colors.white38,
             ),
           ],
         ),
@@ -764,7 +898,7 @@ class _HomeScreenState extends State<HomeScreen> {
     }
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF7F8FC),
+      backgroundColor: const Color(0xFF0F0F1A),
       body: GestureDetector(
         onHorizontalDragEnd: (details) {
           // Swipe Left to open Calendar & Notes
@@ -810,16 +944,16 @@ class _HomeScreenState extends State<HomeScreen> {
                       const Text(
                         'CloudGuard',
                         style: TextStyle(
-                          color: Colors.black87,
+                          color: Colors.white,
                           fontWeight: FontWeight.bold,
                           fontSize: 26,
                         ),
                       ),
-                      if (user?.displayName != null)
+                      if (user.displayName != null)
                         Text(
-                          'Welcome, ${user!.displayName!.split(' ')[0]}',
+                          'Welcome, ${user.displayName!.split(' ')[0]}',
                           style: TextStyle(
-                            color: Colors.grey[600],
+                            color: Colors.white60,
                             fontSize: 14,
                             fontWeight: FontWeight.w500,
                           ),
@@ -829,8 +963,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
                 actions: [
                   ScaleTap(
-                    onTap: () =>
-                        user != null ? _showProfileSheet(context, user) : null,
+                    onTap: () => _showProfileSheet(context, user),
                     child: Container(
                       margin: const EdgeInsets.only(right: 20),
                       padding: const EdgeInsets.all(2),
@@ -844,12 +977,12 @@ class _HomeScreenState extends State<HomeScreen> {
                       child: CircleAvatar(
                         radius: 18,
                         backgroundColor: Colors.blueAccent.withOpacity(0.1),
-                        backgroundImage: user?.photoURL != null
-                            ? NetworkImage(user!.photoURL!)
+                        backgroundImage: user.photoURL != null
+                            ? NetworkImage(user.photoURL!)
                             : null,
-                        child: user?.photoURL == null
+                        child: user.photoURL == null
                             ? Text(
-                                user?.displayName
+                                user.displayName
                                         ?.substring(0, 1)
                                         .toUpperCase() ??
                                     'U',
@@ -923,7 +1056,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           vertical: 12,
                         ),
                         decoration: BoxDecoration(
-                          color: Colors.white,
+                          color: Colors.white.withOpacity(0.04),
                           borderRadius: BorderRadius.circular(12),
                           border: Border.all(
                             color: color.withOpacity(0.2),
@@ -931,7 +1064,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           ),
                           boxShadow: [
                             BoxShadow(
-                              color: color.withOpacity(0.05),
+                              color: Colors.black.withOpacity(0.2),
                               blurRadius: 8,
                               offset: const Offset(0, 2),
                             ),
@@ -954,7 +1087,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                 style: const TextStyle(
                                   fontWeight: FontWeight.w600,
                                   fontSize: 14,
-                                  color: Colors.black87,
+                                  color: Colors.white,
                                 ),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
@@ -995,7 +1128,7 @@ class _HomeScreenState extends State<HomeScreen> {
                               style: TextStyle(
                                 fontSize: 14,
                                 fontWeight: FontWeight.w600,
-                                color: Colors.grey,
+                                color: Colors.white60,
                                 letterSpacing: 0.5,
                               ),
                             ),
@@ -1009,7 +1142,7 @@ class _HomeScreenState extends State<HomeScreen> {
                               style: TextStyle(
                                 fontSize: 14,
                                 fontWeight: FontWeight.w600,
-                                color: Colors.grey,
+                                color: Colors.white60,
                                 letterSpacing: 0.5,
                               ),
                             ),
@@ -1036,7 +1169,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         style: TextStyle(
                           fontSize: 18,
                           fontWeight: FontWeight.w600,
-                          color: Colors.grey[800],
+                          color: Colors.white,
                         ),
                       ),
                       ScaleTap(
@@ -1044,18 +1177,19 @@ class _HomeScreenState extends State<HomeScreen> {
                         child: Container(
                           padding: const EdgeInsets.all(8),
                           decoration: BoxDecoration(
-                            color: Colors.white,
+                            color: Colors.white.withOpacity(0.1),
                             shape: BoxShape.circle,
+                            border: Border.all(color: Colors.white24),
                             boxShadow: [
                               BoxShadow(
-                                color: Colors.black.withOpacity(0.05),
+                                color: Colors.black.withOpacity(0.2),
                                 blurRadius: 5,
                               ),
                             ],
                           ),
                           child: const Icon(
                             Icons.add,
-                            color: Color(0xFF6C63FF),
+                            color: Colors.white,
                             size: 20,
                           ),
                         ),
@@ -1081,7 +1215,22 @@ class _HomeScreenState extends State<HomeScreen> {
 
                   final categories = snapshot.data ?? [];
 
-                  if (categories.isEmpty) {
+                  // Hide Important Images & Important Documents from the main list
+                  // — they surface as subcategories inside the respective category
+                  final visibleCategories = categories.where((c) {
+                    final t = c.title.toLowerCase();
+                    if (c.type == CategoryType.image &&
+                        t.contains('important')) {
+                      return false;
+                    }
+                    if (c.type == CategoryType.document &&
+                        t.contains('important')) {
+                      return false;
+                    }
+                    return true;
+                  }).toList();
+
+                  if (visibleCategories.isEmpty) {
                     return const SliverToBoxAdapter(
                       child: Padding(
                         padding: EdgeInsets.all(20.0),
@@ -1096,7 +1245,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     padding: const EdgeInsets.symmetric(horizontal: 20),
                     sliver: SliverList(
                       delegate: SliverChildBuilderDelegate((context, index) {
-                        final category = categories[index];
+                        final category = visibleCategories[index];
 
                         return CategoryCard(
                               title: category.title,
@@ -1107,19 +1256,25 @@ class _HomeScreenState extends State<HomeScreen> {
                               onTap: () {
                                 if (category.password != null &&
                                     category.password!.isNotEmpty) {
-                                  _showPasswordDialog(category);
+                                  _showPasswordDialog(
+                                    category,
+                                    allCategories: categories,
+                                  );
                                 } else {
-                                  _navigateToCategory(category);
+                                  _navigateToCategory(
+                                    category,
+                                    allCategories: categories,
+                                  );
                                 }
                               },
                               onLongPress: () {
-                                _showHiddenFolderOptions(category);
+                                _showCategoryOptions(category);
                               },
                             )
                             .animate()
                             .fadeIn(duration: 400.ms, delay: (100 * index).ms)
                             .slideX(begin: 0.1, end: 0);
-                      }, childCount: categories.length),
+                      }, childCount: visibleCategories.length),
                     ),
                   );
                 },
