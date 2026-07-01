@@ -1,0 +1,38 @@
+# Flutter/Dart-specific
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+.pub-cache/
+.pub/
+/build/
+
+# Android-specific
+android/**/.gradle
+android/local.properties
+android/project.properties
+android/Flutter/flutter_export_environment.sh
+android/Flutter/GeneratedPluginRegistrant.java
+
+# iOS-specific
+ios/.symlinks/
+ios/Pods/
+ios/Flutter/Generated.xcconfig
+ios/Flutter/flutter_export_environment.sh
+
+# Web-specific
+.web/
+
+# Coverage
+coverage/
+
+# IDEs and editors
+.idea/
+.vscode/
+*.iml
+*.ipr
+*.iws
+
+# Log files
+*.log
+analyze_out.txt

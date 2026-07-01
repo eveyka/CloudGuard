@@ -1,7 +1,7 @@
 import 'dart:io';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
-enum FileType { image, document, music }
+enum FileType { image, document, music, video }
 
 class FileModel {
   final String id;
@@ -25,15 +25,30 @@ class FileModel {
     required this.dateAdded,
     this.isImportant = false,
     required this.size,
-    this.downloadUrl,
+    String? downloadUrl,
     this.isDeleted = false,
     this.isHidden = false,
     this.categoryId,
     this.section,
     this.localFile,
-  });
+  }) : downloadUrl = _resolveUrl(downloadUrl);
 
   final String? downloadUrl;
+
+  static String? _resolveUrl(String? url) {
+    if (url == null || url.isEmpty) return url;
+    try {
+      if (Platform.isAndroid) {
+        if (url.contains('://localhost')) {
+          return url.replaceAll('://localhost', '://10.0.2.2');
+        }
+        if (url.contains('://127.0.0.1')) {
+          return url.replaceAll('://127.0.0.1', '://10.0.2.2');
+        }
+      }
+    } catch (_) {}
+    return url;
+  }
 
   Map<String, dynamic> toMap() {
     return {

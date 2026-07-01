@@ -5,6 +5,7 @@ import '../../models/category_model.dart';
 import '../../models/contact_model.dart';
 import '../../services/auth_service.dart';
 import '../../services/firestore_service.dart';
+import '../../widgets/enhanced_dialogs.dart';
 
 class ContactListScreen extends StatefulWidget {
   final CategoryModel category;
@@ -43,13 +44,13 @@ class _ContactListScreenState extends State<ContactListScreen> {
       builder: (context) => Dialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
         child: Container(
-          padding: const EdgeInsets.all(24),
+          padding: EdgeInsets.all(24),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(24),
-            gradient: const LinearGradient(
+            gradient: LinearGradient(
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
-              colors: [Color(0xFF1E1E2E), Color(0xFF1A1A2E)],
+              colors: [Theme.of(context).cardColor, Theme.of(context).cardColor],
             ),
           ),
           child: Form(
@@ -62,7 +63,7 @@ class _ContactListScreenState extends State<ContactListScreen> {
                 Row(
                   children: [
                     Container(
-                      padding: const EdgeInsets.all(12),
+                      padding: EdgeInsets.all(12),
                       decoration: BoxDecoration(
                         gradient: LinearGradient(
                           colors: [
@@ -74,45 +75,45 @@ class _ContactListScreenState extends State<ContactListScreen> {
                       ),
                       child: Icon(
                         isEditing ? Icons.edit_rounded : Icons.person_add_alt_1,
-                        color: Colors.white,
+                        color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
                         size: 24,
                       ),
                     ),
-                    const SizedBox(width: 14),
+                    SizedBox(width: 14),
                     Text(
                       isEditing ? 'Edit Contact' : 'Add Contact',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 22,
                         fontWeight: FontWeight.bold,
-                        color: Colors.white,
+                        color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 24),
+                SizedBox(height: 24),
 
                 // Name Field
                 TextFormField(
                   controller: nameController,
                   textCapitalization: TextCapitalization.words,
-                  style: const TextStyle(color: Colors.white),
+                  style: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87)),
                   autofocus: !isEditing,
                   decoration: InputDecoration(
                     labelText: 'Name',
                     hintText: 'e.g., Mom, Doctor',
                     prefixIcon:
-                        const Icon(Icons.person_outline, color: Colors.white54),
-                    labelStyle: const TextStyle(color: Colors.white54),
-                    hintStyle: const TextStyle(color: Colors.white30),
+                        Icon(Icons.person_outline, color: (Theme.of(context).brightness == Brightness.dark ? Colors.white54 : Colors.black45)),
+                    labelStyle: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white54 : Colors.black45)),
+                    hintStyle: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white30 : Colors.black26)),
                     filled: true,
-                    fillColor: Colors.white.withAlpha(13),
+                    fillColor: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withAlpha(13),
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(14),
-                      borderSide: const BorderSide(color: Colors.white24),
+                      borderSide: BorderSide(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white24 : Colors.black12)),
                     ),
                     enabledBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(14),
-                      borderSide: const BorderSide(color: Colors.white24),
+                      borderSide: BorderSide(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white24 : Colors.black12)),
                     ),
                     focusedBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(14),
@@ -125,29 +126,29 @@ class _ContactListScreenState extends State<ContactListScreen> {
                   validator: (v) =>
                       v == null || v.trim().isEmpty ? 'Name is required' : null,
                 ),
-                const SizedBox(height: 16),
+                SizedBox(height: 16),
 
                 // Number Field
                 TextFormField(
                   controller: numberController,
                   keyboardType: TextInputType.phone,
-                  style: const TextStyle(color: Colors.white),
+                  style: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87)),
                   decoration: InputDecoration(
                     labelText: 'Phone Number',
                     hintText: '+91 98765 43210',
-                    prefixIcon: const Icon(Icons.phone_outlined,
-                        color: Colors.white54),
-                    labelStyle: const TextStyle(color: Colors.white54),
-                    hintStyle: const TextStyle(color: Colors.white30),
+                    prefixIcon: Icon(Icons.phone_outlined,
+                        color: (Theme.of(context).brightness == Brightness.dark ? Colors.white54 : Colors.black45)),
+                    labelStyle: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white54 : Colors.black45)),
+                    hintStyle: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white30 : Colors.black26)),
                     filled: true,
-                    fillColor: Colors.white.withAlpha(13),
+                    fillColor: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withAlpha(13),
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(14),
-                      borderSide: const BorderSide(color: Colors.white24),
+                      borderSide: BorderSide(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white24 : Colors.black12)),
                     ),
                     enabledBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(14),
-                      borderSide: const BorderSide(color: Colors.white24),
+                      borderSide: BorderSide(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white24 : Colors.black12)),
                     ),
                     focusedBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(14),
@@ -161,7 +162,7 @@ class _ContactListScreenState extends State<ContactListScreen> {
                       ? 'Number is required'
                       : null,
                 ),
-                const SizedBox(height: 24),
+                SizedBox(height: 24),
 
                 // Action Buttons
                 Row(
@@ -170,19 +171,19 @@ class _ContactListScreenState extends State<ContactListScreen> {
                       child: TextButton(
                         onPressed: () => Navigator.pop(context),
                         style: TextButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          padding: EdgeInsets.symmetric(vertical: 14),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(12),
-                            side: const BorderSide(color: Colors.white24),
+                            side: BorderSide(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white24 : Colors.black12)),
                           ),
                         ),
-                        child: const Text(
+                        child: Text(
                           'Cancel',
-                          style: TextStyle(color: Colors.white70),
+                          style: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white70 : Colors.black54)),
                         ),
                       ),
                     ),
-                    const SizedBox(width: 12),
+                    SizedBox(width: 12),
                     Expanded(
                       child: Container(
                         decoration: BoxDecoration(
@@ -197,7 +198,7 @@ class _ContactListScreenState extends State<ContactListScreen> {
                             BoxShadow(
                               color: widget.category.color.withAlpha(77),
                               blurRadius: 10,
-                              offset: const Offset(0, 4),
+                              offset: Offset(0, 4),
                             ),
                           ],
                         ),
@@ -233,15 +234,15 @@ class _ContactListScreenState extends State<ContactListScreen> {
                           style: ElevatedButton.styleFrom(
                             backgroundColor: Colors.transparent,
                             shadowColor: Colors.transparent,
-                            padding: const EdgeInsets.symmetric(vertical: 14),
+                            padding: EdgeInsets.symmetric(vertical: 14),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(12),
                             ),
                           ),
                           child: Text(
                             isEditing ? 'Save Changes' : 'Add',
-                            style: const TextStyle(
-                              color: Colors.white,
+                            style: TextStyle(
+                              color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
                               fontWeight: FontWeight.bold,
                               fontSize: 15,
                             ),
@@ -267,31 +268,31 @@ class _ContactListScreenState extends State<ContactListScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        backgroundColor: const Color(0xFF1E1E2E),
+        backgroundColor: Theme.of(context).cardColor,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: const Text(
+        title: Text(
           'Delete Contact?',
-          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+          style: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87), fontWeight: FontWeight.bold),
         ),
         content: Text(
           '"${contact.name}" will be permanently deleted.',
-          style: const TextStyle(color: Colors.white70),
+          style: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white70 : Colors.black54)),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel', style: TextStyle(color: Colors.white54)),
+            child: Text('Cancel', style: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white54 : Colors.black45))),
           ),
           ElevatedButton(
             onPressed: () => Navigator.pop(context, true),
             style: ElevatedButton.styleFrom(
               backgroundColor: Colors.redAccent,
-              foregroundColor: Colors.white,
+              foregroundColor: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(10),
               ),
             ),
-            child: const Text('Delete'),
+            child: Text('Delete'),
           ),
         ],
       ),
@@ -300,16 +301,7 @@ class _ContactListScreenState extends State<ContactListScreen> {
     if (confirmed == true && mounted) {
       await _firestoreService.deleteContact(user.uid, contact.id);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('"${contact.name}" deleted'),
-            behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-            backgroundColor: Colors.red.shade700,
-          ),
-        );
+        EnhancedDialog.showSuccessSnackbar(context, '"${contact.name}" deleted');
       }
     }
   }
@@ -320,11 +312,11 @@ class _ContactListScreenState extends State<ContactListScreen> {
       context: context,
       backgroundColor: Colors.transparent,
       builder: (context) => Container(
-        decoration: const BoxDecoration(
-          color: Color(0xFF1E1E2E),
+        decoration: BoxDecoration(
+          color: Theme.of(context).cardColor,
           borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
         ),
-        padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
+        padding: EdgeInsets.fromLTRB(24, 16, 24, 32),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -332,9 +324,9 @@ class _ContactListScreenState extends State<ContactListScreen> {
             Container(
               width: 40,
               height: 4,
-              margin: const EdgeInsets.only(bottom: 20),
+              margin: EdgeInsets.only(bottom: 20),
               decoration: BoxDecoration(
-                color: Colors.white24,
+                color: (Theme.of(context).brightness == Brightness.dark ? Colors.white24 : Colors.black12),
                 borderRadius: BorderRadius.circular(2),
               ),
             ),
@@ -342,38 +334,38 @@ class _ContactListScreenState extends State<ContactListScreen> {
             Row(
               children: [
                 Container(
-                  padding: const EdgeInsets.all(14),
+                  padding: EdgeInsets.all(14),
                   decoration: BoxDecoration(
                     color: widget.category.color.withAlpha(38),
                     shape: BoxShape.circle,
                   ),
                   child: Icon(Icons.person, color: widget.category.color, size: 28),
                 ),
-                const SizedBox(width: 14),
+                SizedBox(width: 14),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
                         contact.name,
-                        style: const TextStyle(
-                          color: Colors.white,
+                        style: TextStyle(
+                          color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
                           fontSize: 18,
                           fontWeight: FontWeight.bold,
                         ),
                       ),
                       Text(
                         contact.number,
-                        style: const TextStyle(color: Colors.white54, fontSize: 14),
+                        style: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white54 : Colors.black45), fontSize: 14),
                       ),
                     ],
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 24),
-            const Divider(color: Colors.white12),
-            const SizedBox(height: 8),
+            SizedBox(height: 24),
+            Divider(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white12 : Colors.black12)),
+            SizedBox(height: 8),
 
             // Call
             _optionTile(
@@ -433,9 +425,9 @@ class _ContactListScreenState extends State<ContactListScreen> {
     bool isDestructive = false,
   }) {
     return ListTile(
-      contentPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+      contentPadding: EdgeInsets.symmetric(horizontal: 4, vertical: 2),
       leading: Container(
-        padding: const EdgeInsets.all(10),
+        padding: EdgeInsets.all(10),
         decoration: BoxDecoration(
           color: iconColor.withAlpha(26),
           borderRadius: BorderRadius.circular(12),
@@ -445,7 +437,7 @@ class _ContactListScreenState extends State<ContactListScreen> {
       title: Text(
         label,
         style: TextStyle(
-          color: isDestructive ? Colors.redAccent : Colors.white,
+          color: isDestructive ? Colors.redAccent : (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
           fontWeight: FontWeight.w500,
           fontSize: 15,
         ),
@@ -457,13 +449,7 @@ class _ContactListScreenState extends State<ContactListScreen> {
 
   void _copyToClipboard(String text) {
     Clipboard.setData(ClipboardData(text: text));
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: const Text('Number copied to clipboard'),
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      ),
-    );
+    EnhancedDialog.showSuccessSnackbar(context, 'Number copied to clipboard');
   }
 
   Future<void> _makePhoneCall(String phoneNumber) async {
@@ -472,9 +458,7 @@ class _ContactListScreenState extends State<ContactListScreen> {
       await launchUrl(launchUri);
     } else {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Could not launch dialer')),
-        );
+        EnhancedDialog.showErrorSnackbar(context, 'Could not launch dialer');
       }
     }
   }
@@ -484,25 +468,25 @@ class _ContactListScreenState extends State<ContactListScreen> {
   Widget build(BuildContext context) {
     final user = _authService.currentUser;
     if (user == null) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      return Scaffold(body: Center(child: CircularProgressIndicator()));
     }
 
     return Scaffold(
-      backgroundColor: const Color(0xFF0F0F1A),
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
         title: Text(
           widget.category.title,
-          style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.white),
+          style: TextStyle(fontWeight: FontWeight.bold, color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87)),
         ),
         backgroundColor: Colors.transparent,
-        foregroundColor: Colors.white,
+        foregroundColor: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
         elevation: 0,
       ),
       body: StreamBuilder<List<ContactModel>>(
         stream: _firestoreService.getContacts(user.uid),
         builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator());
+          if (snapshot.connectionState == ConnectionState.waiting && !snapshot.hasData) {
+            return Center(child: CircularProgressIndicator());
           }
 
           if (snapshot.hasError) {
@@ -521,19 +505,19 @@ class _ContactListScreenState extends State<ContactListScreen> {
                     size: 64,
                     color: widget.category.color.withAlpha(128),
                   ),
-                  const SizedBox(height: 16),
-                  const Text(
+                  SizedBox(height: 16),
+                  Text(
                     'No Contacts Saved Yet',
                     style: TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.w500,
-                      color: Colors.white54,
+                      color: (Theme.of(context).brightness == Brightness.dark ? Colors.white54 : Colors.black45),
                     ),
                   ),
-                  const SizedBox(height: 8),
-                  const Text(
+                  SizedBox(height: 8),
+                  Text(
                     'Tap + to add a new contact',
-                    style: TextStyle(color: Colors.white38),
+                    style: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white38 : Colors.black38)),
                   ),
                 ],
               ),
@@ -541,33 +525,33 @@ class _ContactListScreenState extends State<ContactListScreen> {
           }
 
           return ListView.separated(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 80),
+            padding: EdgeInsets.fromLTRB(16, 16, 16, 80),
             itemCount: contacts.length,
-            separatorBuilder: (_, _i) => const SizedBox(height: 10),
+            separatorBuilder: (_, i) => SizedBox(height: 10),
             itemBuilder: (context, index) {
               final contact = contacts[index];
               return GestureDetector(
                 onLongPress: () => _showContactOptions(contact),
                 child: Container(
                   decoration: BoxDecoration(
-                    color: const Color(0xFF1E1E2E),
+                    color: Theme.of(context).cardColor,
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: Colors.white10),
+                    border: Border.all(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white10 : Colors.black12)),
                     boxShadow: [
                       BoxShadow(
                         color: Colors.black.withAlpha(77),
                         blurRadius: 8,
-                        offset: const Offset(0, 2),
+                        offset: Offset(0, 2),
                       ),
                     ],
                   ),
                   child: ListTile(
-                    contentPadding: const EdgeInsets.symmetric(
+                    contentPadding: EdgeInsets.symmetric(
                       horizontal: 16,
                       vertical: 8,
                     ),
                     leading: Container(
-                      padding: const EdgeInsets.all(12),
+                      padding: EdgeInsets.all(12),
                       decoration: BoxDecoration(
                         color: widget.category.color.withAlpha(38),
                         shape: BoxShape.circle,
@@ -576,29 +560,29 @@ class _ContactListScreenState extends State<ContactListScreen> {
                     ),
                     title: Text(
                       contact.name,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontWeight: FontWeight.w600,
-                        color: Colors.white,
+                        color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
                       ),
                     ),
                     subtitle: Text(
                       contact.number,
-                      style: const TextStyle(color: Colors.white60),
+                      style: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white60 : Colors.black54)),
                     ),
                     trailing: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         // Call button
                         IconButton(
-                          icon: const Icon(Icons.call, color: Colors.greenAccent),
+                          icon: Icon(Icons.call, color: Colors.greenAccent),
                           onPressed: () => _makePhoneCall(contact.number),
                           tooltip: 'Call',
                         ),
                         // More options
                         IconButton(
-                          icon: const Icon(
+                          icon: Icon(
                             Icons.more_vert,
-                            color: Colors.white54,
+                            color: (Theme.of(context).brightness == Brightness.dark ? Colors.white54 : Colors.black45),
                           ),
                           onPressed: () => _showContactOptions(contact),
                           tooltip: 'More options',
@@ -615,10 +599,10 @@ class _ContactListScreenState extends State<ContactListScreen> {
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _showAddContactDialog,
         backgroundColor: widget.category.color,
-        icon: const Icon(Icons.person_add_alt_1, color: Colors.white),
-        label: const Text(
+        icon: Icon(Icons.person_add_alt_1, color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87)),
+        label: Text(
           'Add Contact',
-          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+          style: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87), fontWeight: FontWeight.bold),
         ),
       ),
     );

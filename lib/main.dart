@@ -23,11 +23,16 @@ void main() async {
   await notificationService.init();
   await notificationService.requestPermissions();
 
+  // Load saved theme
+  final prefs = await SharedPreferences.getInstance();
+  final isDark = prefs.getBool('is_dark_mode') ?? true; // default to true (dark theme)
+  MyApp.themeNotifier.value = isDark ? ThemeMode.dark : ThemeMode.light;
+
   SystemChrome.setSystemUIOverlayStyle(
     const SystemUiOverlayStyle(
       statusBarColor: Colors.transparent,
-      statusBarIconBrightness: Brightness.light, // white icons on dark bg
-      systemNavigationBarColor: Color(0xFF0F0F1A),
+      statusBarIconBrightness: Brightness.light,
+      systemNavigationBarColor: Color(0xFF121212),
       systemNavigationBarIconBrightness: Brightness.light,
     ),
   );
@@ -35,22 +40,64 @@ void main() async {
 }
 
 class MyApp extends StatelessWidget {
+  static final ValueNotifier<ThemeMode> themeNotifier = ValueNotifier(ThemeMode.dark);
+
   const MyApp({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      debugShowCheckedModeBanner: false,
-      title: 'CloudGuard',
+    return ValueListenableBuilder<ThemeMode>(
+      valueListenable: themeNotifier,
+      builder: (_, ThemeMode currentMode, __) {
+        return MaterialApp(
+          debugShowCheckedModeBanner: false,
+          title: 'CloudGuard',
+          themeMode: currentMode,
       theme: ThemeData(
         useMaterial3: true,
+        brightness: Brightness.light,
+        scaffoldBackgroundColor: const Color(0xFFF5F7FA),
+        cardColor: Colors.white,
+        dividerColor: Colors.black12,
+        colorScheme: const ColorScheme.light(
+          primary: Color(0xFF2196F3),
+          secondary: Color(0xFF1976D2),
+          surface: Colors.white,
+          onSurface: Colors.black87,
+          error: Colors.redAccent,
+        ),
+        fontFamily: 'Roboto',
+        appBarTheme: const AppBarTheme(
+          elevation: 0,
+          backgroundColor: Colors.transparent,
+          systemOverlayStyle: SystemUiOverlayStyle.dark,
+          iconTheme: IconThemeData(color: Colors.black87),
+          titleTextStyle: TextStyle(
+            color: Colors.black87,
+            fontSize: 20,
+            fontWeight: FontWeight.bold,
+            letterSpacing: 0.5,
+          ),
+        ),
+        pageTransitionsTheme: const PageTransitionsTheme(
+          builders: {
+            TargetPlatform.android: CupertinoPageTransitionsBuilder(),
+            TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+          },
+        ),
+      ),
+      darkTheme: ThemeData(
+        useMaterial3: true,
         brightness: Brightness.dark,
-        scaffoldBackgroundColor: const Color(0xFF0F0F1A), // Deep Navy
-        colorScheme: ColorScheme.dark(
-          primary: const Color(0xFF3B82F6), // Professional Blue
-          secondary: const Color(0xFF8B5CF6), // Deep Purple
-          surface: const Color(0xFF1E1E2A),
-          background: const Color(0xFF0F0F1A),
+        scaffoldBackgroundColor: const Color(0xFF020813),
+        cardColor: const Color(0xFF0C1020),
+        dividerColor: Colors.white12,
+        colorScheme: const ColorScheme.dark(
+          primary: Color(0xFF007DFF),
+          secondary: Color(0xFF0055FF),
+          surface: Color(0xFF0C1020),
+          onSurface: Colors.white,
+          error: Colors.redAccent,
         ),
         fontFamily: 'Roboto',
         appBarTheme: const AppBarTheme(
@@ -62,6 +109,7 @@ class MyApp extends StatelessWidget {
             color: Colors.white,
             fontSize: 20,
             fontWeight: FontWeight.bold,
+            letterSpacing: 0.5,
           ),
         ),
         pageTransitionsTheme: const PageTransitionsTheme(
@@ -73,6 +121,7 @@ class MyApp extends StatelessWidget {
       ),
       home: const AuthWrapper(),
     );
+    });
   }
 }
 
@@ -100,28 +149,14 @@ class _AuthWrapperState extends State<AuthWrapper> {
     });
   }
 
-  /// Re-schedule all notifications from Firestore data on app start.
-  Future<void> _rescheduleNotifications(String userId) async {
-    try {
-      final reminders = await _firestoreService.getReminders(userId).first;
-      final dates = await _firestoreService.getImportantDates(userId).first;
-      await NotificationService().rescheduleAllFromFirestore(
-        reminders: reminders,
-        importantDates: dates,
-      );
-    } catch (_) {
-      // Silently ignore — notifications are non-critical
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     // Still loading prefs
     if (_onboardingDone == null) {
       return const Scaffold(
-        backgroundColor: Color(0xFF0F0F1A),
+        backgroundColor: Color(0xFF121212),
         body: Center(
-          child: CircularProgressIndicator(color: Color(0xFF7C3AED)),
+          child: CircularProgressIndicator(color: Color(0xFF1976D2)),
         ),
       );
     }
@@ -145,12 +180,10 @@ class _AuthWrapperState extends State<AuthWrapper> {
         }
 
         if (snapshot.hasData) {
-          // Re-schedule notifications every time app opens with a logged-in user
-          _rescheduleNotifications(snapshot.data!.uid);
-          return const LockWrapper(child: HomeScreen());
+          return LockWrapper(child: HomeScreen());
         }
 
-        return const LoginScreen();
+        return LoginScreen();
       },
     );
   }

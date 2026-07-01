@@ -15,7 +15,7 @@ class AppRouter {
     return PageRouteBuilder(
       transitionDuration: duration,
       reverseTransitionDuration: const Duration(milliseconds: 220),
-      pageBuilder: (_, __, ___) => page,
+      pageBuilder: (_, _, _) => page,
       transitionsBuilder: (_, animation, secondaryAnimation, child) {
         final curved = CurvedAnimation(
           parent: animation,
@@ -41,7 +41,7 @@ class AppRouter {
     return PageRouteBuilder(
       transitionDuration: duration,
       reverseTransitionDuration: const Duration(milliseconds: 220),
-      pageBuilder: (_, __, ___) => page,
+      pageBuilder: (_, _, _) => page,
       transitionsBuilder: (_, animation, secondaryAnimation, child) {
         final curved = CurvedAnimation(
           parent: animation,
@@ -77,19 +77,28 @@ class AppRouter {
   }
 
   // ─── Fade (full-screen immersive views like Image Viewer) ────────────
+  // opaque:true + black background ensures no blink when the Hero flies back.
+  // The reverse duration is near-instant — the Hero widget carries the visual
+  // animation on close, so we don't need a fade-out of the whole page.
   static PageRouteBuilder fade(
     Widget page, {
-    Duration duration = const Duration(milliseconds: 260),
+    Duration duration = const Duration(milliseconds: 240),
   }) {
     return PageRouteBuilder(
-      opaque: false, // Prevents underlying screen from flashing/blinking on hero close
-      barrierColor: Colors.transparent, // Prevents sudden black flash
+      opaque: true,
+      barrierColor: Colors.black,
       transitionDuration: duration,
-      reverseTransitionDuration: const Duration(milliseconds: 220),
-      pageBuilder: (_, __, ___) => page,
-      transitionsBuilder: (_, animation, __, child) {
+      reverseTransitionDuration: const Duration(milliseconds: 180),
+      pageBuilder: (_, _, _) => page,
+      transitionsBuilder: (_, animation, _, child) {
+        // Fade in only — reverse is handled by the Hero animation.
+        // We clamp to avoid any overshoot flash on the way back.
         return FadeTransition(
-          opacity: CurvedAnimation(parent: animation, curve: Curves.easeOutCubic),
+          opacity: CurvedAnimation(
+            parent: animation,
+            curve: Curves.easeOut,
+            reverseCurve: Curves.easeIn,
+          ),
           child: child,
         );
       },

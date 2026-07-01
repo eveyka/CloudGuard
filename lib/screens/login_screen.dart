@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:personalcloud/widgets/enhanced_dialogs.dart';
 import '../services/auth_service.dart';
 import 'forgot_password_screen.dart';
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter_animate/flutter_animate.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -13,6 +15,7 @@ class LoginScreen extends StatefulWidget {
 class _LoginScreenState extends State<LoginScreen>
     with SingleTickerProviderStateMixin {
   final _emailController = TextEditingController();
+  final _uniqueIdController = TextEditingController();
   final _passwordController = TextEditingController();
   final _authService = AuthService();
   bool _isLogin = true;
@@ -28,10 +31,10 @@ class _LoginScreenState extends State<LoginScreen>
     super.initState();
     _animController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 900),
+      duration: Duration(milliseconds: 900),
     );
     _fadeAnim = CurvedAnimation(parent: _animController, curve: Curves.easeOut);
-    _slideAnim = Tween<Offset>(begin: const Offset(0, 0.15), end: Offset.zero)
+    _slideAnim = Tween<Offset>(begin: Offset(0, 0.15), end: Offset.zero)
         .animate(
           CurvedAnimation(parent: _animController, curve: Curves.easeOutCubic),
         );
@@ -42,47 +45,54 @@ class _LoginScreenState extends State<LoginScreen>
   void dispose() {
     _animController.dispose();
     _emailController.dispose();
+    _uniqueIdController.dispose();
     _passwordController.dispose();
     super.dispose();
   }
 
-  void _submit() async {
-    final email = _emailController.text.trim();
-    final password = _passwordController.text.trim();
+  void _showErrorSnackBar(String message) {
+    if (!mounted) return;
+    EnhancedDialog.showErrorSnackbar(context, message);
+  }
 
-    if (email.isEmpty || password.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: const Text('Please fill all fields'),
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
-          backgroundColor: Colors.redAccent,
-        ),
-      );
-      return;
+  void _submit() async {
+    final emailOrId = _emailController.text.trim();
+    final password = _passwordController.text.trim();
+    final uniqueId = _uniqueIdController.text.trim();
+
+    if (_isLogin) {
+      if (emailOrId.isEmpty || password.isEmpty) {
+        _showErrorSnackBar('Please fill all fields');
+        return;
+      }
+    } else {
+      if (emailOrId.isEmpty || password.isEmpty || uniqueId.isEmpty) {
+        _showErrorSnackBar('Please fill all fields');
+        return;
+      }
+
+      // Validate unique ID format: alphanumeric + underscores/dots only, no spaces
+      final idRegex = RegExp(r'^[a-zA-Z0-9_\.]+$');
+      if (!idRegex.hasMatch(uniqueId)) {
+        _showErrorSnackBar('Unique ID must only contain letters, numbers, underscores, or dots.');
+        return;
+      }
+      if (uniqueId.length < 3) {
+        _showErrorSnackBar('Unique ID must be at least 3 characters long.');
+        return;
+      }
     }
 
     setState(() => _isLoading = true);
     try {
       if (_isLogin) {
-        await _authService.signInWithEmail(email, password);
+        await _authService.signInWithEmail(emailOrId, password);
       } else {
-        await _authService.signUpWithEmail(email, password);
+        await _authService.signUpWithEmail(emailOrId, password, uniqueId);
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(e.toString()),
-            behavior: SnackBarBehavior.floating,
-            backgroundColor: Colors.redAccent,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-          ),
-        );
+        _showErrorSnackBar(e.toString());
       }
     } finally {
       if (mounted) setState(() => _isLoading = false);
@@ -95,16 +105,7 @@ class _LoginScreenState extends State<LoginScreen>
       await _authService.signInWithGoogle();
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Google Sign In Error: ${e.toString()}'),
-            behavior: SnackBarBehavior.floating,
-            backgroundColor: Colors.redAccent,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-          ),
-        );
+        _showErrorSnackBar('Google Sign In Error: ${e.toString()}');
       }
     } finally {
       if (mounted) setState(() => _isLoading = false);
@@ -114,18 +115,19 @@ class _LoginScreenState extends State<LoginScreen>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: Color(0xFF05050A),
       body: Container(
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: [Color(0xFF0A0A1A), Color(0xFF0D1B3E), Color(0xFF1A0A2E)],
+            colors: [Color(0xFF05050A), Color(0xFF080816), Color(0xFF120822)],
           ),
         ),
         child: SafeArea(
           child: Stack(
             children: [
-              // Decorative background blobs
+              // Decorative futuristic neon blobs
               Positioned(
                 top: -80,
                 right: -60,
@@ -136,7 +138,7 @@ class _LoginScreenState extends State<LoginScreen>
                     shape: BoxShape.circle,
                     gradient: RadialGradient(
                       colors: [
-                        const Color(0xFF6C63FF).withOpacity(0.25),
+                        Color(0xFF1976D2).withValues(alpha: 0.25),
                         Colors.transparent,
                       ],
                     ),
@@ -153,7 +155,7 @@ class _LoginScreenState extends State<LoginScreen>
                     shape: BoxShape.circle,
                     gradient: RadialGradient(
                       colors: [
-                        Colors.blueAccent.withOpacity(0.15),
+                        Color(0xFF2196F3).withValues(alpha: 0.15),
                         Colors.transparent,
                       ],
                     ),
@@ -164,98 +166,106 @@ class _LoginScreenState extends State<LoginScreen>
               // Main content
               Center(
                 child: SingleChildScrollView(
-                  padding: const EdgeInsets.symmetric(
+                  padding: EdgeInsets.symmetric(
                     horizontal: 24,
                     vertical: 32,
                   ),
-                  child: FadeTransition(
-                    opacity: _fadeAnim,
-                    child: SlideTransition(
-                      position: _slideAnim,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      // Logo + Brand
+                      _buildHeader()
+                          .animate()
+                          .fadeIn(duration: 500.ms)
+                          .scale(begin: Offset(0.9, 0.9), end: Offset(1, 1), curve: Curves.easeOutBack),
+                      SizedBox(height: 40),
+
+                      // Glass Card
+                      _buildGlassCard()
+                          .animate()
+                          .fadeIn(duration: 500.ms, delay: 150.ms)
+                          .slideY(begin: 0.1, end: 0, curve: Curves.easeOutCubic),
+
+                      SizedBox(height: 28),
+
+                      // OR divider
+                      Row(
                         children: [
-                          // Logo + Brand
-                          _buildHeader(),
-                          const SizedBox(height: 40),
-
-                          // Glass Card
-                          _buildGlassCard(),
-
-                          const SizedBox(height: 28),
-
-                          // OR divider
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Divider(
-                                  color: Colors.white.withOpacity(0.15),
-                                  thickness: 1,
-                                ),
-                              ),
-                              Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 16,
-                                ),
-                                child: Text(
-                                  'OR',
-                                  style: TextStyle(
-                                    color: Colors.white.withOpacity(0.4),
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w600,
-                                    letterSpacing: 1.5,
-                                  ),
-                                ),
-                              ),
-                              Expanded(
-                                child: Divider(
-                                  color: Colors.white.withOpacity(0.15),
-                                  thickness: 1,
-                                ),
-                              ),
-                            ],
+                          Expanded(
+                            child: Divider(
+                              color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.15),
+                              thickness: 1,
+                            ),
                           ),
-
-                          const SizedBox(height: 20),
-
-                          // Google Sign In
-                          _buildGoogleButton(),
-
-                          const SizedBox(height: 32),
-
-                          // Toggle
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Text(
-                                _isLogin
-                                    ? "Don't have an account?  "
-                                    : "Already have an account?  ",
-                                style: TextStyle(
-                                  color: Colors.white.withOpacity(0.5),
-                                  fontSize: 14,
-                                ),
+                          Padding(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: 16,
+                            ),
+                            child: Text(
+                              'OR',
+                              style: TextStyle(
+                                color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.4),
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                letterSpacing: 1.5,
                               ),
-                              GestureDetector(
-                                onTap: () {
-                                  setState(() => _isLogin = !_isLogin);
-                                  _animController.forward(from: 0.4);
-                                },
-                                child: Text(
-                                  _isLogin ? 'Sign Up' : 'Login',
-                                  style: const TextStyle(
-                                    color: Color(0xFF8B85FF),
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 14,
-                                  ),
-                                ),
-                              ),
-                            ],
+                            ),
                           ),
-                          const SizedBox(height: 20),
+                          Expanded(
+                            child: Divider(
+                              color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.15),
+                              thickness: 1,
+                            ),
+                          ),
                         ],
-                      ),
-                    ),
+                      ).animate().fadeIn(duration: 400.ms, delay: 300.ms),
+
+                      SizedBox(height: 20),
+
+                      // Google Sign In
+                      _buildGoogleButton()
+                          .animate()
+                          .fadeIn(duration: 400.ms, delay: 350.ms)
+                          .slideY(begin: 0.1, end: 0),
+
+                      SizedBox(height: 32),
+
+                      // Toggle
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text(
+                            _isLogin
+                                ? "Don't have an account?  "
+                                : "Already have an account?  ",
+                            style: TextStyle(
+                              color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.5),
+                              fontSize: 14,
+                            ),
+                          ),
+                          GestureDetector(
+                            onTap: () {
+                              setState(() {
+                                _isLogin = !_isLogin;
+                                _emailController.clear();
+                                _uniqueIdController.clear();
+                                _passwordController.clear();
+                              });
+                              _animController.forward(from: 0.4);
+                            },
+                            child: Text(
+                              _isLogin ? 'Sign Up' : 'Login',
+                              style: TextStyle(
+                                color: Color(0xFF2196F3),
+                                fontWeight: FontWeight.bold,
+                                fontSize: 14,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ).animate().fadeIn(duration: 400.ms, delay: 400.ms),
+                      SizedBox(height: 20),
+                    ],
                   ),
                 ),
               ),
@@ -275,33 +285,33 @@ class _LoginScreenState extends State<LoginScreen>
           height: 88,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            gradient: const LinearGradient(
+            gradient: LinearGradient(
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
-              colors: [Color(0xFF8B85FF), Color(0xFF6C63FF), Color(0xFF4C3FFF)],
+              colors: [Color(0xFF2196F3), Color(0xFF1976D2)],
             ),
             boxShadow: [
               BoxShadow(
-                color: const Color(0xFF6C63FF).withOpacity(0.5),
+                color: Color(0xFF2196F3).withValues(alpha: 0.35),
                 blurRadius: 24,
-                offset: const Offset(0, 8),
+                offset: Offset(0, 8),
               ),
             ],
           ),
-          child: const Icon(Icons.cloud_rounded, color: Colors.white, size: 44),
+          child: Icon(Icons.cloud_rounded, color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87), size: 44),
         ),
-        const SizedBox(height: 20),
+        SizedBox(height: 20),
         Text(
           _isLogin ? 'Welcome Back' : 'Create Account',
           textAlign: TextAlign.center,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 30,
             fontWeight: FontWeight.bold,
-            color: Colors.white,
+            color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
             letterSpacing: -0.5,
           ),
         ),
-        const SizedBox(height: 8),
+        SizedBox(height: 8),
         Text(
           _isLogin
               ? 'Sign in to access your personal cloud'
@@ -309,7 +319,7 @@ class _LoginScreenState extends State<LoginScreen>
           textAlign: TextAlign.center,
           style: TextStyle(
             fontSize: 15,
-            color: Colors.white.withOpacity(0.5),
+            color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.5),
             height: 1.4,
           ),
         ),
@@ -321,36 +331,41 @@ class _LoginScreenState extends State<LoginScreen>
     return Container(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(28),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            Colors.white.withOpacity(0.10),
-            Colors.white.withOpacity(0.04),
-          ],
-        ),
-        border: Border.all(color: Colors.white.withOpacity(0.12), width: 1.2),
+        color: Theme.of(context).cardColor.withValues(alpha: 0.6),
+        border: Border.all(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.08), width: 1.2),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.25),
+            color: Colors.black.withValues(alpha: 0.3),
             blurRadius: 32,
-            offset: const Offset(0, 8),
+            offset: Offset(0, 12),
           ),
         ],
       ),
-      padding: const EdgeInsets.all(24),
+      padding: EdgeInsets.all(24),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Email field
+          // First field (Email or Email/Unique ID)
           _buildTextField(
             controller: _emailController,
-            label: 'Email Address',
-            hint: 'you@example.com',
-            icon: Icons.email_outlined,
-            keyboardType: TextInputType.emailAddress,
+            label: _isLogin ? 'Email or Unique ID' : 'Email Address',
+            hint: _isLogin ? 'you@example.com or unique_id' : 'you@example.com',
+            icon: _isLogin ? Icons.alternate_email_rounded : Icons.email_outlined,
+            keyboardType: _isLogin ? TextInputType.text : TextInputType.emailAddress,
           ),
-          const SizedBox(height: 16),
+          SizedBox(height: 16),
+
+          // Unique ID field (only shown on Sign Up / Registration)
+          if (!_isLogin) ...[
+            _buildTextField(
+              controller: _uniqueIdController,
+              label: 'Unique ID',
+              hint: 'e.g. username_123',
+              icon: Icons.assignment_ind_outlined,
+              keyboardType: TextInputType.text,
+            ),
+            SizedBox(height: 16),
+          ],
 
           // Password field
           _buildPasswordField(),
@@ -364,25 +379,25 @@ class _LoginScreenState extends State<LoginScreen>
                   Navigator.push(
                     context,
                     MaterialPageRoute(
-                      builder: (_) => const ForgotPasswordScreen(),
+                      builder: (_) => ForgotPasswordScreen(),
                     ),
                   );
                 },
                 style: TextButton.styleFrom(
-                  foregroundColor: const Color(0xFF8B85FF),
-                  padding: const EdgeInsets.symmetric(
+                  foregroundColor: Color(0xFF2196F3),
+                  padding: EdgeInsets.symmetric(
                     horizontal: 4,
                     vertical: 8,
                   ),
                 ),
-                child: const Text(
+                child: Text(
                   'Forgot Password?',
                   style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
                 ),
               ),
             ),
 
-          const SizedBox(height: 8),
+          SizedBox(height: 8),
 
           // Main button
           _buildMainButton(),
@@ -404,27 +419,27 @@ class _LoginScreenState extends State<LoginScreen>
         Text(
           label,
           style: TextStyle(
-            color: Colors.white.withOpacity(0.65),
+            color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.65),
             fontSize: 13,
             fontWeight: FontWeight.w600,
             letterSpacing: 0.3,
           ),
         ),
-        const SizedBox(height: 8),
+        SizedBox(height: 8),
         TextField(
           controller: controller,
           keyboardType: keyboardType,
-          style: const TextStyle(color: Colors.white, fontSize: 15),
+          style: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87), fontSize: 15),
           decoration: InputDecoration(
             hintText: hint,
             hintStyle: TextStyle(
-              color: Colors.white.withOpacity(0.3),
+              color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.3),
               fontSize: 15,
             ),
-            prefixIcon: Icon(icon, color: const Color(0xFF8B85FF), size: 20),
+            prefixIcon: Icon(icon, color: Color(0xFF2196F3), size: 20),
             filled: true,
-            fillColor: Colors.white.withOpacity(0.07),
-            contentPadding: const EdgeInsets.symmetric(
+            fillColor: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.03),
+            contentPadding: EdgeInsets.symmetric(
               horizontal: 16,
               vertical: 16,
             ),
@@ -434,12 +449,12 @@ class _LoginScreenState extends State<LoginScreen>
             ),
             enabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(14),
-              borderSide: BorderSide(color: Colors.white.withOpacity(0.08)),
+              borderSide: BorderSide(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.08)),
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(14),
-              borderSide: const BorderSide(
-                color: Color(0xFF8B85FF),
+              borderSide: BorderSide(
+                color: Color(0xFF2196F3),
                 width: 1.5,
               ),
             ),
@@ -456,26 +471,26 @@ class _LoginScreenState extends State<LoginScreen>
         Text(
           'Password',
           style: TextStyle(
-            color: Colors.white.withOpacity(0.65),
+            color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.65),
             fontSize: 13,
             fontWeight: FontWeight.w600,
             letterSpacing: 0.3,
           ),
         ),
-        const SizedBox(height: 8),
+        SizedBox(height: 8),
         TextField(
           controller: _passwordController,
           obscureText: _obscurePassword,
-          style: const TextStyle(color: Colors.white, fontSize: 15),
+          style: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87), fontSize: 15),
           decoration: InputDecoration(
             hintText: '••••••••',
             hintStyle: TextStyle(
-              color: Colors.white.withOpacity(0.3),
+              color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.3),
               fontSize: 18,
             ),
-            prefixIcon: const Icon(
+            prefixIcon: Icon(
               Icons.lock_outline,
-              color: Color(0xFF8B85FF),
+              color: Color(0xFF2196F3),
               size: 20,
             ),
             suffixIcon: IconButton(
@@ -483,15 +498,15 @@ class _LoginScreenState extends State<LoginScreen>
                 _obscurePassword
                     ? Icons.visibility_off_outlined
                     : Icons.visibility_outlined,
-                color: Colors.white.withOpacity(0.4),
+                color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.4),
                 size: 20,
               ),
               onPressed: () =>
                   setState(() => _obscurePassword = !_obscurePassword),
             ),
             filled: true,
-            fillColor: Colors.white.withOpacity(0.07),
-            contentPadding: const EdgeInsets.symmetric(
+            fillColor: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.03),
+            contentPadding: EdgeInsets.symmetric(
               horizontal: 16,
               vertical: 16,
             ),
@@ -501,12 +516,12 @@ class _LoginScreenState extends State<LoginScreen>
             ),
             enabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(14),
-              borderSide: BorderSide(color: Colors.white.withOpacity(0.08)),
+              borderSide: BorderSide(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.08)),
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(14),
-              borderSide: const BorderSide(
-                color: Color(0xFF8B85FF),
+              borderSide: BorderSide(
+                color: Color(0xFF2196F3),
                 width: 1.5,
               ),
             ),
@@ -521,14 +536,14 @@ class _LoginScreenState extends State<LoginScreen>
       height: 54,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(14),
-        gradient: const LinearGradient(
-          colors: [Color(0xFF8B85FF), Color(0xFF6C63FF), Color(0xFF4C3FFF)],
+        gradient: LinearGradient(
+          colors: [Color(0xFF2196F3), Color(0xFF1976D2)],
         ),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF6C63FF).withOpacity(0.45),
+            color: Color(0xFF1976D2).withValues(alpha: 0.35),
             blurRadius: 16,
-            offset: const Offset(0, 6),
+            offset: Offset(0, 6),
           ),
         ],
       ),
@@ -542,20 +557,20 @@ class _LoginScreenState extends State<LoginScreen>
           ),
         ),
         child: _isLoading
-            ? const SizedBox(
+            ? SizedBox(
                 height: 22,
                 width: 22,
                 child: CircularProgressIndicator(
                   strokeWidth: 2.5,
-                  color: Colors.white,
+                  color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
                 ),
               )
             : Text(
                 _isLogin ? 'Sign In' : 'Create Account',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.bold,
-                  color: Colors.white,
+                  color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
                   letterSpacing: 0.5,
                 ),
               ),
@@ -570,8 +585,8 @@ class _LoginScreenState extends State<LoginScreen>
         height: 54,
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(14),
-          color: Colors.white.withOpacity(0.07),
-          border: Border.all(color: Colors.white.withOpacity(0.12)),
+          color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.05),
+          border: Border.all(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.08)),
         ),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -581,25 +596,25 @@ class _LoginScreenState extends State<LoginScreen>
                   'https://upload.wikimedia.org/wikipedia/commons/thumb/c/c1/Google_%22G%22_logo.svg/1200px-Google_%22G%22_logo.svg.png',
               height: 22,
               width: 22,
-              placeholder: (context, url) => const SizedBox(
+              placeholder: (context, url) => SizedBox(
                 height: 22,
                 width: 22,
                 child: CircularProgressIndicator(
                   strokeWidth: 2,
-                  color: Colors.white54,
+                  color: (Theme.of(context).brightness == Brightness.dark ? Colors.white54 : Colors.black45),
                 ),
               ),
-              errorWidget: (context, url, error) => const Icon(
+              errorWidget: (context, url, error) => Icon(
                 Icons.g_mobiledata,
-                color: Colors.white70,
+                color: (Theme.of(context).brightness == Brightness.dark ? Colors.white70 : Colors.black54),
                 size: 24,
               ),
             ),
-            const SizedBox(width: 12),
+            SizedBox(width: 12),
             Text(
               'Continue with Google',
               style: TextStyle(
-                color: Colors.white.withOpacity(0.85),
+                color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.85),
                 fontSize: 15,
                 fontWeight: FontWeight.w600,
               ),

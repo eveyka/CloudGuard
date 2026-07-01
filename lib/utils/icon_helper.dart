@@ -46,13 +46,16 @@ class IconHelper {
     'vpn': Icons.vpn_lock_rounded,
 
     // ── Built-in category icons (used by default categories) ──
-    'star': Icons.star,
-    'image': Icons.image,
-    'description': Icons.description,
-    'folder_special': Icons.folder_special,
-    'music_note': Icons.music_note,
-    'lock': Icons.lock,
-    'contacts': Icons.contacts,
+    'star': Icons.star_rounded,
+    'image': Icons.image_rounded,
+    'description': Icons.description_rounded,
+    'folder_special': Icons.folder_special_rounded,
+    'music_note': Icons.music_note_rounded,
+    'videocam': Icons.videocam_rounded,
+    'videocam_rounded': Icons.videocam_rounded,
+    'lock': Icons.lock_rounded,
+    'contacts': Icons.contacts_rounded,
+    'credit_card': Icons.credit_card_rounded,
 
     // ── All icons available in AddCategorySheet ──
     // Folders & Files
@@ -192,8 +195,21 @@ class IconHelper {
   }
 
   static String getIconName(IconData icon) {
-    // Full reverse lookup: returns the registered name or 'folder' as fallback
-    return _reverseMap[icon] ?? 'folder';
+    // Check direct reverse map first
+    final name = _reverseMap[icon];
+    if (name != null) return name;
+    
+    // Fallback: map common non-rounded icons in the category selector sheet to their database string names
+    if (icon == Icons.image) return 'image';
+    if (icon == Icons.description) return 'description';
+    if (icon == Icons.music_note) return 'music_note';
+    if (icon == Icons.lock) return 'lock';
+    if (icon == Icons.contacts) return 'contacts';
+    if (icon == Icons.star) return 'star';
+    if (icon == Icons.folder) return 'folder';
+    if (icon == Icons.videocam) return 'videocam';
+    
+    return 'folder';
   }
 
   static dynamic getIconData(String iconName) {

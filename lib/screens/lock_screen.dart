@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:personalcloud/widgets/enhanced_dialogs.dart';
 import 'package:personalcloud/services/lock_service.dart';
+import 'package:flutter_animate/flutter_animate.dart';
 
 class LockScreen extends StatefulWidget {
   final VoidCallback onAuthenticated;
@@ -63,13 +65,7 @@ class _LockScreenState extends State<LockScreen> {
         widget.onAuthenticated();
       } else {
         // Shake animation or error
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Incorrect PIN'),
-            backgroundColor: Colors.red,
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
+        EnhancedDialog.showErrorSnackbar(context, 'Incorrect PIN');
         setState(() {
           _pin = '';
         });
@@ -89,63 +85,66 @@ class _LockScreenState extends State<LockScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       body: Container(
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
             colors: [
-              Color(0xFFE0EAFC),
-              Color(0xFFCFDEF3),
-            ], // Light subtle gradient
+              Color(0xFF05050A),
+              Color(0xFF080816),
+              Color(0xFF120822),
+            ],
           ),
         ),
         child: SafeArea(
           child: Center(
             child: SingleChildScrollView(
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 40),
+                padding: EdgeInsets.symmetric(horizontal: 40),
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    const SizedBox(height: 60),
+                    SizedBox(height: 60),
                     // Icon
                     Container(
-                      padding: const EdgeInsets.all(24),
+                      padding: EdgeInsets.all(24),
                       decoration: BoxDecoration(
-                        color: Theme.of(context).cardColor,
+                        color: Theme.of(context).cardColor.withValues(alpha: 0.6),
                         shape: BoxShape.circle,
+                        border: Border.all(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.08)),
                         boxShadow: [
                           BoxShadow(
-                            color: Colors.blue.withOpacity(0.15),
+                            color: Color(0xFF2196F3).withValues(alpha: 0.25),
                             blurRadius: 30,
-                            offset: const Offset(0, 10),
+                            offset: Offset(0, 10),
                           ),
                         ],
                       ),
-                      child: const Icon(
+                      child: Icon(
                         Icons.lock_rounded,
                         size: 48,
-                        color: Color(0xFF1565C0),
+                        color: Color(0xFF2196F3),
                       ),
-                    ),
-                    const SizedBox(height: 32),
-                    const Text(
+                    ).animate().fadeIn(duration: 500.ms).scale(begin: Offset(0.9, 0.9), end: Offset(1, 1), curve: Curves.easeOutBack),
+                    SizedBox(height: 32),
+                    Text(
                       'Personal Cloud Locked',
                       style: TextStyle(
                         fontSize: 24,
                         fontWeight: FontWeight.bold,
-                        color: Colors.white,
+                        color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
+                        letterSpacing: 0.5,
                       ),
-                    ),
-                    const SizedBox(height: 12),
+                    ).animate().fadeIn(duration: 500.ms, delay: 100.ms),
+                    SizedBox(height: 12),
                     Text(
                       _lockService.lockType == LockType.system
                           ? 'Authenticate to continue'
                           : 'Enter your PIN',
-                      style: TextStyle(fontSize: 15, color: Colors.white70),
-                    ),
+                      style: TextStyle(fontSize: 15, color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.6)),
+                    ).animate().fadeIn(duration: 500.ms, delay: 150.ms),
 
-                    const SizedBox(height: 60),
+                    SizedBox(height: 60),
 
                     if (_lockService.lockType == LockType.pin) ...[
                       // PIN Dots
@@ -153,50 +152,60 @@ class _LockScreenState extends State<LockScreen> {
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: List.generate(
                           _lockService.storedPin?.length ?? 4,
-                          (index) => Container(
-                            margin: const EdgeInsets.symmetric(
+                          (index) => AnimatedContainer(
+                            duration: Duration(milliseconds: 200),
+                            margin: EdgeInsets.symmetric(
                               horizontal: 10.0,
                             ),
-                            width: 18,
-                            height: 18,
+                            width: 16,
+                            height: 16,
                             decoration: BoxDecoration(
                               shape: BoxShape.circle,
                               color: index < _pin.length
-                                  ? const Color(0xFF1565C0)
-                                  : Colors.grey.withOpacity(0.3),
+                                  ? Color(0xFF2196F3)
+                                  : (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.15),
                               border: Border.all(
                                 color: index < _pin.length
-                                    ? const Color(0xFF1565C0)
-                                    : Colors.grey.withOpacity(0.3),
+                                    ? Color(0xFF2196F3)
+                                    : (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.25),
                                 width: 2,
                               ),
+                              boxShadow: index < _pin.length
+                                  ? [
+                                      BoxShadow(
+                                        color: Color(0xFF2196F3).withValues(alpha: 0.5),
+                                        blurRadius: 10,
+                                        spreadRadius: 1,
+                                      )
+                                    ]
+                                  : null,
                             ),
                           ),
                         ),
-                      ),
-                      const SizedBox(height: 60),
+                      ).animate().fadeIn(duration: 400.ms, delay: 200.ms),
+                      SizedBox(height: 60),
                       // Keypad
-                      _buildKeypad(),
-                      const SizedBox(height: 40),
+                      _buildKeypad().animate().fadeIn(duration: 400.ms, delay: 250.ms).slideY(begin: 0.1, end: 0),
+                      SizedBox(height: 40),
                     ] else ...[
                       // System Auth Button
-                      const SizedBox(height: 40),
+                      SizedBox(height: 40),
                       if (!_isLoading)
                         Container(
                           decoration: BoxDecoration(
                             borderRadius: BorderRadius.circular(30),
                             boxShadow: [
                               BoxShadow(
-                                color: const Color(0xFF1565C0).withOpacity(0.3),
+                                color: Color(0xFF2196F3).withValues(alpha: 0.2),
                                 blurRadius: 20,
-                                offset: const Offset(0, 10),
+                                offset: Offset(0, 10),
                               ),
                             ],
                           ),
                           child: ElevatedButton.icon(
                             onPressed: _authenticateSystem,
-                            icon: const Icon(Icons.fingerprint, size: 24),
-                            label: const Text(
+                            icon: Icon(Icons.fingerprint, size: 24),
+                            label: Text(
                               'Unlock',
                               style: TextStyle(
                                 fontSize: 16,
@@ -204,24 +213,23 @@ class _LockScreenState extends State<LockScreen> {
                               ),
                             ),
                             style: ElevatedButton.styleFrom(
-                              backgroundColor: Theme.of(
-                                context,
-                              ).scaffoldBackgroundColor,
-                              foregroundColor: const Color(0xFF1565C0),
-                              padding: const EdgeInsets.symmetric(
+                              backgroundColor: Theme.of(context).cardColor,
+                              foregroundColor: Color(0xFF2196F3),
+                              elevation: 0,
+                              padding: EdgeInsets.symmetric(
                                 horizontal: 48,
                                 vertical: 18,
                               ),
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(30),
+                                side: BorderSide(color: Color(0xFF2196F3).withValues(alpha: 0.3)),
                               ),
-                              elevation: 0,
                             ),
                           ),
-                        )
+                        ).animate().fadeIn(duration: 500.ms, delay: 200.ms).scale(begin: Offset(0.9, 0.9), end: Offset(1, 1))
                       else
-                        const CircularProgressIndicator(),
-                      const SizedBox(height: 60),
+                        CircularProgressIndicator(color: Color(0xFF2196F3)),
+                      SizedBox(height: 60),
                     ],
                   ],
                 ),
@@ -235,15 +243,15 @@ class _LockScreenState extends State<LockScreen> {
 
   Widget _buildKeypad() {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 40),
+      padding: EdgeInsets.symmetric(horizontal: 40),
       child: Column(
         children: [
           _buildKeypadRow(['1', '2', '3']),
-          const SizedBox(height: 20),
+          SizedBox(height: 20),
           _buildKeypadRow(['4', '5', '6']),
-          const SizedBox(height: 20),
+          SizedBox(height: 20),
           _buildKeypadRow(['7', '8', '9']),
-          const SizedBox(height: 20),
+          SizedBox(height: 20),
           _buildKeypadRow(['', '0', 'DEL']),
         ],
       ),
@@ -254,7 +262,7 @@ class _LockScreenState extends State<LockScreen> {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: keys.map((key) {
-        if (key.isEmpty) return const SizedBox(width: 70, height: 70);
+        if (key.isEmpty) return SizedBox(width: 70, height: 70);
 
         if (key == 'DEL') {
           return InkWell(
@@ -264,7 +272,7 @@ class _LockScreenState extends State<LockScreen> {
               width: 70,
               height: 70,
               alignment: Alignment.center,
-              child: const Icon(Icons.backspace_rounded, color: Colors.white54),
+              child: Icon(Icons.backspace_rounded, color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.6)),
             ),
           );
         }
@@ -277,15 +285,16 @@ class _LockScreenState extends State<LockScreen> {
             height: 70,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: Theme.of(context).cardColor.withOpacity(0.5),
+              color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.05),
+              border: Border.all(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.08)),
             ),
             alignment: Alignment.center,
             child: Text(
               key,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 24,
                 fontWeight: FontWeight.w600,
-                color: Colors.white,
+                color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
               ),
             ),
           ),

@@ -1,9 +1,9 @@
 import 'dart:io';
+import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart' as fp;
 import 'package:image_picker/image_picker.dart';
-import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:personalcloud/models/category_model.dart';
 import 'package:personalcloud/models/file_model.dart';
 import 'package:personalcloud/widgets/enhanced_dialogs.dart';
@@ -11,8 +11,12 @@ import '../services/auth_service.dart';
 import '../services/firestore_service.dart';
 import '../services/r2_service.dart';
 import '../services/upload_quality_service.dart';
+import '../services/video_thumbnail_service.dart';
+import '../services/notification_service.dart';
+import 'package:video_thumbnail/video_thumbnail.dart';
 import 'package:personalcloud/screens/trash_screen.dart';
 import 'package:personalcloud/screens/image_viewer_screen.dart';
+import 'package:personalcloud/screens/video_player_screen.dart';
 import 'package:personalcloud/utils/app_router.dart';
 import 'package:personalcloud/screens/music_player_screen.dart';
 import 'package:personalcloud/services/metadata_service.dart';
@@ -33,12 +37,14 @@ class CategoryDetailScreen extends StatefulWidget {
   /// 'custom_XYZ' → files with section == 'XYZ' from this category
   /// null → all files (default legacy behaviour)
   final String? subcategoryFilter;
+  final bool autoTriggerUpload;
 
   const CategoryDetailScreen({
     super.key,
     required this.category,
     this.isHiddenFolder = false,
     this.subcategoryFilter,
+    this.autoTriggerUpload = false,
   });
 
   @override
@@ -49,7 +55,6 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
   final FirestoreService _firestoreService = FirestoreService();
   final AuthService _authService = AuthService();
   final CloudflareR2Service _r2Service = CloudflareR2Service();
-  bool _isUploading = false;
   final List<FileModel> _uploadingFiles = [];
   String? _selectedSection;
   late CategoryModel _localCategory;
@@ -58,6 +63,11 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
   void initState() {
     super.initState();
     _localCategory = widget.category;
+    if (widget.autoTriggerUpload) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _pickAndUploadFile(context);
+      });
+    }
   }
 
   /// URL cache: file.path → presigned URL. Prevents re-fetching on every rebuild.
@@ -144,6 +154,12 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
     return ['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'heic'].contains(ext);
   }
 
+  bool _isVideo(FileModel file) {
+    if (file.type == FileType.video) return true;
+    final ext = file.name.split('.').last.toLowerCase();
+    return ['mp4', 'mov', 'avi', 'mkv', 'webm', '3gp', 'm4v'].contains(ext);
+  }
+
   Future<void> _pickAndUploadFile(
     BuildContext context, {
     String? section,
@@ -165,6 +181,18 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
           fileName = image.name;
           fileSize = await file.length();
           fileType = FileType.image;
+        }
+      } else if (widget.category.type == CategoryType.video) {
+        // Video: pick from gallery
+        final ImagePicker picker = ImagePicker();
+        final XFile? video = await picker.pickVideo(
+          source: ImageSource.gallery,
+        );
+        if (video != null) {
+          file = File(video.path);
+          fileName = video.name;
+          fileSize = await file.length();
+          fileType = FileType.video;
         }
       } else if (widget.category.type == CategoryType.music) {
         // Music: allow common audio formats
@@ -203,13 +231,9 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
 
           if (!validExtensions.contains(extension)) {
             if (context.mounted) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text(
-                    'Only audio files (MP3, WAV, FLAC, M4A, AAC, OGG, WMA, OPUS) are allowed',
-                  ),
-                  backgroundColor: Colors.red,
-                ),
+              EnhancedDialog.showErrorSnackbar(
+                context,
+                'Only audio files (MP3, WAV, FLAC, M4A, AAC, OGG, WMA, OPUS) are allowed',
               );
             }
             return;
@@ -289,7 +313,6 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
 
       setState(() {
         _uploadingFiles.insert(0, tempFile);
-        _isUploading = true;
       });
 
       final user = _authService.currentUser;
@@ -305,14 +328,14 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
           showDialog(
             context: context,
             builder: (context) => AlertDialog(
-              title: const Text('Storage Limit Reached'),
+              title: Text('Storage Limit Reached'),
               content: Text(
                 'You are trying to upload ${_formatBytes(fileSize, 2)}, but you only have ${_formatBytes(max - used, 2)} free. Upgrade your storage to continue.',
               ),
               actions: [
                 TextButton(
                   onPressed: () => Navigator.pop(context),
-                  child: const Text('Cancel'),
+                  child: Text('Cancel'),
                 ),
                 ElevatedButton(
                   onPressed: () {
@@ -320,11 +343,11 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                     Navigator.push(
                       context,
                       MaterialPageRoute(
-                        builder: (_) => const PurchaseStorageScreen(),
+                        builder: (_) => PurchaseStorageScreen(),
                       ),
                     );
                   },
-                  child: const Text('Upgrade Storage'),
+                  child: Text('Upgrade Storage'),
                 ),
               ],
             ),
@@ -334,18 +357,48 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
       }
       // ----------------------
 
-      // 1. Compress image if needed based on quality setting
-      final fileToUpload = await UploadQualityService.compressImageIfNeeded(
-        file,
-        fileName,
-      );
+      // 1. Compress image/video if needed based on quality setting
+      File fileToUpload;
+      if (fileType == FileType.video) {
+        fileToUpload = await UploadQualityService.compressVideoIfNeeded(
+          file,
+          fileName,
+        );
+      } else {
+        fileToUpload = await UploadQualityService.compressImageIfNeeded(
+          file,
+          fileName,
+        );
+      }
       final actualSize = await fileToUpload.length();
+      final notificationId = tempId.hashCode;
+
+      // Initialize upload progress notification
+      await NotificationService().showProgressNotification(
+        id: notificationId,
+        title: 'Uploading $fileName',
+        body: '0%',
+        progress: 0,
+        maxProgress: 100,
+      );
 
       // 2. Upload to R2
       final uploadResult = await _r2Service.uploadFile(
         fileToUpload,
         user.uid,
         widget.category.title,
+        onProgress: (sent, total) {
+          if (total > 0) {
+            final progress = (sent / total * 100).toInt();
+            NotificationService().showProgressNotification(
+              id: notificationId,
+              title: 'Uploading $fileName',
+              body: '$progress%',
+              progress: progress,
+              maxProgress: 100,
+            );
+          }
+        },
       );
 
       // 3. Add metadata to Firestore
@@ -362,79 +415,38 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
         section: uploadSection,
       );
 
-      await _firestoreService.addFile(user.uid, newFile);
+      await _firestoreService.addFile(user.uid, newFile, customId: tempId);
 
       // 4. Update storage usage in Firestore (use compressed size)
       await _firestoreService.updateUsedStorage(user.uid, actualSize);
 
+      // Show completed upload notification
+      await NotificationService().showFinishedNotification(
+        id: notificationId,
+        title: 'Upload Successful ✓',
+        body: fileName,
+        isSuccess: true,
+      );
+
       if (context.mounted) {
-        ScaffoldMessenger.of(context).hideCurrentSnackBar();
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              decoration: BoxDecoration(
-                color: const Color(0xFF2E7D32), // Success Green
-                borderRadius: BorderRadius.circular(12),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.white.withOpacity(0.1),
-                    blurRadius: 10,
-                    offset: const Offset(0, 4),
-                  ),
-                ],
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(4),
-                    decoration: const BoxDecoration(
-                      color: Colors.white24,
-                      shape: BoxShape.circle,
-                    ),
-                    child: Icon(
-                      Icons.check,
-                      color: Theme.of(context).cardColor,
-                      size: 20,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      'Upload Successful!',
-                      style: TextStyle(
-                        color: Theme.of(context).cardColor,
-                        fontWeight: FontWeight.w600,
-                        fontSize: 15,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            behavior: SnackBarBehavior.floating,
-            backgroundColor: Colors.transparent,
-            elevation: 0,
-            duration: const Duration(seconds: 3),
-            margin: const EdgeInsets.all(20),
-          ),
-        );
+        EnhancedDialog.showSuccessSnackbar(context, 'Upload Successful!');
       }
     } catch (e) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).hideCurrentSnackBar();
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Upload Failed: $e'),
-            backgroundColor: Colors.red,
-          ),
+      if (tempId != null) {
+        await NotificationService().showFinishedNotification(
+          id: tempId.hashCode,
+          title: 'Upload Failed ✗',
+          body: fileName ?? 'File upload',
+          isSuccess: false,
         );
+      }
+      if (context.mounted) {
+        EnhancedDialog.showErrorSnackbar(context, 'Upload Failed: $e');
       }
       print('Upload Error: $e');
     } finally {
       if (mounted) {
         setState(() {
-          _isUploading = false;
           if (tempId != null) {
             _uploadingFiles.removeWhere((f) => f.id == tempId);
           }
@@ -469,6 +481,10 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
     } else if (['mp3', 'wav', 'flac', 'm4a', 'aac'].contains(ext)) {
       fileIcon = Icons.music_note_rounded;
       fileColor = Colors.purple;
+    } else if (['mp4', 'mov', 'avi', 'mkv', 'webm', '3gp', 'm4v'].contains(ext) ||
+        file.type == FileType.video) {
+      fileIcon = Icons.videocam_rounded;
+      fileColor = Color(0xFF1976D2);
     } else if (['doc', 'docx'].contains(ext)) {
       fileIcon = Icons.description_rounded;
       fileColor = Colors.blue;
@@ -481,15 +497,15 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
+      shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
       builder: (sheetCtx) {
         return Container(
           decoration: BoxDecoration(
-            color: const Color(0xFF1A1A2E),
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-            border: Border.all(color: Colors.white.withOpacity(0.08)),
+            color: Theme.of(context).cardColor,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+            border: Border.all(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withOpacity(0.08)),
           ),
           padding: EdgeInsets.fromLTRB(
             20,
@@ -504,51 +520,51 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
               Container(
                 width: 36,
                 height: 4,
-                margin: const EdgeInsets.only(bottom: 20),
+                margin: EdgeInsets.only(bottom: 20),
                 decoration: BoxDecoration(
-                  color: Colors.white24,
+                  color: (Theme.of(context).brightness == Brightness.dark ? Colors.white24 : Colors.black12),
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
 
               // File header card
               Container(
-                padding: const EdgeInsets.all(16),
+                padding: EdgeInsets.all(16),
                 decoration: BoxDecoration(
-                  color: Colors.white.withOpacity(0.06),
+                  color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withOpacity(0.06),
                   borderRadius: BorderRadius.circular(18),
-                  border: Border.all(color: Colors.white.withOpacity(0.08)),
+                  border: Border.all(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withOpacity(0.08)),
                 ),
                 child: Row(
                   children: [
                     Container(
-                      padding: const EdgeInsets.all(12),
+                      padding: EdgeInsets.all(12),
                       decoration: BoxDecoration(
                         color: fileColor.withOpacity(0.15),
                         borderRadius: BorderRadius.circular(14),
                       ),
                       child: Icon(fileIcon, color: fileColor, size: 26),
                     ),
-                    const SizedBox(width: 14),
+                    SizedBox(width: 14),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
                             file.name,
-                            style: const TextStyle(
-                              color: Colors.white,
+                            style: TextStyle(
+                              color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
                               fontWeight: FontWeight.bold,
                               fontSize: 15,
                             ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
-                          const SizedBox(height: 3),
+                          SizedBox(height: 3),
                           Text(
                             '${file.size} • ${file.dateAdded.toString().split(' ')[0]}',
-                            style: const TextStyle(
-                              color: Colors.white54,
+                            style: TextStyle(
+                              color: (Theme.of(context).brightness == Brightness.dark ? Colors.white54 : Colors.black45),
                               fontSize: 12,
                             ),
                           ),
@@ -556,7 +572,7 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                       ),
                     ),
                     if (file.isImportant)
-                      const Icon(
+                      Icon(
                         Icons.star_rounded,
                         color: Colors.amber,
                         size: 18,
@@ -565,7 +581,7 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                 ),
               ),
 
-              const SizedBox(height: 16),
+              SizedBox(height: 16),
 
               // Action tiles
               if (widget.category.title.toLowerCase() != 'cards') ...[
@@ -579,7 +595,7 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                     _showRenameDialog(context, file);
                   },
                 ),
-                const SizedBox(height: 8),
+                SizedBox(height: 8),
               ],
               _optionTile(
                 icon: Icons.download_rounded,
@@ -592,15 +608,15 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                 },
               ),
 
-              const SizedBox(height: 16),
+              SizedBox(height: 16),
 
               if (widget.category.title.toLowerCase() != 'cards') ...[
                 // Divider with label
                 Row(
                   children: [
-                    const Expanded(child: Divider(color: Colors.white12)),
+                    Expanded(child: Divider(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white12 : Colors.black12))),
                     Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      padding: EdgeInsets.symmetric(horizontal: 12),
                       child: Text(
                         'Danger Zone',
                         style: TextStyle(
@@ -611,11 +627,11 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                         ),
                       ),
                     ),
-                    const Expanded(child: Divider(color: Colors.white12)),
+                    Expanded(child: Divider(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white12 : Colors.black12))),
                   ],
                 ),
 
-                const SizedBox(height: 12),
+                SizedBox(height: 12),
 
                 _optionTile(
                   icon: Icons.delete_rounded,
@@ -650,29 +666,29 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
         onTap: onTap,
         borderRadius: BorderRadius.circular(16),
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+          padding: EdgeInsets.symmetric(horizontal: 14, vertical: 14),
           decoration: BoxDecoration(
             color: isDangerous
                 ? Colors.red.withOpacity(0.08)
-                : Colors.white.withOpacity(0.05),
+                : (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withOpacity(0.05),
             borderRadius: BorderRadius.circular(16),
             border: Border.all(
               color: isDangerous
                   ? Colors.red.withOpacity(0.2)
-                  : Colors.white.withOpacity(0.07),
+                  : (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withOpacity(0.07),
             ),
           ),
           child: Row(
             children: [
               Container(
-                padding: const EdgeInsets.all(10),
+                padding: EdgeInsets.all(10),
                 decoration: BoxDecoration(
                   color: color.withOpacity(0.15),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Icon(icon, color: color, size: 20),
               ),
-              const SizedBox(width: 14),
+              SizedBox(width: 14),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -680,16 +696,16 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                     Text(
                       label,
                       style: TextStyle(
-                        color: isDangerous ? Colors.red.shade300 : Colors.white,
+                        color: isDangerous ? Colors.red.shade300 : (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
                         fontWeight: FontWeight.w600,
                         fontSize: 14,
                       ),
                     ),
-                    const SizedBox(height: 2),
+                    SizedBox(height: 2),
                     Text(
                       subtitle,
-                      style: const TextStyle(
-                        color: Colors.white38,
+                      style: TextStyle(
+                        color: (Theme.of(context).brightness == Brightness.dark ? Colors.white38 : Colors.black38),
                         fontSize: 12,
                       ),
                     ),
@@ -699,7 +715,7 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
               Icon(
                 Icons.arrow_forward_ios_rounded,
                 size: 13,
-                color: isDangerous ? Colors.red.shade300 : Colors.white24,
+                color: isDangerous ? Colors.red.shade300 : (Theme.of(context).brightness == Brightness.dark ? Colors.white24 : Colors.black12),
               ),
             ],
           ),
@@ -728,39 +744,41 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
     }
 
     try {
-      // 1. Check Permissions (Android < 10 needs storage permission)
-      // Android 10+ (SDK 29+) doesn't need WRITE_EXTERNAL_STORAGE for scoped storage downloads
+      // 1. Check Permissions (Android < 10 needs storage permission, Android 13+ needs photos/videos for gallery)
       if (Platform.isAndroid) {
-        // Simple check: if not permanently denied
-        var status = await Permission.storage.status;
+        PermissionStatus status = PermissionStatus.denied;
+        if (_isImage(file) || _isVideo(file)) {
+          try {
+            status = await Permission.photos.request();
+          } catch (_) {}
+        }
         if (!status.isGranted) {
-          // Only request if not strictly determined (Android 13+ might not even have this perm in manifest same way)
-          // For modern Android, we might relying on MediaStore or intentional public dir writes.
-          // Let's try requesting, but ignore errors on newer Android where it's always "denied" but not needed for some public dirs.
-          await Permission.storage.request();
+          try {
+            await Permission.storage.request();
+          } catch (_) {}
+        }
+      } else {
+        if (_isImage(file) || _isVideo(file)) {
+          try {
+            await Permission.photos.request();
+          } catch (_) {}
         }
       }
 
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Row(
-            children: [
-              SizedBox(
-                width: 20,
-                height: 20,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  color: Theme.of(context).cardColor,
-                ),
-              ),
-              const SizedBox(width: 16),
-              Text('Downloading ${file.name}...'),
-            ],
-          ),
-          duration: const Duration(days: 1), // Indefinite until dismissed
-          behavior: SnackBarBehavior.floating,
-        ),
+      final notificationId = file.id.hashCode;
+      await NotificationService().showProgressNotification(
+        id: notificationId,
+        title: 'Downloading ${file.name}',
+        body: '0%',
+        progress: 0,
+        maxProgress: 100,
+      );
+
+      EnhancedDialog.showNotification(
+        context,
+        'Downloading ${file.name}...',
+        isPersistent: true,
       );
 
       // 2. Prepare Save Path
@@ -799,29 +817,62 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
 
       final savePath = '${directory.path}/${file.name}';
 
-      // 3. Download using Dio
-      await Dio().download(downloadUrl, savePath);
+      // 3. Download using Dio with progress tracking
+      await Dio().download(
+        downloadUrl,
+        savePath,
+        onReceiveProgress: (received, total) {
+          if (total > 0) {
+            final progress = (received / total * 100).toInt();
+            NotificationService().showProgressNotification(
+              id: notificationId,
+              title: 'Downloading ${file.name}',
+              body: '$progress%',
+              progress: progress,
+              maxProgress: 100,
+            );
+          }
+        },
+      );
 
-      // 4. Save to Gallery if Image (Optional enhancement)
+      // 4. Save to Gallery if Image or Video
       if (_isImage(file)) {
         try {
           await Gal.putImage(savePath);
         } catch (e) {
-          // Ignore gallery save error, file is still in Downloads
-          print('Gallery save error: $e');
+          print('Gallery save error (Image): $e');
+        }
+      } else if (_isVideo(file)) {
+        try {
+          await Gal.putVideo(savePath);
+        } catch (e) {
+          print('Gallery save error (Video): $e');
         }
       }
 
+      await NotificationService().showFinishedNotification(
+        id: notificationId,
+        title: 'Download Successful ✓',
+        body: file.name,
+        isSuccess: true,
+      );
+
       if (mounted) {
-        ScaffoldMessenger.of(context).hideCurrentSnackBar();
+        EnhancedDialog.dismissNotification();
         EnhancedDialog.showSuccessSnackbar(
           context,
           'Saved to ${directory.path}',
         );
       }
     } catch (e) {
+      await NotificationService().showFinishedNotification(
+        id: file.id.hashCode,
+        title: 'Download Failed ✗',
+        body: file.name,
+        isSuccess: false,
+      );
       if (mounted) {
-        ScaffoldMessenger.of(context).hideCurrentSnackBar();
+        EnhancedDialog.dismissNotification();
         EnhancedDialog.showErrorSnackbar(context, 'Download failed: $e');
       }
       print('Download Error: $e');
@@ -926,8 +977,8 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
       isScrollControlled: true,
       builder: (sheetCtx) {
         return Container(
-          decoration: const BoxDecoration(
-            color: Color(0xFF1A1A2E),
+          decoration: BoxDecoration(
+            color: Theme.of(context).cardColor,
             borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
           ),
           padding: EdgeInsets.fromLTRB(
@@ -943,20 +994,20 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
               Container(
                 width: 36,
                 height: 4,
-                margin: const EdgeInsets.only(bottom: 20),
+                margin: EdgeInsets.only(bottom: 20),
                 decoration: BoxDecoration(
-                  color: Colors.white24,
+                  color: (Theme.of(context).brightness == Brightness.dark ? Colors.white24 : Colors.black12),
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
 
               // Category name header
               Padding(
-                padding: const EdgeInsets.only(bottom: 16),
+                padding: EdgeInsets.only(bottom: 16),
                 child: Row(
                   children: [
                     Container(
-                      padding: const EdgeInsets.all(10),
+                      padding: EdgeInsets.all(10),
                       decoration: BoxDecoration(
                         color: widget.category.color.withValues(alpha: 0.15),
                         borderRadius: BorderRadius.circular(12),
@@ -967,11 +1018,11 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                         size: 22,
                       ),
                     ),
-                    const SizedBox(width: 12),
+                    SizedBox(width: 12),
                     Text(
                       widget.category.title,
-                      style: const TextStyle(
-                        color: Colors.white,
+                      style: TextStyle(
+                        color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
                         fontSize: 16,
                         fontWeight: FontWeight.bold,
                       ),
@@ -980,8 +1031,8 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                 ),
               ),
 
-              const Divider(color: Colors.white10, height: 1),
-              const SizedBox(height: 12),
+              Divider(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white10 : Colors.black12), height: 1),
+              SizedBox(height: 12),
 
               // Set Password option
               _optionTile(
@@ -1006,7 +1057,7 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                   _showSetPasswordDialog(context);
                 },
               ),
-              const SizedBox(height: 10),
+              SizedBox(height: 10),
 
               // Trash option
               _optionTile(
@@ -1040,7 +1091,7 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
   Widget build(BuildContext context) {
     final user = _authService.currentUser;
     if (user == null) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      return Scaffold(body: Center(child: CircularProgressIndicator()));
     }
 
     return PopScope(
@@ -1060,13 +1111,13 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                 : widget.subcategoryFilter != null
                     ? _subcategoryFilterTitle(widget.subcategoryFilter!)
                     : widget.category.title,
-            style: const TextStyle(
-              color: Colors.white,
+            style: TextStyle(
+              color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
               fontWeight: FontWeight.bold,
             ),
           ),
           leading: IconButton(
-            icon: const Icon(Icons.arrow_back_ios_new, color: Colors.white),
+            icon: Icon(Icons.arrow_back_ios_new, color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87)),
             onPressed: () {
               if (_selectedSection != null) {
                 setState(() {
@@ -1079,9 +1130,9 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
           ),
           actions: [
             IconButton(
-              icon: const Icon(
+              icon: Icon(
                 Icons.more_vert_rounded,
-                color: Colors.white,
+                color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
                 size: 24,
               ),
               onPressed: () => _showCategoryOptionsSheet(context),
@@ -1091,17 +1142,23 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
         body: StreamBuilder<List<FileModel>>(
           stream: _firestoreService.getFiles(user.uid),
           builder: (context, snapshot) {
-            if (snapshot.connectionState == ConnectionState.waiting) {
-              return const Center(child: CircularProgressIndicator());
+            if (snapshot.connectionState == ConnectionState.waiting && !snapshot.hasData) {
+              return Center(child: CircularProgressIndicator());
             }
 
             if (snapshot.hasError) {
               return Center(child: Text('Error: ${snapshot.error}'));
             }
 
+            final remoteFiles = snapshot.data ?? [];
+            final filteredUploading = _uploadingFiles.where((upFile) {
+              final alreadyExists = remoteFiles.any((remFile) => remFile.id == upFile.id);
+              return !alreadyExists;
+            }).toList();
+
             final allFiles = <FileModel>[
-              ..._uploadingFiles,
-              ...(snapshot.data ?? []),
+              ...filteredUploading,
+              ...remoteFiles,
             ];
 
             // Filtering Logic
@@ -1116,10 +1173,12 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
               if (widget.subcategoryFilter != null) {
                 final sf = widget.subcategoryFilter!;
                 if (sf == 'normal') {
-                  // Normal = same category, NOT important
-                  return file.categoryId == widget.category.id && !file.isImportant;
+                  // Show ALL files in this category — isImportant is now a
+                  // non-destructive tag (like a favourite). Starred images stay
+                  // here AND also appear in the Important view.
+                  return file.categoryId == widget.category.id;
                 } else if (sf == 'important') {
-                  // Important = same category, IS important (legacy: any important in this cat)
+                  // Important sub-view: same category, IS starred
                   return file.categoryId == widget.category.id && file.isImportant;
                 } else if (sf.startsWith('custom_')) {
                   final sectionName = sf.substring(7);
@@ -1131,7 +1190,15 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
               // ────────────────────────────────────────────────────────────
 
               // 2. Precise Category Match (Prioritize folder behavior)
+              // isImportant is a tag — files stay in their category regardless.
               if (file.categoryId != null) {
+                if (_isImportantCategory) {
+                  final matchesType = (widget.category.type == CategoryType.image && file.type == FileType.image) ||
+                                      (widget.category.type == CategoryType.document && file.type == FileType.document) ||
+                                      (widget.category.type == CategoryType.music && file.type == FileType.music) ||
+                                      (widget.category.type == CategoryType.video && file.type == FileType.video);
+                  return file.categoryId == widget.category.id || (matchesType && file.isImportant);
+                }
                 return file.categoryId == widget.category.id;
               }
 
@@ -1150,12 +1217,15 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                   file.type != FileType.music) {
                 return false;
               }
+              if (widget.category.type == CategoryType.video &&
+                  file.type != FileType.video) {
+                return false;
+              }
 
-              // 4. Filter by "Important" status (Separation logic)
+              // 4. Legacy Important category: only show starred files.
+              //    All other categories: show all files regardless of star status.
               if (_isImportantCategory) {
                 if (!file.isImportant) return false;
-              } else {
-                if (file.isImportant) return false;
               }
 
               return true;
@@ -1184,6 +1254,8 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
 
             if (widget.category.type == CategoryType.image) {
               return _buildImageGrid(displayFiles);
+            } else if (widget.category.type == CategoryType.video) {
+              return _buildVideoGrid(displayFiles);
             } else if (widget.category.type == CategoryType.music) {
               return _buildMusicList(displayFiles);
             } else {
@@ -1214,73 +1286,33 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
         ? 'Upload Image'
         : widget.category.type == CategoryType.music
         ? 'Upload Music'
+        : widget.category.type == CategoryType.video
+        ? 'Upload Video'
         : 'Upload File';
 
-    return AnimatedSwitcher(
-      duration: const Duration(milliseconds: 300),
-      child: _isUploading
-          ? Container(
-              key: const ValueKey('uploading'),
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-              decoration: BoxDecoration(
-                color: const Color(0xFF1E1E2E),
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: Colors.white12),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withOpacity(0.3),
-                    blurRadius: 16,
-                    offset: const Offset(0, 4),
-                  ),
-                ],
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2.5,
-                      color: widget.category.color,
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Text(
-                    'Uploading…',
-                    style: TextStyle(
-                      color: widget.category.color,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 14,
-                    ),
-                  ),
-                ],
-              ),
-            )
-          : FloatingActionButton.extended(
-              key: const ValueKey('fab'),
-              onPressed: () => _pickAndUploadFile(context, section: section),
-              label: Text(
-                label,
-                style: const TextStyle(
-                  fontWeight: FontWeight.bold,
-                  fontSize: 15,
-                ),
-              ),
-              icon: const Icon(Icons.add_rounded, size: 22),
-              backgroundColor: widget.category.color,
-              foregroundColor: Colors.white,
-              elevation: 6,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-              ),
-            ),
+    return FloatingActionButton.extended(
+      key: ValueKey('fab'),
+      onPressed: () => _pickAndUploadFile(context, section: section),
+      label: Text(
+        label,
+        style: TextStyle(
+          fontWeight: FontWeight.bold,
+          fontSize: 15,
+        ),
+      ),
+      icon: Icon(Icons.add_rounded, size: 22),
+      backgroundColor: widget.category.color,
+      foregroundColor: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
+      elevation: 6,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+      ),
     );
   }
 
   Widget _buildFolderSelector(List<FileModel> allFiles) {
     return ListView(
-      padding: const EdgeInsets.all(20),
+      padding: EdgeInsets.all(20),
       children: _sections.entries.map((entry) {
         final key = entry.key;
         final data = entry.value;
@@ -1290,35 +1322,36 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
         }).length;
 
         return Padding(
-          padding: const EdgeInsets.only(bottom: 16),
+          padding: EdgeInsets.only(bottom: 16),
           child: InkWell(
             onTap: () {
               setState(() {
                 _selectedSection = key;
               });
             },
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(20),
             child: Container(
-              padding: const EdgeInsets.all(20),
+              padding: EdgeInsets.all(20),
               decoration: BoxDecoration(
-                color: Theme.of(context).cardColor,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: Colors.white54.withOpacity(0.1)),
+                color: Theme.of(context).cardColor.withValues(alpha: 0.6),
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.08)),
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.white.withOpacity(0.04),
+                    color: (data['color'] as Color).withValues(alpha: 0.04),
                     blurRadius: 10,
-                    offset: const Offset(0, 4),
+                    offset: Offset(0, 4),
                   ),
                 ],
               ),
               child: Row(
                 children: [
                   Container(
-                    padding: const EdgeInsets.all(16),
+                    padding: EdgeInsets.all(16),
                     decoration: BoxDecoration(
-                      color: (data['color'] as Color).withOpacity(0.1),
+                      color: (data['color'] as Color).withValues(alpha: 0.12),
                       shape: BoxShape.circle,
+                      border: Border.all(color: (data['color'] as Color).withValues(alpha: 0.2)),
                     ),
                     child: Icon(
                       data['icon'] as IconData,
@@ -1326,7 +1359,7 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                       size: 32,
                     ),
                   ),
-                  const SizedBox(width: 20),
+                  SizedBox(width: 20),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1336,14 +1369,14 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                           style: TextStyle(
                             fontSize: 18,
                             fontWeight: FontWeight.w600,
-                            color: Colors.white,
+                            color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
                           ),
                         ),
-                        const SizedBox(height: 4),
+                        SizedBox(height: 4),
                         Text(
                           '$count items',
                           style: TextStyle(
-                            color: Colors.white.withValues(alpha: 0.500),
+                            color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.5),
                             fontSize: 14,
                           ),
                         ),
@@ -1352,7 +1385,7 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                   ),
                   Icon(
                     Icons.arrow_forward_ios_rounded,
-                    color: Colors.white30,
+                    color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.3),
                     size: 18,
                   ),
                 ],
@@ -1373,103 +1406,125 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
             Icon(
               _sections[sectionKey]!['icon'] as IconData,
               size: 80,
-              color: Colors.white12,
+              color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.12),
             ),
-            const SizedBox(height: 16),
+            SizedBox(height: 16),
             Text(
               'No documents in ${_sections[sectionKey]!['title']}',
               style: TextStyle(
                 fontSize: 16,
-                color: Colors.white54,
+                color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.5),
                 fontWeight: FontWeight.w500,
               ),
             ),
-            const SizedBox(height: 8),
+            SizedBox(height: 8),
             Text(
               'Tap "Upload" to add files',
-              style: TextStyle(fontSize: 14, color: Colors.white54),
+              style: TextStyle(fontSize: 14, color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.4)),
             ),
           ],
         ),
       );
     }
     return ListView.separated(
-      padding: const EdgeInsets.all(16),
+      padding: EdgeInsets.all(16),
       itemCount: files.length,
-      separatorBuilder: (_, __) => const SizedBox(height: 12),
+      separatorBuilder: (_, _) => SizedBox(height: 12),
       itemBuilder: (context, index) {
         final file = files[index];
+        final isUploading = file.localFile != null && file.downloadUrl == null;
         return Container(
+          key: ValueKey('sec_${file.id}'),
           decoration: BoxDecoration(
-            color: const Color(0xFF1E1E2E),
+            color: Theme.of(context).cardColor.withValues(alpha: 0.6),
             borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: Colors.white10),
+            border: Border.all(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.08)),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withOpacity(0.3),
+                color: Colors.black.withValues(alpha: 0.2),
                 blurRadius: 8,
-                offset: const Offset(0, 2),
+                offset: Offset(0, 2),
               ),
             ],
           ),
           child: ListTile(
-            contentPadding: const EdgeInsets.all(12),
+            contentPadding: EdgeInsets.all(12),
             leading: _buildFileLeading(file),
             title: Text(
               file.name,
-              style: const TextStyle(
+              style: TextStyle(
                 fontWeight: FontWeight.w600,
-                color: Colors.white,
+                color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
               ),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
-            subtitle: Text(
-              '${file.size} • ${file.dateAdded.toString().split(' ')[0]}',
-              style: const TextStyle(color: Colors.white60),
-            ),
-            trailing: IconButton(
-              icon: const Icon(Icons.more_vert),
-              onPressed: () => _showFileOptionsBottomSheet(context, file),
-            ),
-            onTap: () async {
-              if (file.type == FileType.image) {
-                // 1. Open Images in-app
-                final allImages = files
-                    .where((f) => f.type == FileType.image)
-                    .toList();
-                final initialIndex = allImages.indexOf(file);
-                if (initialIndex != -1) {
-                  Navigator.push(
-                    context,
-                    AppRouter.fade(
-                      ImageViewerScreen(
-                        file: file,
-                        allImages: allImages,
-                        initialIndex: initialIndex,
-                        isFromImportantCategory: _isImportantCategory,
-                        isImageCategory:
-                            widget.category.type == CategoryType.image,
+            subtitle: isUploading
+                ? Text(
+                    'Uploading...',
+                    style: TextStyle(
+                      color: widget.category.color,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  )
+                : Text(
+                    '${file.size} • ${file.dateAdded.toString().split(' ')[0]}',
+                    style: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.6)),
+                  ),
+            trailing: isUploading
+                ? Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12.0),
+                    child: SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: widget.category.color,
                       ),
                     ),
-                  );
-                }
-              } else if (file.downloadUrl != null) {
-                // 2. Open Documents externally (PDFs etc) behavior
-                if (await canLaunchUrl(Uri.parse(file.downloadUrl!))) {
-                  await launchUrl(
-                    Uri.parse(file.downloadUrl!),
-                    mode: LaunchMode.externalApplication,
-                  );
-                } else {
-                  if (context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Could not open file')),
-                    );
-                  }
-                }
-              }
-            },
+                  )
+                : IconButton(
+                    icon: Icon(Icons.more_vert),
+                    onPressed: () => _showFileOptionsBottomSheet(context, file),
+                  ),
+            onTap: isUploading
+                ? null
+                : () async {
+                    if (file.type == FileType.image) {
+                      // 1. Open Images in-app
+                      final allImages = files
+                          .where((f) => f.type == FileType.image)
+                          .toList();
+                      final initialIndex = allImages.indexOf(file);
+                      if (initialIndex != -1) {
+                        Navigator.push(
+                          context,
+                          AppRouter.fade(
+                            ImageViewerScreen(
+                              file: file,
+                              allImages: allImages,
+                              initialIndex: initialIndex,
+                              isFromImportantCategory: _isImportantCategory,
+                              isImageCategory:
+                                  widget.category.type == CategoryType.image,
+                            ),
+                          ),
+                        );
+                      }
+                    } else if (file.downloadUrl != null) {
+                      // 2. Open Documents externally (PDFs etc) behavior
+                      if (await canLaunchUrl(Uri.parse(file.downloadUrl!))) {
+                        await launchUrl(
+                          Uri.parse(file.downloadUrl!),
+                          mode: LaunchMode.externalApplication,
+                        );
+                      } else {
+                        if (context.mounted) {
+                          EnhancedDialog.showErrorSnackbar(context, 'Could not open file');
+                        }
+                      }
+                    }
+                  },
           ),
         );
       },
@@ -1485,7 +1540,7 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
           height: 48,
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(8),
-            color: Colors.white10,
+            color: (Theme.of(context).brightness == Brightness.dark ? Colors.white10 : Colors.black12),
             image: DecorationImage(
               image: FileImage(file.localFile!),
               fit: BoxFit.cover,
@@ -1503,7 +1558,7 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
               height: 48,
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(8),
-                color: Colors.white10,
+                color: (Theme.of(context).brightness == Brightness.dark ? Colors.white10 : Colors.black12),
                 image: DecorationImage(
                   image: CachedNetworkImageProvider(
                     snapshot.data!,
@@ -1519,9 +1574,9 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
             height: 48,
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(8),
-              color: Colors.white12,
+              color: (Theme.of(context).brightness == Brightness.dark ? Colors.white12 : Colors.black12),
             ),
-            child: const Icon(Icons.image, size: 20, color: Colors.white54),
+            child: Icon(Icons.image, size: 20, color: (Theme.of(context).brightness == Brightness.dark ? Colors.white54 : Colors.black45)),
           );
         },
       );
@@ -1544,16 +1599,20 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
     } else if (file.type == FileType.music) {
       icon = Icons.music_note;
       color = Colors.purple;
+    } else if (_isVideo(file)) {
+      icon = Icons.videocam_rounded;
+      color = Color(0xFF1976D2);
     } else {
       icon = Icons.insert_drive_file;
       color = Colors.grey;
     }
 
     return Container(
-      padding: const EdgeInsets.all(10),
+      padding: EdgeInsets.all(10),
       decoration: BoxDecoration(
-        color: color.withOpacity(0.1),
+        color: color.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: color.withValues(alpha: 0.2)),
       ),
       child: Icon(icon, color: color, size: 24),
     );
@@ -1571,6 +1630,11 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
         text = 'No Images Saved Yet';
         subText = 'Tap + to upload a new image';
         break;
+      case CategoryType.video:
+        icon = widget.category.icon;
+        text = 'No Videos Saved Yet';
+        subText = 'Tap + to upload a video';
+        break;
       case CategoryType.music:
         icon = widget.category.icon;
         text = 'No Music Saved Yet';
@@ -1582,7 +1646,6 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
         subText = 'Tap + to upload a new document';
     }
 
-    // Use category color if available, else standard grey
     iconColor = widget.category.color;
 
     return Center(
@@ -1592,20 +1655,19 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
           Icon(
             icon,
             size: 64,
-            // Using withOpacity/withValues for the faded effect
-            color: iconColor.withOpacity(0.5),
+            color: iconColor.withValues(alpha: 0.4),
           ),
-          const SizedBox(height: 16),
+          SizedBox(height: 16),
           Text(
             text,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 18,
               fontWeight: FontWeight.w500,
-              color: Colors.white54,
+              color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.5),
             ),
           ),
-          const SizedBox(height: 8),
-          Text(subText, style: const TextStyle(color: Colors.white54)),
+          SizedBox(height: 8),
+          Text(subText, style: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.4))),
         ],
       ),
     );
@@ -1613,26 +1675,28 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
 
   Widget _buildMusicList(List<FileModel> files) {
     return ListView.separated(
-      padding: const EdgeInsets.all(16),
+      padding: EdgeInsets.all(16),
       itemCount: files.length,
-      separatorBuilder: (_, __) => const SizedBox(height: 12),
+      separatorBuilder: (_, _) => SizedBox(height: 12),
       itemBuilder: (context, index) {
         final file = files[index];
+        final isUploading = file.localFile != null && file.downloadUrl == null;
         return Container(
+          key: ValueKey('mus_${file.id}'),
           decoration: BoxDecoration(
-            color: const Color(0xFF1E1E2E),
+            color: Theme.of(context).cardColor.withValues(alpha: 0.6),
             borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: Colors.white10),
+            border: Border.all(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.08)),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withOpacity(0.3),
+                color: Colors.black.withValues(alpha: 0.2),
                 blurRadius: 8,
-                offset: const Offset(0, 2),
+                offset: Offset(0, 2),
               ),
             ],
           ),
           child: ListTile(
-            contentPadding: const EdgeInsets.all(12),
+            contentPadding: EdgeInsets.all(12),
             leading: file.downloadUrl != null
                 ? FutureBuilder<String?>(
                     future: MetadataService().extractArtworkIterative(
@@ -1654,12 +1718,13 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                         );
                       }
                       return Container(
-                        padding: const EdgeInsets.all(12),
+                        padding: EdgeInsets.all(12),
                         decoration: BoxDecoration(
-                          color: Colors.purple.withOpacity(0.1),
+                          color: Colors.purple.withValues(alpha: 0.12),
                           borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: Colors.purple.withValues(alpha: 0.2)),
                         ),
-                        child: const Icon(
+                        child: Icon(
                           Icons.music_note,
                           color: Colors.purple,
                         ),
@@ -1667,50 +1732,73 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                     },
                   )
                 : Container(
-                    padding: const EdgeInsets.all(12),
+                    padding: EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: Colors.purple.withOpacity(0.1),
+                      color: Colors.purple.withValues(alpha: 0.12),
                       borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: Colors.purple.withValues(alpha: 0.2)),
                     ),
-                    child: const Icon(Icons.music_note, color: Colors.purple),
+                    child: Icon(Icons.music_note, color: Colors.purple),
                   ),
             title: Text(
               file.name,
-              style: const TextStyle(
+              style: TextStyle(
                 fontWeight: FontWeight.w600,
-                color: Colors.white,
+                color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
               ),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
-            subtitle: Text(
-              '${file.size} • ${file.dateAdded.toString().split(' ')[0]}',
-              style: const TextStyle(color: Colors.white60),
-            ),
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (file.isImportant)
-                  const Icon(Icons.star, color: Colors.amber),
-                IconButton(
-                  icon: const Icon(Icons.more_vert),
-                  onPressed: () => _showFileOptionsBottomSheet(context, file),
-                ),
-              ],
-            ),
-            onTap: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => MusicPlayerScreen(
-                    file: file,
-                    playlist: files,
-                    initialIndex: index,
+            subtitle: isUploading
+                ? Text(
+                    'Uploading...',
+                    style: TextStyle(
+                      color: widget.category.color,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  )
+                : Text(
+                    '${file.size} • ${file.dateAdded.toString().split(' ')[0]}',
+                    style: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white60 : Colors.black54)),
                   ),
-                ),
-              );
-            },
-            onLongPress: () => _showFileOptionsBottomSheet(context, file),
+            trailing: isUploading
+                ? Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12.0),
+                    child: SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: widget.category.color,
+                      ),
+                    ),
+                  )
+                : Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (file.isImportant)
+                        Icon(Icons.star, color: Colors.amber),
+                      IconButton(
+                        icon: Icon(Icons.more_vert),
+                        onPressed: () => _showFileOptionsBottomSheet(context, file),
+                      ),
+                    ],
+                  ),
+            onTap: isUploading
+                ? null
+                : () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => MusicPlayerScreen(
+                          file: file,
+                          playlist: files,
+                          initialIndex: index,
+                        ),
+                      ),
+                    );
+                  },
+            onLongPress: isUploading ? null : () => _showFileOptionsBottomSheet(context, file),
           ),
         );
       },
@@ -1719,110 +1807,179 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
 
   Widget _buildImageGrid(List<FileModel> files) {
     return GridView.builder(
-      padding: const EdgeInsets.fromLTRB(14, 14, 14, 100),
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 2,
-        crossAxisSpacing: 10,
-        mainAxisSpacing: 10,
-        childAspectRatio: 0.75,
+      padding: EdgeInsets.fromLTRB(1, 1, 1, 100),
+      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 3,
+        crossAxisSpacing: 2,
+        mainAxisSpacing: 2,
+        childAspectRatio: 1.0,
       ),
       itemCount: files.length,
       itemBuilder: (context, index) {
         final file = files[index];
-        // ── Uploading placeholder card ──
         final isUploading = file.localFile != null && file.downloadUrl == null;
+
+        // ── UPLOADING CARD ─────────────────────────────────────────────────
         if (isUploading) {
-          return _buildUploadingCard(file);
+          return ClipRRect(
+            key: ValueKey('card_up_${file.id}'),
+            borderRadius: BorderRadius.circular(2),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                Image.file(file.localFile!, fit: BoxFit.cover),
+                Container(color: Colors.black.withValues(alpha: 0.45)),
+                Center(
+                  child: SizedBox(
+                    width: 26,
+                    height: 26,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2.5,
+                      color: Color(0xFF2196F3),
+                      backgroundColor: Colors.white24,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          );
         }
 
-        // ── Regular image card ──
-        return _buildImageCard(file, files, index);
+        // ── REAL IMAGE CARD ────────────────────────────────────────────────
+        // Use downloadUrl directly (already stored in Firestore) — avoids any
+        // async FutureBuilder gap that allowed stale widget state to leak through.
+        final String imageUrl =
+            (file.downloadUrl != null && file.downloadUrl!.isNotEmpty)
+                ? file.downloadUrl!
+                : (_urlCache[file.path] ?? '');
+
+        return GestureDetector(
+          key: ValueKey('card_img_${file.id}'),
+          onTap: () => Navigator.push(
+            context,
+            AppRouter.fade(
+              ImageViewerScreen(
+                file: file,
+                allImages: files,
+                initialIndex: index,
+                isFromImportantCategory: _isImportantCategory,
+                isImageCategory: widget.category.type == CategoryType.image,
+              ),
+            ),
+          ),
+          onLongPress: () => _showFileOptionsBottomSheet(context, file),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(2),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                // Image
+                if (imageUrl.isNotEmpty)
+                  CachedNetworkImage(
+                    imageUrl: imageUrl,
+                    cacheKey: file.path.isNotEmpty ? file.path : imageUrl,
+                    fit: BoxFit.cover,
+                    fadeInDuration: Duration(milliseconds: 200),
+                    placeholder: (_, _) => file.localFile != null
+                        ? Image.file(file.localFile!, fit: BoxFit.cover)
+                        : Container(color: Color(0xFF12121F)),
+                    errorWidget: (_, _, _) => Container(
+                      color: Color(0xFF12121F),
+                      child: Icon(
+                        Icons.broken_image_outlined,
+                        color: (Theme.of(context).brightness ==
+                                Brightness.dark
+                            ? Colors.white24
+                            : Colors.black12),
+                        size: 22,
+                      ),
+                    ),
+                  )
+                else if (file.path.isNotEmpty)
+                  // Legacy file — fetch presigned URL asynchronously
+                  FutureBuilder<String>(
+                    key: ValueKey('url_${file.path}'),
+                    future: _getCachedUrl(file.path),
+                    builder: (context, snapshot) {
+                      if (snapshot.hasData) {
+                        return CachedNetworkImage(
+                          imageUrl: snapshot.data!,
+                          cacheKey: file.path,
+                          fit: BoxFit.cover,
+                          fadeInDuration: Duration(milliseconds: 200),
+                          placeholder: (_, _) => file.localFile != null
+                              ? Image.file(file.localFile!, fit: BoxFit.cover)
+                              : Container(color: Color(0xFF12121F)),
+                          errorWidget: (_, _, _) => Container(
+                            color: Color(0xFF12121F),
+                            child: Icon(Icons.broken_image_outlined,
+                                color: Colors.white24, size: 22),
+                          ),
+                        );
+                      }
+                      return Container(
+                        color: Color(0xFF12121F),
+                        child: Center(
+                          child: SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 1.5,
+                              color: Color(0xFF2196F3),
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  )
+                else
+                  Container(color: Color(0xFF12121F)),
+
+                // Important star badge
+                if (file.isImportant)
+                  Positioned(
+                    top: 5,
+                    right: 5,
+                    child: Container(
+                      padding: EdgeInsets.all(3),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.55),
+                        borderRadius: BorderRadius.circular(5),
+                      ),
+                      child: Icon(
+                        Icons.star_rounded,
+                        color: Colors.amber,
+                        size: 11,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        );
       },
     );
   }
 
+
   Widget _buildUploadingCard(FileModel file) {
-    return Container(
-      decoration: BoxDecoration(
-        color: const Color(0xFF1E1E2E),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: Colors.white10),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.3),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+    return ClipRRect(
+      key: ValueKey('up_${file.id}'),
+      borderRadius: BorderRadius.circular(2),
+      child: Stack(
+        fit: StackFit.expand,
         children: [
-          Expanded(
-            child: ClipRRect(
-              borderRadius: const BorderRadius.vertical(
-                top: Radius.circular(18),
+          Image.file(file.localFile!, fit: BoxFit.cover, key: ValueKey('img_file_${file.id}')),
+          Container(color: Colors.black.withValues(alpha: 0.5)),
+          Center(
+            child: SizedBox(
+              width: 28,
+              height: 28,
+              child: CircularProgressIndicator(
+                strokeWidth: 2.5,
+                color: Color(0xFF2196F3),
+                backgroundColor: (Theme.of(context).brightness == Brightness.dark ? Colors.white24 : Colors.black12),
               ),
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  Image.file(file.localFile!, fit: BoxFit.cover),
-                  // Blurred overlay
-                  Container(color: Colors.black.withOpacity(0.45)),
-                  // Upload progress indicator
-                  Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      SizedBox(
-                        width: 36,
-                        height: 36,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 3,
-                          color: Colors.white,
-                          backgroundColor: Colors.white24,
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      const Text(
-                        'Uploading…',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  file.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w600,
-                    fontSize: 13,
-                    color: Colors.white,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Container(
-                  height: 3,
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: [Colors.blue.shade400, Colors.blue.shade700],
-                    ),
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                ),
-              ],
             ),
           ),
         ],
@@ -1831,7 +1988,92 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
   }
 
   Widget _buildImageCard(FileModel file, List<FileModel> files, int index) {
+    // ── Resolve display URL synchronously ─────────────────────────────────
+    // Priority: downloadUrl (stored in Firestore) > _urlCache > async fetch
+    // Using downloadUrl directly avoids the FutureBuilder async gap during
+    // which Flutter reuses the previous slot's CachedNetworkImage state,
+    // causing the wrong image to appear (e.g. C shown in D's slot).
+    final String? syncUrl =
+        (file.downloadUrl != null && file.downloadUrl!.isNotEmpty)
+            ? file.downloadUrl
+            : _urlCache[file.path];
+
+    final Widget imageWidget;
+    if (syncUrl != null) {
+      // Synchronous path — no spinner, no state leak between cards.
+      imageWidget = CachedNetworkImage(
+        key: ValueKey('cni_${file.path.isNotEmpty ? file.path : file.id}'),
+        imageUrl: syncUrl,
+        cacheKey: file.path.isNotEmpty ? file.path : syncUrl,
+        fit: BoxFit.cover,
+        fadeInDuration: Duration(milliseconds: 200),
+        placeholder: (_, _) => file.localFile != null
+            ? Image.file(file.localFile!, fit: BoxFit.cover)
+            : Container(color: Color(0xFF12121F)),
+        errorWidget: (_, _, _) {
+          // URL may have expired — bust cache and let next rebuild refetch.
+          if (file.path.isNotEmpty) _urlCache.remove(file.path);
+          return Container(
+            color: Color(0xFF12121F),
+            child: Icon(
+              Icons.broken_image_outlined,
+              color: (Theme.of(context).brightness == Brightness.dark
+                  ? Colors.white24
+                  : Colors.black12),
+              size: 22,
+            ),
+          );
+        },
+      );
+    } else if (file.path.isNotEmpty) {
+      // Legacy file without downloadUrl — async presigned URL (one-time).
+      imageWidget = FutureBuilder<String>(
+        key: ValueKey('url_${file.path}'),
+        future: _getCachedUrl(file.path),
+        builder: (context, snapshot) {
+          if (snapshot.hasData) {
+            return CachedNetworkImage(
+              key: ValueKey('cni_${file.path}'),
+              imageUrl: snapshot.data!,
+              cacheKey: file.path,
+              fit: BoxFit.cover,
+              fadeInDuration: Duration(milliseconds: 200),
+              placeholder: (_, _) => file.localFile != null
+                  ? Image.file(file.localFile!, fit: BoxFit.cover)
+                  : Container(color: Color(0xFF12121F)),
+              errorWidget: (_, _, _) => Container(
+                color: Color(0xFF12121F),
+                child: Icon(
+                  Icons.broken_image_outlined,
+                  color: (Theme.of(context).brightness == Brightness.dark
+                      ? Colors.white24
+                      : Colors.black12),
+                  size: 22,
+                ),
+              ),
+            );
+          }
+          return Container(
+            color: Color(0xFF12121F),
+            child: Center(
+              child: SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(
+                  strokeWidth: 1.5,
+                  color: Color(0xFF2196F3),
+                ),
+              ),
+            ),
+          );
+        },
+      );
+    } else {
+      imageWidget = Container(color: Color(0xFF12121F));
+    }
+
     return GestureDetector(
+      key: ValueKey('img_${file.id}'),
       onTap: () => Navigator.push(
         context,
         AppRouter.fade(
@@ -1845,238 +2087,578 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
         ),
       ),
       onLongPress: () => _showFileOptionsBottomSheet(context, file),
-      child: Container(
-        decoration: BoxDecoration(
-          color: Colors.grey.shade100,
-          borderRadius: BorderRadius.circular(18),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withOpacity(0.06),
-              blurRadius: 10,
-              offset: const Offset(0, 3),
-            ),
-          ],
-        ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(18),
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              // Image — always use a fresh presigned URL via file.path
-              // (stored downloadUrl expires after 7 days, causing broken thumbnails for old images)
-              Hero(
-                tag: file.id,
-                child: file.path.isNotEmpty
-                    ? FutureBuilder<String>(
-                        future: _getCachedUrl(file.path),
-                        builder: (context, snapshot) {
-                          if (snapshot.hasData) {
-                            return CachedNetworkImage(
-                              imageUrl: snapshot.data!,
-                              cacheKey: file.path,
-                              fit: BoxFit.cover,
-                              placeholder: (_, __) => Container(
-                                color: Colors.grey.shade200,
-                                child: Center(
-                                  child: Icon(
-                                    Icons.image_outlined,
-                                    color: Colors.grey.shade400,
-                                    size: 32,
-                                  ),
-                                ),
-                              ),
-                              errorWidget: (_, __, ___) => Container(
-                                color: Colors.grey.shade100,
-                                child: const Icon(
-                                  Icons.broken_image_outlined,
-                                  color: Colors.grey,
-                                  size: 32,
-                                ),
-                              ),
-                            );
-                          }
-                          return Container(
-                            color: Colors.grey.shade200,
-                            child: Center(
-                              child: SizedBox(
-                                width: 24,
-                                height: 24,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: Colors.grey.shade400,
-                                ),
-                              ),
-                            ),
-                          );
-                        },
-                      )
-                    : file.downloadUrl != null && file.downloadUrl!.isNotEmpty
-                    ? CachedNetworkImage(
-                        imageUrl: file.downloadUrl!,
-                        fit: BoxFit.cover,
-                        placeholder: (_, __) => Container(
-                          color: Colors.grey.shade200,
-                          child: Center(
-                            child: Icon(
-                              Icons.image_outlined,
-                              color: Colors.grey.shade400,
-                              size: 32,
-                            ),
-                          ),
-                        ),
-                        errorWidget: (_, __, ___) => Container(
-                          color: Colors.grey.shade100,
-                          child: const Icon(
-                            Icons.broken_image_outlined,
-                            color: Colors.grey,
-                            size: 32,
-                          ),
-                        ),
-                      )
-                    : Container(
-                        color: Colors.grey.shade200,
-                        child: Center(
-                          child: Icon(
-                            Icons.image_outlined,
-                            color: Colors.grey.shade400,
-                            size: 32,
-                          ),
-                        ),
-                      ),
-              ),
-
-              // Gradient overlay at bottom
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(2),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            imageWidget,
+            // Important star badge
+            if (file.isImportant)
               Positioned(
-                left: 0,
-                right: 0,
-                bottom: 0,
+                top: 5,
+                right: 5,
                 child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 10,
-                  ),
+                  padding: EdgeInsets.all(3),
                   decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.bottomCenter,
-                      end: Alignment.topCenter,
-                      colors: [
-                        Colors.black.withOpacity(0.75),
-                        Colors.transparent,
-                      ],
-                    ),
+                    color: Colors.black.withValues(alpha: 0.55),
+                    borderRadius: BorderRadius.circular(5),
                   ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          file.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                      if (file.isImportant)
-                        const Icon(
-                          Icons.star_rounded,
-                          color: Colors.amber,
-                          size: 14,
-                        ),
-                    ],
+                  child: Icon(
+                    Icons.star_rounded,
+                    color: Colors.amber,
+                    size: 11,
                   ),
                 ),
               ),
-            ],
-          ),
+          ],
         ),
       ),
     );
   }
 
-  Widget _buildDocumentList(List<FileModel> files) {
-    return ListView.separated(
-      padding: const EdgeInsets.all(16),
+  // ─── Video Grid ──────────────────────────────────────────────────────────
+
+  Widget _buildVideoGrid(List<FileModel> files) {
+    return GridView.builder(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 120),
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 2,
+        crossAxisSpacing: 12,
+        mainAxisSpacing: 12,
+        childAspectRatio: 1.2,
+      ),
       itemCount: files.length,
-      separatorBuilder: (_, __) => const SizedBox(height: 12),
       itemBuilder: (context, index) {
         final file = files[index];
+        final isUploading = file.localFile != null && file.downloadUrl == null;
+        if (isUploading) {
+          return KeyedSubtree(
+            key: ValueKey('grid_up_vid_${file.id}'),
+            child: _buildVideoUploadingCard(file),
+          );
+        }
+        return KeyedSubtree(
+          key: ValueKey('grid_vid_${file.id}'),
+          child: _buildVideoCard(file),
+        );
+      },
+    );
+  }
+
+  Widget _buildVideoUploadingCard(FileModel file) {
+    final localPath = file.localFile?.path;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    
+    return Container(
+      key: ValueKey('up_vid_${file.id}'),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: const Color(0xFF00E5FF).withOpacity(0.3),
+          width: 1.5,
+        ),
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(15),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            if (localPath != null)
+              FutureBuilder<String?>(
+                future: VideoThumbnail.thumbnailFile(
+                  video: localPath,
+                  thumbnailPath: null,
+                  imageFormat: ImageFormat.JPEG,
+                  maxHeight: 200,
+                  quality: 50,
+                ),
+                builder: (context, snapshot) {
+                  if (snapshot.hasData && snapshot.data != null) {
+                    return Image.file(
+                      File(snapshot.data!),
+                      fit: BoxFit.cover,
+                    );
+                  }
+                  return Container(
+                    color: const Color(0xFF0F172A),
+                    child: const Icon(
+                      Icons.videocam_rounded,
+                      color: Colors.white24,
+                      size: 40,
+                    ),
+                  );
+                },
+              )
+            else
+              Container(
+                color: const Color(0xFF0F172A),
+                child: const Icon(
+                  Icons.videocam_rounded,
+                  color: Colors.white24,
+                  size: 40,
+                ),
+              ),
+            Container(color: Colors.black.withOpacity(0.5)),
+            
+            // Cybernetic loading grid visual
+            Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const SizedBox(
+                    width: 32,
+                    height: 32,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 3,
+                      color: Color(0xFF00E5FF),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    "UPLOADING...",
+                    style: TextStyle(
+                      color: const Color(0xFF00E5FF).withOpacity(0.9),
+                      fontSize: 10,
+                      fontWeight: FontWeight.bold,
+                      letterSpacing: 1.0,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildVideoCard(FileModel file) {
+    return _VideoCard(
+      key: ValueKey('vid_${file.id}'),
+      file: file,
+      getCachedUrl: _getCachedUrl,
+      onTap: () => Navigator.push(
+        context,
+        AppRouter.fade(
+          VideoPlayerScreen(file: file),
+        ),
+      ),
+      onLongPress: () => _showFileOptionsBottomSheet(context, file),
+      placeholder: _videoPlaceholder(),
+    );
+  }
+
+  /// Dark placeholder shown while the thumbnail is loading or on failure.
+  Widget _videoPlaceholder() {
+    return Container(
+      color: Color(0xFF12121F),
+      child: Icon(
+        Icons.videocam_rounded,
+        color: (Theme.of(context).brightness == Brightness.dark ? Colors.white10 : Colors.black12),
+        size: 42,
+      ),
+    );
+  }
+
+
+  Widget _buildDocumentList(List<FileModel> files) {
+    return ListView.separated(
+      padding: EdgeInsets.all(16),
+      itemCount: files.length,
+      separatorBuilder: (_, _) => SizedBox(height: 12),
+      itemBuilder: (context, index) {
+        final file = files[index];
+        final isUploading = file.localFile != null && file.downloadUrl == null;
         return Container(
+          key: ValueKey('doc_${file.id}'),
           decoration: BoxDecoration(
-            color: const Color(0xFF1E1E2E),
+            color: Theme.of(context).cardColor.withValues(alpha: 0.6),
             borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: Colors.white10),
+            border: Border.all(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.08)),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withOpacity(0.3),
+                color: Colors.black.withValues(alpha: 0.2),
                 blurRadius: 8,
-                offset: const Offset(0, 2),
+                offset: Offset(0, 2),
               ),
             ],
           ),
           child: ListTile(
-            contentPadding: const EdgeInsets.all(12),
+            contentPadding: EdgeInsets.all(12),
             leading: _buildFileLeading(file),
             title: Text(
               file.name,
-              style: const TextStyle(
+              style: TextStyle(
                 fontWeight: FontWeight.w600,
-                color: Colors.white,
+                color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
               ),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
-            subtitle: Text(
-              '${file.size} • ${file.dateAdded.toString().split(' ')[0]}',
-              style: const TextStyle(color: Colors.white60),
-            ),
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (file.isImportant)
-                  const Icon(Icons.star, color: Colors.amber),
-                IconButton(
-                  icon: const Icon(Icons.more_vert),
-                  onPressed: () => _showFileOptionsBottomSheet(context, file),
-                ),
-              ],
-            ),
-            onTap: () async {
-              if (_isImage(file)) {
-                // 1. Open Images in-app (Smart Detection)
-                final allImages = files.where((f) => _isImage(f)).toList();
-                final initialIndex = allImages.indexOf(file);
-                if (initialIndex != -1) {
-                  Navigator.push(
-                    context,
-                    AppRouter.fade(
-                      ImageViewerScreen(
-                        file: file,
-                        allImages: allImages,
-                        initialIndex: initialIndex,
-                        isFromImportantCategory: _isImportantCategory,
-                        isImageCategory:
-                            widget.category.type == CategoryType.image,
+            subtitle: isUploading
+                ? Text(
+                    'Uploading...',
+                    style: TextStyle(
+                      color: widget.category.color,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  )
+                : Text(
+                    '${file.size} • ${file.dateAdded.toString().split(' ')[0]}',
+                    style: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.6)),
+                  ),
+            trailing: isUploading
+                ? Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12.0),
+                    child: SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: widget.category.color,
                       ),
                     ),
-                  );
-                }
-              } else if (file.downloadUrl != null) {
-                // 2. Open Documents externally
-                if (await canLaunchUrl(Uri.parse(file.downloadUrl!))) {
-                  await launchUrl(
-                    Uri.parse(file.downloadUrl!),
-                    mode: LaunchMode.externalApplication,
-                  );
-                }
-              }
-            },
-            onLongPress: () => _showFileOptionsBottomSheet(context, file),
+                  )
+                : Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (file.isImportant)
+                        Icon(Icons.star, color: Colors.amber),
+                      IconButton(
+                        icon: Icon(Icons.more_vert),
+                        onPressed: () => _showFileOptionsBottomSheet(context, file),
+                      ),
+                    ],
+                  ),
+            onTap: isUploading
+                ? null
+                : () async {
+                    if (_isImage(file)) {
+                      // 1. Open Images in-app (Smart Detection)
+                      final allImages = files.where((f) => _isImage(f)).toList();
+                      final initialIndex = allImages.indexOf(file);
+                      if (initialIndex != -1) {
+                        Navigator.push(
+                          context,
+                          AppRouter.fade(
+                            ImageViewerScreen(
+                              file: file,
+                              allImages: allImages,
+                              initialIndex: initialIndex,
+                              isFromImportantCategory: _isImportantCategory,
+                              isImageCategory:
+                                  widget.category.type == CategoryType.image,
+                            ),
+                          ),
+                        );
+                      }
+                    } else if (file.downloadUrl != null) {
+                      // 2. Open Documents externally
+                      if (await canLaunchUrl(Uri.parse(file.downloadUrl!))) {
+                        await launchUrl(
+                          Uri.parse(file.downloadUrl!),
+                          mode: LaunchMode.externalApplication,
+                        );
+                      }
+                    }
+                  },
+            onLongPress: isUploading ? null : () => _showFileOptionsBottomSheet(context, file),
           ),
         );
       },
+    );
+  }
+}
+
+class _VideoCard extends StatefulWidget {
+  final FileModel file;
+  final Future<String> Function(String) getCachedUrl;
+  final VoidCallback onTap;
+  final VoidCallback onLongPress;
+  final Widget placeholder;
+
+  const _VideoCard({
+    super.key,
+    required this.file,
+    required this.getCachedUrl,
+    required this.onTap,
+    required this.onLongPress,
+    required this.placeholder,
+  });
+
+  @override
+  State<_VideoCard> createState() => _VideoCardState();
+}
+
+class _VideoCardState extends State<_VideoCard> {
+  Future<String?>? _thumbnailFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    _initializeThumbnail();
+  }
+
+  void _initializeThumbnail() {
+    if (widget.file.path.isNotEmpty) {
+      _thumbnailFuture = widget.getCachedUrl(widget.file.path).then((url) {
+        return VideoThumbnailService.instance.getThumbnail(
+          url: url,
+          cacheKey: widget.file.path,
+        );
+      }).catchError((e) {
+        print('Error in _VideoCard thumbnail initialization: $e');
+        return null;
+      });
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant _VideoCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.file.path != widget.file.path) {
+      _initializeThumbnail();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    
+    return GestureDetector(
+      onTap: widget.onTap,
+      onLongPress: widget.onLongPress,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(16),
+          gradient: LinearGradient(
+            colors: [
+              const Color(0xFF00E5FF).withOpacity(0.35),
+              const Color(0xFF2196F3).withOpacity(0.15),
+            ],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          ),
+          border: Border.all(
+            color: const Color(0xFF00E5FF).withOpacity(0.25),
+            width: 1.2,
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: const Color(0xFF00E5FF).withOpacity(0.06),
+              blurRadius: 10,
+              spreadRadius: 1,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(15),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              // ── 1. Thumbnail / Image layer ──
+              _thumbnailFuture != null
+                  ? FutureBuilder<String?>(
+                      future: _thumbnailFuture,
+                      builder: (context, thumbSnap) {
+                        if (thumbSnap.connectionState == ConnectionState.waiting) {
+                          return widget.placeholder;
+                        }
+                        if (thumbSnap.hasData && thumbSnap.data != null) {
+                          return Image.file(
+                            File(thumbSnap.data!),
+                            fit: BoxFit.cover,
+                            errorBuilder: (context, error, stack) => widget.placeholder,
+                          );
+                        }
+                        return widget.placeholder;
+                      },
+                    )
+                  : widget.placeholder,
+
+              // ── 2. Subtle Widescreen Gradient Tint Layer ──
+              Container(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: [
+                      Colors.black.withOpacity(0.1),
+                      Colors.black.withOpacity(0.45),
+                    ],
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                  ),
+                ),
+              ),
+
+              // ── 3. Cybernetic Floating Play Button Overlay ──
+              Center(
+                child: ClipOval(
+                  child: BackdropFilter(
+                    filter: ImageFilter.blur(sigmaX: 5, sigmaY: 5),
+                    child: Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: Colors.black.withOpacity(0.4),
+                        border: Border.all(
+                          color: const Color(0xFF00E5FF).withOpacity(0.7),
+                          width: 1.5,
+                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: const Color(0xFF00E5FF).withOpacity(0.2),
+                            blurRadius: 12,
+                          ),
+                        ],
+                      ),
+                      child: const Icon(
+                        Icons.play_arrow_rounded,
+                        color: Color(0xFF00E5FF),
+                        size: 28,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+
+              // ── 4. Cyber Format Capsule (Top-Left) ──
+              Positioned(
+                top: 8,
+                left: 8,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: BackdropFilter(
+                    filter: ImageFilter.blur(sigmaX: 4, sigmaY: 4),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withOpacity(0.55),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: const Color(0xFF00E5FF).withOpacity(0.4),
+                          width: 0.8,
+                        ),
+                      ),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.videocam_rounded,
+                            color: Color(0xFF00E5FF),
+                            size: 10,
+                          ),
+                          SizedBox(width: 4),
+                          Text(
+                            "MP4",
+                            style: TextStyle(
+                              color: Color(0xFF00E5FF),
+                              fontSize: 8.5,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.5,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+
+              // ── 5. Glassmorphic Actionable Footer ──
+              Positioned(
+                bottom: 0,
+                left: 0,
+                right: 0,
+                child: ClipRRect(
+                  child: BackdropFilter(
+                    filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withOpacity(0.45),
+                        border: Border(
+                          top: BorderSide(
+                            color: Colors.white.withOpacity(0.08),
+                            width: 0.75,
+                          ),
+                        ),
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            widget.file.name,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.bold,
+                              letterSpacing: 0.2,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          const SizedBox(height: 2),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(
+                                widget.file.size,
+                                style: TextStyle(
+                                  color: Colors.white.withOpacity(0.45),
+                                  fontSize: 8.5,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              Icon(
+                                Icons.bolt_rounded,
+                                color: const Color(0xFF00E5FF).withOpacity(0.6),
+                                size: 10,
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+
+              // ── 6. Glass-Encased Star Badge (Top-Right) ──
+              if (widget.file.isImportant)
+                Positioned(
+                  top: 8,
+                  right: 8,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: BackdropFilter(
+                      filter: ImageFilter.blur(sigmaX: 4, sigmaY: 4),
+                      child: Container(
+                        padding: const EdgeInsets.all(4),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withOpacity(0.55),
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: Colors.amber.withOpacity(0.4),
+                            width: 0.8,
+                          ),
+                        ),
+                        child: const Icon(
+                          Icons.star_rounded,
+                          color: Colors.amber,
+                          size: 11,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

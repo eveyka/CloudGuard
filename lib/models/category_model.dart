@@ -2,7 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:personalcloud/utils/icon_helper.dart';
 
-enum CategoryType { image, document, music, password, contact }
+enum CategoryType { image, document, music, password, contact, video }
 
 class CategoryModel {
   final String? id;
@@ -51,9 +51,9 @@ class CategoryModel {
     String iconName = data['iconName'] ?? 'star';
     if (data.containsKey('iconCodePoint')) {
       final cp = data['iconCodePoint'] as int;
-      if (cp == 0xe33d)
+      if (cp == 0xe33d) {
         iconName = 'image';
-      else if (cp == 0xe231)
+      } else if (cp == 0xe231)
         iconName = 'folder_special';
       else if (cp == 0xe410)
         iconName = 'music_note';
@@ -63,6 +63,26 @@ class CategoryModel {
         iconName = 'lock';
       else if (cp == 0xe28d)
         iconName = 'description';
+    }
+
+    // Repair logic for default categories to correct legacy/corrupt database values
+    final title = data['title'] as String? ?? '';
+    if (iconName == 'star') {
+      if (title == 'Images') {
+        iconName = 'image';
+      } else if (title == 'Documents') {
+        iconName = 'description';
+      } else if (title == 'Important Documents') {
+        iconName = 'folder_special';
+      } else if (title == 'Music') {
+        iconName = 'music_note';
+      } else if (title == 'Videos') {
+        iconName = 'videocam';
+      } else if (title == 'Save Passwords') {
+        iconName = 'lock';
+      } else if (title == 'Save Contacts') {
+        iconName = 'contacts';
+      }
     }
 
     return CategoryModel(

@@ -162,15 +162,15 @@ class _PasswordSubcategoryScreenState
       barrierDismissible: true,
       barrierLabel: 'Dismiss',
       barrierColor: Colors.black.withValues(alpha: 0.6),
-      transitionDuration: const Duration(milliseconds: 250),
+      transitionDuration: Duration(milliseconds: 250),
       pageBuilder: (ctx, animation, _) => Center(
         child: Material(
           color: Colors.transparent,
           child: Container(
-            margin: const EdgeInsets.symmetric(horizontal: 32),
-            padding: const EdgeInsets.all(28),
+            margin: EdgeInsets.symmetric(horizontal: 32),
+            padding: EdgeInsets.all(28),
             decoration: BoxDecoration(
-              color: const Color(0xFF15151A),
+              color: Color(0xFF15151A),
               borderRadius: BorderRadius.circular(28),
               border: Border.all(
                 color: Colors.redAccent.withValues(alpha: 0.3),
@@ -187,71 +187,71 @@ class _PasswordSubcategoryScreenState
               mainAxisSize: MainAxisSize.min,
               children: [
                 Container(
-                  padding: const EdgeInsets.all(16),
+                  padding: EdgeInsets.all(16),
                   decoration: BoxDecoration(
                     color: Colors.redAccent.withValues(alpha: 0.1),
                     shape: BoxShape.circle,
                   ),
-                  child: const Icon(
+                  child: Icon(
                     Icons.delete_forever_rounded,
                     color: Colors.redAccent,
                     size: 36,
                   ),
                 ),
-                const SizedBox(height: 20),
-                const Text(
+                SizedBox(height: 20),
+                Text(
                   'Delete Subcategory?',
                   style: TextStyle(
                     fontSize: 20,
                     fontWeight: FontWeight.bold,
-                    color: Colors.white,
+                    color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
                   ),
                 ),
-                const SizedBox(height: 10),
+                SizedBox(height: 10),
                 Text(
                   'Delete "$name"? Passwords in this category will move to Other.',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 14,
-                    color: Colors.white.withValues(alpha: 0.55),
+                    color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.55),
                     height: 1.5,
                   ),
                 ),
-                const SizedBox(height: 28),
+                SizedBox(height: 28),
                 Row(
                   children: [
                     Expanded(
                       child: TextButton(
                         onPressed: () => Navigator.pop(ctx, false),
                         style: TextButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          padding: EdgeInsets.symmetric(vertical: 14),
                           backgroundColor:
-                              Colors.white.withValues(alpha: 0.05),
+                              (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.05),
                           shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(14)),
                         ),
                         child: Text(
                           'Cancel',
                           style: TextStyle(
-                            color: Colors.white.withValues(alpha: 0.6),
+                            color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.6),
                             fontWeight: FontWeight.w600,
                           ),
                         ),
                       ),
                     ),
-                    const SizedBox(width: 14),
+                    SizedBox(width: 14),
                     Expanded(
                       child: ElevatedButton(
                         onPressed: () => Navigator.pop(ctx, true),
                         style: ElevatedButton.styleFrom(
                           backgroundColor: Colors.redAccent,
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          foregroundColor: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
+                          padding: EdgeInsets.symmetric(vertical: 14),
                           elevation: 0,
                           shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(14)),
                         ),
-                        child: const Text(
+                        child: Text(
                           'Delete',
                           style: TextStyle(
                               fontWeight: FontWeight.bold, fontSize: 15),
@@ -322,16 +322,16 @@ class _PasswordSubcategoryScreenState
   Widget build(BuildContext context) {
     final user = _authService.currentUser;
     if (user == null) {
-      return const Scaffold(
+      return Scaffold(
         backgroundColor: Color(0xFF09090B),
-        body: Center(child: CircularProgressIndicator(color: Colors.white)),
+        body: Center(child: CircularProgressIndicator(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87))),
       );
     }
 
     final accentColor = widget.category.color;
 
     return Scaffold(
-      backgroundColor: const Color(0xFF09090B),
+      backgroundColor: Color(0xFF09090B),
       body: Stack(
         children: [
           // Ambient glow top-right
@@ -380,7 +380,7 @@ class _PasswordSubcategoryScreenState
                 final allPasswords = snapshot.data ?? [];
 
                 return CustomScrollView(
-                  physics: const BouncingScrollPhysics(),
+                  physics: BouncingScrollPhysics(),
                   slivers: [
                     // App bar
                     SliverToBoxAdapter(
@@ -395,11 +395,11 @@ class _PasswordSubcategoryScreenState
                     // Section label
                     SliverToBoxAdapter(
                       child: Padding(
-                        padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+                        padding: EdgeInsets.fromLTRB(20, 8, 20, 12),
                         child: Text(
                           'SUBCATEGORIES',
                           style: TextStyle(
-                            color: Colors.white.withValues(alpha: 0.4),
+                            color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.4),
                             fontSize: 11,
                             fontWeight: FontWeight.w700,
                             letterSpacing: 1.5,
@@ -410,7 +410,7 @@ class _PasswordSubcategoryScreenState
 
                     // Built-in subcategory cards
                     SliverPadding(
-                      padding: const EdgeInsets.symmetric(horizontal: 20),
+                      padding: EdgeInsets.symmetric(horizontal: 20),
                       sliver: SliverList(
                         delegate: SliverChildBuilderDelegate(
                           (context, index) {
@@ -419,7 +419,7 @@ class _PasswordSubcategoryScreenState
                                 .where((p) => p.subcategory == sub.name)
                                 .length;
                             return Padding(
-                              padding: const EdgeInsets.only(bottom: 12),
+                              padding: EdgeInsets.only(bottom: 12),
                               child: _buildSubcategoryCard(
                                 name: sub.name,
                                 icon: sub.icon,
@@ -439,11 +439,11 @@ class _PasswordSubcategoryScreenState
                     if (_customSubcategories.isNotEmpty) ...[
                       SliverToBoxAdapter(
                         child: Padding(
-                          padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+                          padding: EdgeInsets.fromLTRB(20, 8, 20, 12),
                           child: Text(
                             'CUSTOM',
                             style: TextStyle(
-                              color: Colors.white.withValues(alpha: 0.4),
+                              color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.4),
                               fontSize: 11,
                               fontWeight: FontWeight.w700,
                               letterSpacing: 1.5,
@@ -452,7 +452,7 @@ class _PasswordSubcategoryScreenState
                         ),
                       ),
                       SliverPadding(
-                        padding: const EdgeInsets.symmetric(horizontal: 20),
+                        padding: EdgeInsets.symmetric(horizontal: 20),
                         sliver: SliverList(
                           delegate: SliverChildBuilderDelegate(
                             (context, index) {
@@ -461,7 +461,7 @@ class _PasswordSubcategoryScreenState
                                   .where((p) => p.subcategory == name)
                                   .length;
                               return Padding(
-                                padding: const EdgeInsets.only(bottom: 12),
+                                padding: EdgeInsets.only(bottom: 12),
                                 child: _buildSubcategoryCard(
                                   name: name,
                                   icon: Icons.folder_rounded,
@@ -480,7 +480,7 @@ class _PasswordSubcategoryScreenState
 
                     // "Other" catch-all at bottom
                     SliverPadding(
-                      padding: const EdgeInsets.fromLTRB(20, 4, 20, 120),
+                      padding: EdgeInsets.fromLTRB(20, 4, 20, 120),
                       sliver: SliverToBoxAdapter(
                         child: _buildSubcategoryCard(
                           name: 'Other',
@@ -511,18 +511,18 @@ class _PasswordSubcategoryScreenState
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _addCustomSubcategory,
         backgroundColor: widget.category.color,
-        icon: const Icon(Icons.create_new_folder_rounded, color: Colors.white),
-        label: const Text(
+        icon: Icon(Icons.create_new_folder_rounded, color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87)),
+        label: Text(
           'Add Subcategory',
           style: TextStyle(
-            color: Colors.white,
+            color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
             fontWeight: FontWeight.bold,
             letterSpacing: 0.5,
           ),
         ),
         elevation: 8,
       ).animate().scale(
-        delay: const Duration(milliseconds: 300),
+        delay: Duration(milliseconds: 300),
         curve: Curves.easeOutBack,
       ),
     );
@@ -530,34 +530,34 @@ class _PasswordSubcategoryScreenState
 
   Widget _buildAppBar(Color accentColor) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+      padding: EdgeInsets.fromLTRB(20, 16, 20, 8),
       child: Row(
         children: [
           GestureDetector(
             onTap: () => Navigator.pop(context),
             child: Container(
-              padding: const EdgeInsets.all(12),
+              padding: EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.05),
+                color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.05),
                 borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
+                border: Border.all(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.1)),
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.arrow_back_ios_new_rounded,
-                color: Colors.white,
+                color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
                 size: 20,
               ),
             ),
           ),
-          const SizedBox(width: 16),
+          SizedBox(width: 16),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   widget.category.title,
-                  style: const TextStyle(
-                    color: Colors.white,
+                  style: TextStyle(
+                    color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
                     fontSize: 24,
                     fontWeight: FontWeight.bold,
                     letterSpacing: -0.5,
@@ -576,7 +576,7 @@ class _PasswordSubcategoryScreenState
             ),
           ),
           Container(
-            padding: const EdgeInsets.all(12),
+            padding: EdgeInsets.all(12),
             decoration: BoxDecoration(
               gradient: LinearGradient(
                 colors: [
@@ -599,9 +599,9 @@ class _PasswordSubcategoryScreenState
 
   Widget _buildHeader(Color accentColor, List<PasswordModel> allPasswords) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+      padding: EdgeInsets.fromLTRB(20, 8, 20, 20),
       child: Container(
-        padding: const EdgeInsets.all(20),
+        padding: EdgeInsets.all(20),
         decoration: BoxDecoration(
           gradient: LinearGradient(
             colors: [
@@ -617,7 +617,7 @@ class _PasswordSubcategoryScreenState
         child: Row(
           children: [
             Container(
-              padding: const EdgeInsets.all(14),
+              padding: EdgeInsets.all(14),
               decoration: BoxDecoration(
                 color: accentColor.withValues(alpha: 0.15),
                 shape: BoxShape.circle,
@@ -625,24 +625,24 @@ class _PasswordSubcategoryScreenState
               ),
               child: Icon(Icons.shield_rounded, color: accentColor, size: 28),
             ),
-            const SizedBox(width: 16),
+            SizedBox(width: 16),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
+                  Text(
                     'Digital Vault',
                     style: TextStyle(
-                      color: Colors.white,
+                      color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
                       fontWeight: FontWeight.bold,
                       fontSize: 18,
                     ),
                   ),
-                  const SizedBox(height: 4),
+                  SizedBox(height: 4),
                   Text(
                     '${allPasswords.length} saved passwords · ${_builtIns.length + _customSubcategories.length + 1} categories',
                     style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.55),
+                      color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.55),
                       fontSize: 13,
                     ),
                   ),
@@ -666,16 +666,16 @@ class _PasswordSubcategoryScreenState
     return GestureDetector(
       onTap: () => _openSubcategory(name),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
+        padding: EdgeInsets.symmetric(horizontal: 20, vertical: 18),
         decoration: BoxDecoration(
-          color: const Color(0xFF121217),
+          color: Color(0xFF121217),
           borderRadius: BorderRadius.circular(22),
           border: Border.all(color: color.withValues(alpha: 0.15)),
           boxShadow: [
             BoxShadow(
               color: Colors.black.withValues(alpha: 0.3),
               blurRadius: 10,
-              offset: const Offset(0, 4),
+              offset: Offset(0, 4),
             ),
           ],
         ),
@@ -700,7 +700,7 @@ class _PasswordSubcategoryScreenState
               ),
               child: Icon(icon, color: color, size: 24),
             ),
-            const SizedBox(width: 16),
+            SizedBox(width: 16),
 
             // Name + count
             Expanded(
@@ -709,27 +709,27 @@ class _PasswordSubcategoryScreenState
                 children: [
                   Text(
                     name,
-                    style: const TextStyle(
-                      color: Colors.white,
+                    style: TextStyle(
+                      color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
                       fontWeight: FontWeight.bold,
                       fontSize: 17,
                       letterSpacing: -0.3,
                     ),
                   ),
-                  const SizedBox(height: 4),
+                  SizedBox(height: 4),
                   Row(
                     children: [
                       Text(
                         '$count password${count == 1 ? '' : 's'}',
                         style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.45),
+                          color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.45),
                           fontSize: 13,
                         ),
                       ),
                       if (!isBuiltIn) ...[
-                        const SizedBox(width: 8),
+                        SizedBox(width: 8),
                         Container(
-                          padding: const EdgeInsets.symmetric(
+                          padding: EdgeInsets.symmetric(
                             horizontal: 6,
                             vertical: 2,
                           ),
@@ -738,7 +738,7 @@ class _PasswordSubcategoryScreenState
                                 .withValues(alpha: 0.15),
                             borderRadius: BorderRadius.circular(4),
                           ),
-                          child: const Text(
+                          child: Text(
                             'Custom',
                             style: TextStyle(
                               color: Colors.deepPurpleAccent,
@@ -763,8 +763,8 @@ class _PasswordSubcategoryScreenState
                   GestureDetector(
                     onTap: () => _editCustomSubcategory(name),
                     child: Container(
-                      padding: const EdgeInsets.all(9),
-                      margin: const EdgeInsets.only(right: 8),
+                      padding: EdgeInsets.all(9),
+                      margin: EdgeInsets.only(right: 8),
                       decoration: BoxDecoration(
                         color: Colors.orangeAccent.withValues(alpha: 0.12),
                         borderRadius: BorderRadius.circular(10),
@@ -772,7 +772,7 @@ class _PasswordSubcategoryScreenState
                           color: Colors.orangeAccent.withValues(alpha: 0.25),
                         ),
                       ),
-                      child: const Icon(
+                      child: Icon(
                         Icons.edit_rounded,
                         size: 16,
                         color: Colors.orangeAccent,
@@ -783,7 +783,7 @@ class _PasswordSubcategoryScreenState
                   GestureDetector(
                     onTap: () => _deleteCustomSubcategory(name),
                     child: Container(
-                      padding: const EdgeInsets.all(9),
+                      padding: EdgeInsets.all(9),
                       decoration: BoxDecoration(
                         color: Colors.redAccent.withValues(alpha: 0.12),
                         borderRadius: BorderRadius.circular(10),
@@ -791,7 +791,7 @@ class _PasswordSubcategoryScreenState
                           color: Colors.redAccent.withValues(alpha: 0.25),
                         ),
                       ),
-                      child: const Icon(
+                      child: Icon(
                         Icons.delete_rounded,
                         size: 16,
                         color: Colors.redAccent,
@@ -802,7 +802,7 @@ class _PasswordSubcategoryScreenState
               )
             else
               Container(
-                padding: const EdgeInsets.all(8),
+                padding: EdgeInsets.all(8),
                 decoration: BoxDecoration(
                   color: color.withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(10),

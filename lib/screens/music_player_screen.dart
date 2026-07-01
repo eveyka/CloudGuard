@@ -7,6 +7,7 @@ import 'package:audio_session/audio_session.dart';
 import 'package:audio_service/audio_service.dart';
 import 'package:personalcloud/services/audio_handler_service.dart';
 import 'package:personalcloud/services/audio_handler_manager.dart';
+import 'package:personalcloud/widgets/enhanced_dialogs.dart';
 
 class MusicPlayerScreen extends StatefulWidget {
   final FileModel file;
@@ -42,7 +43,7 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen>
     _currentIndex = widget.initialIndex;
 
     _rotationController = AnimationController(
-      duration: const Duration(seconds: 10),
+      duration: Duration(seconds: 10),
       vsync: this,
     )..repeat();
 
@@ -57,7 +58,7 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen>
       } else {
         _audioHandler = await AudioService.init(
           builder: () => AudioPlayerHandler(),
-          config: const AudioServiceConfig(
+          config: AudioServiceConfig(
             androidNotificationChannelId: 'com.shell.cloud.audio',
             androidNotificationChannelName: 'Music Playback',
             androidStopForegroundOnPause: true,
@@ -100,7 +101,7 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen>
     try {
       // Configure audio session for media playback
       final session = await AudioSession.instance;
-      await session.configure(const AudioSessionConfiguration.music());
+      await session.configure(AudioSessionConfiguration.music());
     } catch (e) {
       print('Audio session config error: $e');
     }
@@ -151,9 +152,7 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen>
     final currentFile = _getCurrentFile();
     if (currentFile.downloadUrl == null) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('No download URL available')),
-        );
+        EnhancedDialog.showErrorSnackbar(context, 'No download URL available');
       }
       return;
     }
@@ -177,9 +176,7 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen>
       print('Error playing audio: $e');
       if (mounted) {
         setState(() => _isLoading = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error playing music: ${e.toString()}')),
-        );
+        EnhancedDialog.showErrorSnackbar(context, 'Error playing music: ${e.toString()}');
       }
     }
   }
@@ -247,11 +244,11 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen>
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [Colors.blueGrey.shade700, Colors.blueGrey.shade900],
+          colors: [Theme.of(context).cardColor, Color(0xFF070714)],
         ),
       ),
-      child: const Center(
-        child: Icon(Icons.music_note_rounded, size: 120, color: Colors.white24),
+      child: Center(
+        child: Icon(Icons.music_note_rounded, size: 100, color: Color(0xFF2196F3)),
       ),
     );
   }
@@ -262,26 +259,26 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen>
     final hasPlaylist = widget.playlist.length > 1;
 
     return Scaffold(
-      backgroundColor: const Color(0xFF1a1a2e),
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor, // Ultra-deep cyber background
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
         leading: IconButton(
           icon: Icon(
-            Icons.keyboard_arrow_down,
-            color: Theme.of(context).cardColor,
+            Icons.keyboard_arrow_down_rounded,
+            color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
             size: 32,
           ),
           onPressed: () => Navigator.pop(context),
         ),
-        title: const Text(
+        title: Text(
           'Now Playing',
-          style: TextStyle(color: Colors.white70, fontSize: 14),
+          style: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87), fontSize: 15, fontWeight: FontWeight.bold, letterSpacing: 1),
         ),
         centerTitle: true,
         actions: [
           IconButton(
-            icon: Icon(Icons.more_vert, color: Theme.of(context).cardColor),
+            icon: Icon(Icons.more_vert, color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87)),
             onPressed: () {},
           ),
         ],
@@ -295,9 +292,9 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen>
                 kToolbarHeight,
             child: Column(
               children: [
-                const SizedBox(height: 20),
+                SizedBox(height: 20),
 
-                // Album Art / Music Icon
+                // Album Art / Rotating Vinyl Disc
                 Expanded(
                   flex: 3,
                   child: StreamBuilder<MediaItem?>(
@@ -307,40 +304,46 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen>
                       final artUri = mediaItem?.artUri;
 
                       return Center(
-                        child: Container(
-                          width: 300,
-                          height: 300,
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(20),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.white.withOpacity(0.3),
-                                blurRadius: 20,
-                                offset: const Offset(0, 10),
+                        child: RotationTransition(
+                          turns: _rotationController,
+                          child: Container(
+                            width: 260,
+                            height: 260,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Color(0xFF2196F3).withValues(alpha: 0.25),
+                                  blurRadius: 28,
+                                  spreadRadius: 2,
+                                ),
+                              ],
+                              border: Border.all(
+                                color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.08),
+                                width: 8,
                               ),
-                            ],
-                          ),
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(20),
-                            child: artUri != null
-                                ? (artUri.scheme == 'file'
-                                      ? Image.file(
-                                          File(artUri.toFilePath()),
-                                          fit: BoxFit.cover,
-                                          errorBuilder:
-                                              (context, error, stackTrace) {
-                                                return _buildPlaceholder();
-                                              },
-                                        )
-                                      : Image.network(
-                                          artUri.toString(),
-                                          fit: BoxFit.cover,
-                                          errorBuilder:
-                                              (context, error, stackTrace) {
-                                                return _buildPlaceholder();
-                                              },
-                                        ))
-                                : _buildPlaceholder(),
+                            ),
+                            child: ClipOval(
+                              child: artUri != null
+                                  ? (artUri.scheme == 'file'
+                                        ? Image.file(
+                                            File(artUri.toFilePath()),
+                                            fit: BoxFit.cover,
+                                            errorBuilder:
+                                                (context, error, stackTrace) {
+                                                  return _buildPlaceholder();
+                                                },
+                                          )
+                                        : Image.network(
+                                            artUri.toString(),
+                                            fit: BoxFit.cover,
+                                            errorBuilder:
+                                                (context, error, stackTrace) {
+                                                  return _buildPlaceholder();
+                                                },
+                                          ))
+                                  : _buildPlaceholder(),
+                            ),
                           ),
                         ),
                       );
@@ -348,14 +351,14 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen>
                   ),
                 ),
 
-                // Song Info
+                // Song Info & Controls
                 Expanded(
                   flex: 2,
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 30),
+                    padding: EdgeInsets.symmetric(horizontal: 30),
                     child: Column(
                       children: [
-                        const SizedBox(height: 30),
+                        SizedBox(height: 20),
 
                         // Song Title
                         Text(
@@ -367,27 +370,29 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen>
                             '',
                           ),
                           style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 24,
-                            fontWeight: FontWeight.bold,
+                            color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
+                            fontSize: 22,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 0.2,
                           ),
                           textAlign: TextAlign.center,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
 
-                        const SizedBox(height: 8),
+                        SizedBox(height: 6),
 
                         // File Size
                         Text(
                           currentFile.size,
                           style: TextStyle(
-                            color: Theme.of(context).cardColor.withOpacity(0.6),
+                            color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.5),
                             fontSize: 14,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
 
-                        const SizedBox(height: 40),
+                        SizedBox(height: 30),
 
                         // Progress Bar
                         Column(
@@ -395,18 +400,16 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen>
                             SliderTheme(
                               data: SliderTheme.of(context).copyWith(
                                 trackHeight: 4,
-                                thumbShape: const RoundSliderThumbShape(
+                                thumbShape: RoundSliderThumbShape(
                                   enabledThumbRadius: 6,
                                 ),
-                                overlayShape: const RoundSliderOverlayShape(
+                                overlayShape: RoundSliderOverlayShape(
                                   overlayRadius: 16,
                                 ),
-                                activeTrackColor: Colors.purple.shade400,
-                                inactiveTrackColor: Colors.white.withOpacity(
-                                  0.2,
-                                ),
-                                thumbColor: Colors.white,
-                                overlayColor: Colors.purple.withOpacity(0.2),
+                                activeTrackColor: Color(0xFF2196F3),
+                                inactiveTrackColor: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.15),
+                                thumbColor: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
+                                overlayColor: Color(0xFF2196F3).withValues(alpha: 0.15),
                               ),
                               child: Slider(
                                 value: _position.inSeconds.toDouble(),
@@ -418,7 +421,7 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen>
                             ),
 
                             Padding(
-                              padding: const EdgeInsets.symmetric(
+                              padding: EdgeInsets.symmetric(
                                 horizontal: 16,
                               ),
                               child: Row(
@@ -428,19 +431,17 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen>
                                   Text(
                                     _formatDuration(_position),
                                     style: TextStyle(
-                                      color: Theme.of(
-                                        context,
-                                      ).cardColor.withOpacity(0.6),
+                                      color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.5),
                                       fontSize: 12,
+                                      fontWeight: FontWeight.bold,
                                     ),
                                   ),
                                   Text(
                                     _formatDuration(_duration),
                                     style: TextStyle(
-                                      color: Theme.of(
-                                        context,
-                                      ).cardColor.withOpacity(0.6),
+                                      color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.5),
                                       fontSize: 12,
+                                      fontWeight: FontWeight.bold,
                                     ),
                                   ),
                                 ],
@@ -449,7 +450,7 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen>
                           ],
                         ),
 
-                        const SizedBox(height: 30),
+                        SizedBox(height: 24),
 
                         // Controls
                         Row(
@@ -460,8 +461,8 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen>
                               icon: Icon(
                                 Icons.skip_previous_rounded,
                                 color: hasPlaylist
-                                    ? Colors.white
-                                    : Colors.white.withOpacity(0.3),
+                                    ? (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87)
+                                    : (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.3),
                                 size: 40,
                               ),
                               onPressed: hasPlaylist ? _playPrevious : null,
@@ -475,13 +476,13 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen>
                                 shape: BoxShape.circle,
                                 gradient: LinearGradient(
                                   colors: [
-                                    Colors.purple.shade400,
-                                    Colors.pink.shade400,
+                                    Color(0xFF2196F3),
+                                    Color(0xFF1976D2),
                                   ],
                                 ),
                                 boxShadow: [
                                   BoxShadow(
-                                    color: Colors.purple.withOpacity(0.4),
+                                    color: Color(0xFF2196F3).withValues(alpha: 0.3),
                                     blurRadius: 20,
                                     spreadRadius: 2,
                                   ),
@@ -493,7 +494,7 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen>
                                         width: 30,
                                         height: 30,
                                         child: CircularProgressIndicator(
-                                          color: Theme.of(context).cardColor,
+                                          color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
                                           strokeWidth: 3,
                                         ),
                                       )
@@ -501,7 +502,7 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen>
                                         _isPlaying
                                             ? Icons.pause_rounded
                                             : Icons.play_arrow_rounded,
-                                        color: Theme.of(context).cardColor,
+                                        color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
                                         size: 40,
                                       ),
                                 onPressed: _isLoading ? null : _playPause,
@@ -513,15 +514,15 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen>
                               icon: Icon(
                                 Icons.skip_next_rounded,
                                 color: hasPlaylist
-                                    ? Colors.white
-                                    : Colors.white.withOpacity(0.3),
+                                    ? (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87)
+                                    : (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.3),
                                 size: 40,
                               ),
                               onPressed: hasPlaylist ? _playNext : null,
                             ),
                           ],
                         ),
-                        const SizedBox(height: 20),
+                        SizedBox(height: 20),
                       ],
                     ),
                   ),

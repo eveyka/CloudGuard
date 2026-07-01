@@ -6,6 +6,7 @@ import '../../models/password_model.dart';
 import '../../services/auth_service.dart';
 import '../../services/firestore_service.dart';
 import '../../utils/icon_helper.dart';
+import '../../widgets/enhanced_dialogs.dart';
 
 class PasswordListScreen extends StatefulWidget {
   final CategoryModel category;
@@ -91,7 +92,7 @@ class _PasswordListScreenState extends State<PasswordListScreen> {
       barrierDismissible: true,
       barrierLabel: 'Dismiss',
       barrierColor: Colors.black.withValues(alpha: 0.6),
-      transitionDuration: const Duration(milliseconds: 300),
+      transitionDuration: Duration(milliseconds: 300),
       pageBuilder: (context, animation, secondaryAnimation) => Center(
         child: Material(
           color: Colors.transparent,
@@ -99,12 +100,12 @@ class _PasswordListScreenState extends State<PasswordListScreen> {
             builder: (context, setDialogState) {
               stateSetter = setDialogState;
               return Container(
-                margin: const EdgeInsets.symmetric(horizontal: 24),
+                margin: EdgeInsets.symmetric(horizontal: 24),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF15151A).withValues(alpha: 0.9),
+                  color: Color(0xFF15151A).withValues(alpha: 0.9),
                   borderRadius: BorderRadius.circular(28),
                   border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.1),
+                    color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.1),
                   ),
                   boxShadow: [
                     BoxShadow(
@@ -117,7 +118,7 @@ class _PasswordListScreenState extends State<PasswordListScreen> {
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(28),
                   child: Padding(
-                    padding: const EdgeInsets.all(24),
+                    padding: EdgeInsets.all(24),
                     child: Form(
                       key: formKey,
                       child: SingleChildScrollView(
@@ -128,7 +129,7 @@ class _PasswordListScreenState extends State<PasswordListScreen> {
                             Row(
                               children: [
                                 Container(
-                                  padding: const EdgeInsets.all(12),
+                                  padding: EdgeInsets.all(12),
                                   decoration: BoxDecoration(
                                     color: widget.category.color.withValues(
                                       alpha: 0.15,
@@ -140,19 +141,19 @@ class _PasswordListScreenState extends State<PasswordListScreen> {
                                     color: widget.category.color,
                                   ),
                                 ),
-                                const SizedBox(width: 16),
-                                const Text(
+                                SizedBox(width: 16),
+                                Text(
                                   'New Entry',
                                   style: TextStyle(
                                     fontSize: 22,
                                     fontWeight: FontWeight.bold,
-                                    color: Colors.white,
+                                    color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
                                     letterSpacing: 0.5,
                                   ),
                                 ),
                               ],
                             ),
-                            const SizedBox(height: 32),
+                            SizedBox(height: 32),
                             _buildPremiumTextField(
                               controller: nameController,
                               label: 'Service Name',
@@ -160,13 +161,13 @@ class _PasswordListScreenState extends State<PasswordListScreen> {
                               hint: 'e.g., Netflix, Google',
                               textCapitalization: TextCapitalization.words,
                             ),
-                            const SizedBox(height: 20),
+                            SizedBox(height: 20),
                             _buildPremiumTextField(
                               controller: usernameController,
                               label: 'Username / Email',
                               icon: Icons.person_outline_rounded,
                             ),
-                            const SizedBox(height: 20),
+                            SizedBox(height: 20),
                             _buildPremiumTextField(
                               controller: passwordController,
                               label: 'Password',
@@ -179,7 +180,7 @@ class _PasswordListScreenState extends State<PasswordListScreen> {
                                 });
                               },
                             ),
-                            const SizedBox(height: 20),
+                            SizedBox(height: 20),
                             _buildPremiumTextField(
                               controller: noteController,
                               label: 'Note (Optional)',
@@ -189,16 +190,16 @@ class _PasswordListScreenState extends State<PasswordListScreen> {
                               isRequired: false,
                               textCapitalization: TextCapitalization.sentences,
                             ),
-                            const SizedBox(height: 24),
-                            const Text(
+                            SizedBox(height: 24),
+                            Text(
                               'Select Icon',
                               style: TextStyle(
-                                color: Colors.white70,
+                                color: (Theme.of(context).brightness == Brightness.dark ? Colors.white70 : Colors.black54),
                                 fontSize: 14,
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
-                            const SizedBox(height: 12),
+                            SizedBox(height: 12),
                             SizedBox(
                               height: 60,
                               child: ListView(
@@ -233,17 +234,17 @@ class _PasswordListScreenState extends State<PasswordListScreen> {
                                 ],
                               ),
                             ),
-                            const SizedBox(height: 20),
+                            SizedBox(height: 20),
                             // ── Subcategory picker ──────────────────────────
-                            const Text(
+                            Text(
                               'Subcategory',
                               style: TextStyle(
-                                color: Colors.white70,
+                                color: (Theme.of(context).brightness == Brightness.dark ? Colors.white70 : Colors.black54),
                                 fontSize: 14,
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
-                            const SizedBox(height: 10),
+                            SizedBox(height: 10),
                             SizedBox(
                               height: 38,
                               child: ListView(
@@ -260,8 +261,8 @@ class _PasswordListScreenState extends State<PasswordListScreen> {
                                             s == 'Other' ? '' : s;
                                       }),
                                       child: Container(
-                                        margin: const EdgeInsets.only(right: 8),
-                                        padding: const EdgeInsets.symmetric(
+                                        margin: EdgeInsets.only(right: 8),
+                                        padding: EdgeInsets.symmetric(
                                           horizontal: 14,
                                           vertical: 8,
                                         ),
@@ -269,14 +270,14 @@ class _PasswordListScreenState extends State<PasswordListScreen> {
                                           color: isSelected
                                               ? widget.category.color
                                                   .withValues(alpha: 0.25)
-                                              : Colors.white.withValues(
+                                              : (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(
                                                   alpha: 0.05),
                                           borderRadius:
                                               BorderRadius.circular(10),
                                           border: Border.all(
                                             color: isSelected
                                                 ? widget.category.color
-                                                : Colors.white
+                                                : (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87)
                                                     .withValues(alpha: 0.1),
                                           ),
                                         ),
@@ -284,8 +285,8 @@ class _PasswordListScreenState extends State<PasswordListScreen> {
                                           s,
                                           style: TextStyle(
                                             color: isSelected
-                                                ? Colors.white
-                                                : Colors.white.withValues(
+                                                ? (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87)
+                                                : (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(
                                                     alpha: 0.5),
                                             fontSize: 13,
                                             fontWeight: isSelected
@@ -299,14 +300,14 @@ class _PasswordListScreenState extends State<PasswordListScreen> {
                                 ],
                               ),
                             ),
-                            const SizedBox(height: 36),
+                            SizedBox(height: 36),
                             Row(
                               children: [
                                 Expanded(
                                   child: TextButton(
                                     onPressed: () => Navigator.pop(context),
                                     style: TextButton.styleFrom(
-                                      padding: const EdgeInsets.symmetric(
+                                      padding: EdgeInsets.symmetric(
                                         vertical: 16,
                                       ),
                                       shape: RoundedRectangleBorder(
@@ -316,7 +317,7 @@ class _PasswordListScreenState extends State<PasswordListScreen> {
                                     child: Text(
                                       'Cancel',
                                       style: TextStyle(
-                                        color: Colors.white.withValues(
+                                        color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(
                                           alpha: 0.5,
                                         ),
                                         fontSize: 16,
@@ -325,13 +326,13 @@ class _PasswordListScreenState extends State<PasswordListScreen> {
                                     ),
                                   ),
                                 ),
-                                const SizedBox(width: 16),
+                                SizedBox(width: 16),
                                 Expanded(
                                   child: ElevatedButton(
                                     style: ElevatedButton.styleFrom(
                                       backgroundColor: widget.category.color,
-                                      foregroundColor: Colors.white,
-                                      padding: const EdgeInsets.symmetric(
+                                      foregroundColor: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
+                                      padding: EdgeInsets.symmetric(
                                         vertical: 16,
                                       ),
                                       elevation: 0,
@@ -367,7 +368,7 @@ class _PasswordListScreenState extends State<PasswordListScreen> {
                                         }
                                       }
                                     },
-                                    child: const Text(
+                                    child: Text(
                                       'Save Entry',
                                       style: TextStyle(
                                         fontSize: 16,
@@ -426,7 +427,7 @@ class _PasswordListScreenState extends State<PasswordListScreen> {
       barrierDismissible: true,
       barrierLabel: 'Dismiss',
       barrierColor: Colors.black.withValues(alpha: 0.6),
-      transitionDuration: const Duration(milliseconds: 300),
+      transitionDuration: Duration(milliseconds: 300),
       pageBuilder: (context, animation, secondaryAnimation) => Center(
         child: Material(
           color: Colors.transparent,
@@ -434,9 +435,9 @@ class _PasswordListScreenState extends State<PasswordListScreen> {
             builder: (context, setDialogState) {
               stateSetter = setDialogState;
               return Container(
-                margin: const EdgeInsets.symmetric(horizontal: 24),
+                margin: EdgeInsets.symmetric(horizontal: 24),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF15151A).withValues(alpha: 0.97),
+                  color: Color(0xFF15151A).withValues(alpha: 0.97),
                   borderRadius: BorderRadius.circular(28),
                   border: Border.all(
                     color: widget.category.color.withValues(alpha: 0.3),
@@ -452,7 +453,7 @@ class _PasswordListScreenState extends State<PasswordListScreen> {
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(28),
                   child: Padding(
-                    padding: const EdgeInsets.all(24),
+                    padding: EdgeInsets.all(24),
                     child: Form(
                       key: formKey,
                       child: SingleChildScrollView(
@@ -463,29 +464,29 @@ class _PasswordListScreenState extends State<PasswordListScreen> {
                             Row(
                               children: [
                                 Container(
-                                  padding: const EdgeInsets.all(12),
+                                  padding: EdgeInsets.all(12),
                                   decoration: BoxDecoration(
                                     color: Colors.orangeAccent.withValues(alpha: 0.15),
                                     borderRadius: BorderRadius.circular(16),
                                   ),
-                                  child: const Icon(
+                                  child: Icon(
                                     Icons.edit_rounded,
                                     color: Colors.orangeAccent,
                                   ),
                                 ),
-                                const SizedBox(width: 16),
-                                const Text(
+                                SizedBox(width: 16),
+                                Text(
                                   'Edit Entry',
                                   style: TextStyle(
                                     fontSize: 22,
                                     fontWeight: FontWeight.bold,
-                                    color: Colors.white,
+                                    color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
                                     letterSpacing: 0.5,
                                   ),
                                 ),
                               ],
                             ),
-                            const SizedBox(height: 32),
+                            SizedBox(height: 32),
                             _buildPremiumTextField(
                               controller: nameController,
                               label: 'Service Name',
@@ -493,13 +494,13 @@ class _PasswordListScreenState extends State<PasswordListScreen> {
                               hint: 'e.g., Netflix, Google',
                               textCapitalization: TextCapitalization.words,
                             ),
-                            const SizedBox(height: 20),
+                            SizedBox(height: 20),
                             _buildPremiumTextField(
                               controller: usernameController,
                               label: 'Username / Email',
                               icon: Icons.person_outline_rounded,
                             ),
-                            const SizedBox(height: 20),
+                            SizedBox(height: 20),
                             _buildPremiumTextField(
                               controller: passwordController,
                               label: 'Password',
@@ -512,7 +513,7 @@ class _PasswordListScreenState extends State<PasswordListScreen> {
                                 });
                               },
                             ),
-                            const SizedBox(height: 20),
+                            SizedBox(height: 20),
                             _buildPremiumTextField(
                               controller: noteController,
                               label: 'Note (Optional)',
@@ -522,16 +523,16 @@ class _PasswordListScreenState extends State<PasswordListScreen> {
                               isRequired: false,
                               textCapitalization: TextCapitalization.sentences,
                             ),
-                            const SizedBox(height: 24),
-                            const Text(
+                            SizedBox(height: 24),
+                            Text(
                               'Select Icon',
                               style: TextStyle(
-                                color: Colors.white70,
+                                color: (Theme.of(context).brightness == Brightness.dark ? Colors.white70 : Colors.black54),
                                 fontSize: 14,
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
-                            const SizedBox(height: 12),
+                            SizedBox(height: 12),
                             SizedBox(
                               height: 60,
                               child: ListView(
@@ -554,16 +555,16 @@ class _PasswordListScreenState extends State<PasswordListScreen> {
                                 ],
                               ),
                             ),
-                            const SizedBox(height: 20),
-                            const Text(
+                            SizedBox(height: 20),
+                            Text(
                               'Subcategory',
                               style: TextStyle(
-                                color: Colors.white70,
+                                color: (Theme.of(context).brightness == Brightness.dark ? Colors.white70 : Colors.black54),
                                 fontSize: 14,
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
-                            const SizedBox(height: 10),
+                            SizedBox(height: 10),
                             SizedBox(
                               height: 38,
                               child: ListView(
@@ -578,26 +579,26 @@ class _PasswordListScreenState extends State<PasswordListScreen> {
                                         selectedSubcategory = s == 'Other' ? '' : s;
                                       }),
                                       child: Container(
-                                        margin: const EdgeInsets.only(right: 8),
-                                        padding: const EdgeInsets.symmetric(
+                                        margin: EdgeInsets.only(right: 8),
+                                        padding: EdgeInsets.symmetric(
                                           horizontal: 14, vertical: 8),
                                         decoration: BoxDecoration(
                                           color: isSelected
                                               ? widget.category.color.withValues(alpha: 0.25)
-                                              : Colors.white.withValues(alpha: 0.05),
+                                              : (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.05),
                                           borderRadius: BorderRadius.circular(10),
                                           border: Border.all(
                                             color: isSelected
                                                 ? widget.category.color
-                                                : Colors.white.withValues(alpha: 0.1),
+                                                : (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.1),
                                           ),
                                         ),
                                         child: Text(
                                           s,
                                           style: TextStyle(
                                             color: isSelected
-                                                ? Colors.white
-                                                : Colors.white.withValues(alpha: 0.5),
+                                                ? (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87)
+                                                : (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.5),
                                             fontSize: 13,
                                             fontWeight: isSelected
                                                 ? FontWeight.w700
@@ -610,34 +611,34 @@ class _PasswordListScreenState extends State<PasswordListScreen> {
                                 ],
                               ),
                             ),
-                            const SizedBox(height: 36),
+                            SizedBox(height: 36),
                             Row(
                               children: [
                                 Expanded(
                                   child: TextButton(
                                     onPressed: () => Navigator.pop(context),
                                     style: TextButton.styleFrom(
-                                      padding: const EdgeInsets.symmetric(vertical: 16),
+                                      padding: EdgeInsets.symmetric(vertical: 16),
                                       shape: RoundedRectangleBorder(
                                           borderRadius: BorderRadius.circular(16)),
                                     ),
                                     child: Text(
                                       'Cancel',
                                       style: TextStyle(
-                                        color: Colors.white.withValues(alpha: 0.5),
+                                        color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.5),
                                         fontSize: 16,
                                         fontWeight: FontWeight.w600,
                                       ),
                                     ),
                                   ),
                                 ),
-                                const SizedBox(width: 16),
+                                SizedBox(width: 16),
                                 Expanded(
                                   child: ElevatedButton(
                                     style: ElevatedButton.styleFrom(
                                       backgroundColor: Colors.orangeAccent,
-                                      foregroundColor: Colors.white,
-                                      padding: const EdgeInsets.symmetric(vertical: 16),
+                                      foregroundColor: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
+                                      padding: EdgeInsets.symmetric(vertical: 16),
                                       elevation: 0,
                                       shape: RoundedRectangleBorder(
                                           borderRadius: BorderRadius.circular(16)),
@@ -665,7 +666,7 @@ class _PasswordListScreenState extends State<PasswordListScreen> {
                                         }
                                       }
                                     },
-                                    child: const Text(
+                                    child: Text(
                                       'Update',
                                       style: TextStyle(
                                         fontSize: 16,
@@ -705,15 +706,15 @@ class _PasswordListScreenState extends State<PasswordListScreen> {
       barrierDismissible: true,
       barrierLabel: 'Dismiss',
       barrierColor: Colors.black.withValues(alpha: 0.6),
-      transitionDuration: const Duration(milliseconds: 250),
+      transitionDuration: Duration(milliseconds: 250),
       pageBuilder: (context, animation, secondaryAnimation) => Center(
         child: Material(
           color: Colors.transparent,
           child: Container(
-            margin: const EdgeInsets.symmetric(horizontal: 32),
-            padding: const EdgeInsets.all(28),
+            margin: EdgeInsets.symmetric(horizontal: 32),
+            padding: EdgeInsets.all(28),
             decoration: BoxDecoration(
-              color: const Color(0xFF15151A),
+              color: Color(0xFF15151A),
               borderRadius: BorderRadius.circular(28),
               border: Border.all(
                 color: Colors.redAccent.withValues(alpha: 0.3),
@@ -730,70 +731,70 @@ class _PasswordListScreenState extends State<PasswordListScreen> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Container(
-                  padding: const EdgeInsets.all(16),
+                  padding: EdgeInsets.all(16),
                   decoration: BoxDecoration(
                     color: Colors.redAccent.withValues(alpha: 0.1),
                     shape: BoxShape.circle,
                   ),
-                  child: const Icon(
+                  child: Icon(
                     Icons.delete_forever_rounded,
                     color: Colors.redAccent,
                     size: 36,
                   ),
                 ),
-                const SizedBox(height: 20),
-                const Text(
+                SizedBox(height: 20),
+                Text(
                   'Delete Entry?',
                   style: TextStyle(
                     fontSize: 20,
                     fontWeight: FontWeight.bold,
-                    color: Colors.white,
+                    color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
                   ),
                 ),
-                const SizedBox(height: 10),
+                SizedBox(height: 10),
                 Text(
                   'Are you sure you want to delete "${password.name}"? This action cannot be undone.',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 14,
-                    color: Colors.white.withValues(alpha: 0.55),
+                    color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.55),
                     height: 1.5,
                   ),
                 ),
-                const SizedBox(height: 28),
+                SizedBox(height: 28),
                 Row(
                   children: [
                     Expanded(
                       child: TextButton(
                         onPressed: () => Navigator.pop(context, false),
                         style: TextButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          padding: EdgeInsets.symmetric(vertical: 14),
                           shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(14)),
-                          backgroundColor: Colors.white.withValues(alpha: 0.05),
+                          backgroundColor: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.05),
                         ),
                         child: Text(
                           'Cancel',
                           style: TextStyle(
-                            color: Colors.white.withValues(alpha: 0.6),
+                            color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.6),
                             fontWeight: FontWeight.w600,
                           ),
                         ),
                       ),
                     ),
-                    const SizedBox(width: 14),
+                    SizedBox(width: 14),
                     Expanded(
                       child: ElevatedButton(
                         onPressed: () => Navigator.pop(context, true),
                         style: ElevatedButton.styleFrom(
                           backgroundColor: Colors.redAccent,
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          foregroundColor: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
+                          padding: EdgeInsets.symmetric(vertical: 14),
                           elevation: 0,
                           shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(14)),
                         ),
-                        child: const Text(
+                        child: Text(
                           'Delete',
                           style: TextStyle(
                               fontWeight: FontWeight.bold, fontSize: 15),
@@ -823,28 +824,7 @@ class _PasswordListScreenState extends State<PasswordListScreen> {
       if (user != null && mounted) {
         await _firestoreService.deletePassword(user.uid, password.id);
         if (mounted) {
-          ScaffoldMessenger.of(context).clearSnackBars();
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Row(
-                children: [
-                  const Icon(Icons.check_circle_rounded,
-                      color: Colors.redAccent, size: 20),
-                  const SizedBox(width: 12),
-                  Text(
-                    '"${password.name}" deleted',
-                    style: const TextStyle(
-                        color: Colors.white, fontWeight: FontWeight.w500),
-                  ),
-                ],
-              ),
-              behavior: SnackBarBehavior.floating,
-              backgroundColor: const Color(0xFF1E1E24),
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12)),
-              margin: const EdgeInsets.only(bottom: 24, left: 24, right: 24),
-            ),
-          );
+          EnhancedDialog.showSuccessSnackbar(context, '"${password.name}" deleted');
         }
       }
     }
@@ -868,12 +848,12 @@ class _PasswordListScreenState extends State<PasswordListScreen> {
       textCapitalization: textCapitalization,
       obscureText: obscureText,
       maxLines: obscureText ? 1 : maxLines,
-      style: const TextStyle(color: Colors.white),
+      style: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87)),
       decoration: InputDecoration(
         labelText: label,
         hintText: hint,
-        hintStyle: TextStyle(color: Colors.white.withValues(alpha: 0.2)),
-        labelStyle: TextStyle(color: Colors.white.withValues(alpha: 0.6)),
+        hintStyle: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.2)),
+        labelStyle: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.6)),
         prefixIcon: Icon(
           icon,
           color: widget.category.color.withValues(alpha: 0.8),
@@ -884,7 +864,7 @@ class _PasswordListScreenState extends State<PasswordListScreen> {
                   obscureText
                       ? Icons.visibility_off_outlined
                       : Icons.visibility_outlined,
-                  color: Colors.white.withValues(alpha: 0.5),
+                  color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.5),
                 ),
                 onPressed: onToggleObscure,
               )
@@ -893,11 +873,11 @@ class _PasswordListScreenState extends State<PasswordListScreen> {
         fillColor: Colors.black.withValues(alpha: 0.2),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(16),
-          borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.05)),
+          borderSide: BorderSide(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.05)),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(16),
-          borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.05)),
+          borderSide: BorderSide(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.05)),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(16),
@@ -925,21 +905,21 @@ class _PasswordListScreenState extends State<PasswordListScreen> {
         width: 50,
         height: 50,
         alignment: Alignment.center,
-        margin: const EdgeInsets.only(right: 12),
+        margin: EdgeInsets.only(right: 12),
         decoration: BoxDecoration(
           color: isSelected
               ? widget.category.color.withValues(alpha: 0.2)
-              : Colors.white.withValues(alpha: 0.05),
+              : (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.05),
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
             color: isSelected
                 ? widget.category.color
-                : Colors.white.withValues(alpha: 0.1),
+                : (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.1),
           ),
         ),
         child: IconHelper.buildIcon(
           iconName,
-          color: isSelected ? Colors.white : Colors.white70,
+          color: isSelected ? (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87) : (Theme.of(context).brightness == Brightness.dark ? Colors.white70 : Colors.black54),
           size: 24,
         ),
       ),
@@ -949,54 +929,21 @@ class _PasswordListScreenState extends State<PasswordListScreen> {
   void _copyToClipboard(String text, String label) {
     Clipboard.setData(ClipboardData(text: text));
     if (!mounted) return;
-    ScaffoldMessenger.of(context).clearSnackBars();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: widget.category.color.withValues(alpha: 0.2),
-                shape: BoxShape.circle,
-              ),
-              child: Icon(
-                Icons.check_circle_rounded,
-                color: widget.category.color,
-                size: 20,
-              ),
-            ),
-            const SizedBox(width: 12),
-            Text(
-              '$label copied to clipboard',
-              style: const TextStyle(
-                fontFamily: 'Inter',
-                fontWeight: FontWeight.w500,
-                color: Colors.white,
-              ),
-            ),
-          ],
-        ),
-        behavior: SnackBarBehavior.floating,
-        backgroundColor: const Color(0xFF1E1E24),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        margin: const EdgeInsets.only(bottom: 24, left: 24, right: 24),
-      ),
-    );
+    EnhancedDialog.showSuccessSnackbar(context, '$label copied to clipboard');
   }
 
   @override
   Widget build(BuildContext context) {
     final user = _authService.currentUser;
     if (user == null) {
-      return const Scaffold(
+      return Scaffold(
         backgroundColor: Color(0xFF09090B),
-        body: Center(child: CircularProgressIndicator(color: Colors.white)),
+        body: Center(child: CircularProgressIndicator(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87))),
       );
     }
 
     return Scaffold(
-      backgroundColor: const Color(0xFF09090B),
+      backgroundColor: Color(0xFF09090B),
       body: Stack(
         children: [
           // Background ambient glows (Optimized with RadialGradient instead of BackdropFilter)
@@ -1046,10 +993,10 @@ class _PasswordListScreenState extends State<PasswordListScreen> {
                   child: StreamBuilder<List<PasswordModel>>(
                     stream: _passwordsStream,
                     builder: (context, snapshot) {
-                      if (snapshot.connectionState == ConnectionState.waiting) {
-                        return const Center(
+                      if (snapshot.connectionState == ConnectionState.waiting && !snapshot.hasData) {
+                        return Center(
                           child: CircularProgressIndicator(
-                            color: Colors.white54,
+                            color: (Theme.of(context).brightness == Brightness.dark ? Colors.white54 : Colors.black45),
                           ),
                         );
                       }
@@ -1058,7 +1005,7 @@ class _PasswordListScreenState extends State<PasswordListScreen> {
                         return Center(
                           child: Text(
                             'Error: ${snapshot.error}',
-                            style: const TextStyle(color: Colors.redAccent),
+                            style: TextStyle(color: Colors.redAccent),
                           ),
                         );
                       }
@@ -1104,13 +1051,13 @@ class _PasswordListScreenState extends State<PasswordListScreen> {
                       }
 
                       return ListView.builder(
-                        padding: const EdgeInsets.fromLTRB(20, 10, 20, 100),
+                        padding: EdgeInsets.fromLTRB(20, 10, 20, 100),
                         itemCount: passwords.length,
-                        physics: const BouncingScrollPhysics(),
+                        physics: BouncingScrollPhysics(),
                         itemBuilder: (context, index) {
                           return RepaintBoundary(
                             child: Padding(
-                              padding: const EdgeInsets.only(bottom: 16),
+                              padding: EdgeInsets.only(bottom: 16),
                               child: PasswordCard(
                                 password: passwords[index],
                                 category: widget.category,
@@ -1137,18 +1084,18 @@ class _PasswordListScreenState extends State<PasswordListScreen> {
           FloatingActionButton.extended(
             onPressed: _showAddPasswordDialog,
             backgroundColor: widget.category.color,
-            icon: const Icon(Icons.add_rounded, color: Colors.white),
-            label: const Text(
+            icon: Icon(Icons.add_rounded, color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87)),
+            label: Text(
               'Add Entry',
               style: TextStyle(
-                color: Colors.white,
+                color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
                 fontWeight: FontWeight.bold,
                 letterSpacing: 1,
               ),
             ),
             elevation: 8,
           ).animate().scale(
-            delay: const Duration(milliseconds: 300),
+            delay: Duration(milliseconds: 300),
             curve: Curves.easeOutBack,
           ),
     );
@@ -1156,7 +1103,7 @@ class _PasswordListScreenState extends State<PasswordListScreen> {
 
   Widget _buildModernAppBar() {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+      padding: EdgeInsets.fromLTRB(20, 16, 20, 8),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
@@ -1165,29 +1112,29 @@ class _PasswordListScreenState extends State<PasswordListScreen> {
               GestureDetector(
                 onTap: () => Navigator.pop(context),
                 child: Container(
-                  padding: const EdgeInsets.all(12),
+                  padding: EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.05),
+                    color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.05),
                     borderRadius: BorderRadius.circular(16),
                     border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.1),
+                      color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.1),
                     ),
                   ),
-                  child: const Icon(
+                  child: Icon(
                     Icons.arrow_back_ios_new_rounded,
-                    color: Colors.white,
+                    color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
                     size: 20,
                   ),
                 ),
               ),
-              const SizedBox(width: 16),
+              SizedBox(width: 16),
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
                     widget.category.title,
-                    style: const TextStyle(
-                      color: Colors.white,
+                    style: TextStyle(
+                      color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
                       fontSize: 24,
                       fontWeight: FontWeight.bold,
                       letterSpacing: -0.5,
@@ -1207,7 +1154,7 @@ class _PasswordListScreenState extends State<PasswordListScreen> {
             ],
           ),
           Container(
-            padding: const EdgeInsets.all(12),
+            padding: EdgeInsets.all(12),
             decoration: BoxDecoration(
               gradient: LinearGradient(
                 colors: [
@@ -1231,29 +1178,29 @@ class _PasswordListScreenState extends State<PasswordListScreen> {
 
   Widget _buildSearchBar() {
     return Padding(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
+          padding: EdgeInsets.fromLTRB(20, 16, 20, 16),
           child: Container(
             height: 54,
             decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.03),
+              color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.03),
               borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: Colors.white.withValues(alpha: 0.05)),
+              border: Border.all(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.05)),
             ),
             child: TextField(
               controller: _searchController,
               onChanged: (value) => setState(() => _searchQuery = value),
-              style: const TextStyle(color: Colors.white),
+              style: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87)),
               decoration: InputDecoration(
                 hintText: 'Search vaults...',
                 hintStyle: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.3),
+                  color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.3),
                 ),
                 prefixIcon: Icon(
                   Icons.search_rounded,
-                  color: Colors.white.withValues(alpha: 0.4),
+                  color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.4),
                 ),
                 border: InputBorder.none,
-                contentPadding: const EdgeInsets.symmetric(
+                contentPadding: EdgeInsets.symmetric(
                   horizontal: 20,
                   vertical: 16,
                 ),
@@ -1262,7 +1209,7 @@ class _PasswordListScreenState extends State<PasswordListScreen> {
           ),
         )
         .animate()
-        .fadeIn(delay: const Duration(milliseconds: 100))
+        .fadeIn(delay: Duration(milliseconds: 100))
         .slideY(begin: -0.2, end: 0);
   }
 
@@ -1272,37 +1219,37 @@ class _PasswordListScreenState extends State<PasswordListScreen> {
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Container(
-                padding: const EdgeInsets.all(32),
+                padding: EdgeInsets.all(32),
                 decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.02),
+                  color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.02),
                   shape: BoxShape.circle,
                   border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.05),
+                    color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.05),
                   ),
                 ),
                 child: Icon(
                   widget.category.icon,
                   size: 64,
-                  color: Colors.white.withValues(alpha: 0.2),
+                  color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.2),
                 ),
               )
               .animate(onPlay: (controller) => controller.repeat(reverse: true))
               .scale(
-                begin: const Offset(0.95, 0.95),
-                end: const Offset(1.05, 1.05),
-                duration: const Duration(seconds: 2),
+                begin: Offset(0.95, 0.95),
+                end: Offset(1.05, 1.05),
+                duration: Duration(seconds: 2),
               ),
-          const SizedBox(height: 24),
-          const Text(
+          SizedBox(height: 24),
+          Text(
             'Digital Vault Empty',
             style: TextStyle(
               fontSize: 22,
               fontWeight: FontWeight.bold,
-              color: Colors.white,
+              color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
               letterSpacing: -0.5,
             ),
           ),
-          const SizedBox(height: 12),
+          SizedBox(height: 12),
           Text(
             _searchQuery.isEmpty
                 ? 'Your credentials are safe here.\nTap + to secure a new password.'
@@ -1310,12 +1257,12 @@ class _PasswordListScreenState extends State<PasswordListScreen> {
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: 15,
-              color: Colors.white.withValues(alpha: 0.5),
+              color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.5),
               height: 1.5,
             ),
           ),
         ],
-      ).animate().fadeIn(duration: const Duration(milliseconds: 800)),
+      ).animate().fadeIn(duration: Duration(milliseconds: 800)),
     );
   }
 }
@@ -1347,15 +1294,15 @@ class _PasswordCardState extends State<PasswordCard> {
   @override
   Widget build(BuildContext context) {
     return AnimatedContainer(
-      duration: const Duration(milliseconds: 200),
+      duration: Duration(milliseconds: 200),
       curve: Curves.easeInOut,
       decoration: BoxDecoration(
-        color: _isExpanded ? const Color(0xFF1A1A22) : const Color(0xFF121217),
+        color: _isExpanded ? Color(0xFF1A1A22) : Color(0xFF121217),
         borderRadius: BorderRadius.circular(24),
         border: Border.all(
           color: _isExpanded
               ? widget.category.color.withValues(alpha: 0.3)
-              : Colors.white.withValues(alpha: 0.05),
+              : (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.05),
         ),
       ),
       child: ClipRRect(
@@ -1371,17 +1318,17 @@ class _PasswordCardState extends State<PasswordCard> {
               setState(() => _isExpanded = expanded);
             },
             key: PageStorageKey(widget.password.id),
-            tilePadding: const EdgeInsets.symmetric(
+            tilePadding: EdgeInsets.symmetric(
               horizontal: 20,
               vertical: 12,
             ),
-            iconColor: Colors.white,
-            collapsedIconColor: Colors.white.withValues(alpha: 0.5),
+            iconColor: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
+            collapsedIconColor: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.5),
             leading: Container(
               width: 48,
               height: 48,
               alignment: Alignment.center,
-              padding: const EdgeInsets.all(10),
+              padding: EdgeInsets.all(10),
               decoration: BoxDecoration(
                 gradient: LinearGradient(
                   colors: [
@@ -1424,19 +1371,19 @@ class _PasswordCardState extends State<PasswordCard> {
             ),
             title: Text(
               widget.password.name,
-              style: const TextStyle(
-                color: Colors.white,
+              style: TextStyle(
+                color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
                 fontWeight: FontWeight.bold,
                 fontSize: 18,
                 letterSpacing: -0.3,
               ),
             ),
             subtitle: Padding(
-              padding: const EdgeInsets.only(top: 4.0),
+              padding: EdgeInsets.only(top: 4.0),
               child: Text(
                 widget.password.username,
                 style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.5),
+                  color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.5),
                   fontSize: 13,
                 ),
                 maxLines: 1,
@@ -1446,21 +1393,21 @@ class _PasswordCardState extends State<PasswordCard> {
             children:
                 [
                       Padding(
-                        padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+                        padding: EdgeInsets.fromLTRB(20, 0, 20, 20),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             Container(
                               height: 1,
-                              color: Colors.white.withValues(alpha: 0.05),
-                              margin: const EdgeInsets.only(bottom: 16),
+                              color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.05),
+                              margin: EdgeInsets.only(bottom: 16),
                             ),
                             _buildDetailField(
                               'Username / Email',
                               widget.password.username,
                               Icons.alternate_email_rounded,
                             ),
-                            const SizedBox(height: 12),
+                            SizedBox(height: 12),
                             _buildDetailField(
                               'Password',
                               widget.password.password,
@@ -1468,7 +1415,7 @@ class _PasswordCardState extends State<PasswordCard> {
                               isPassword: true,
                             ),
                             if (widget.password.note.isNotEmpty) ...[
-                              const SizedBox(height: 12),
+                              SizedBox(height: 12),
                               _buildDetailField(
                                 'Note',
                                 widget.password.note,
@@ -1476,7 +1423,7 @@ class _PasswordCardState extends State<PasswordCard> {
                                 isNote: true,
                               ),
                             ],
-                            const SizedBox(height: 16),
+                            SizedBox(height: 16),
                             // ── Edit / Delete action row ──────────────────
                             Row(
                               children: [
@@ -1488,7 +1435,7 @@ class _PasswordCardState extends State<PasswordCard> {
                                     onTap: widget.onEdit,
                                   ),
                                 ),
-                                const SizedBox(width: 12),
+                                SizedBox(width: 12),
                                 Expanded(
                                   child: _buildActionButton(
                                     label: 'Delete',
@@ -1503,7 +1450,7 @@ class _PasswordCardState extends State<PasswordCard> {
                         ),
                       ),
                     ]
-                    .animate(interval: const Duration(milliseconds: 50))
+                    .animate(interval: Duration(milliseconds: 50))
                     .fadeIn()
                     .slideY(begin: -0.1, end: 0),
           ),
@@ -1521,7 +1468,7 @@ class _PasswordCardState extends State<PasswordCard> {
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 12),
+        padding: EdgeInsets.symmetric(vertical: 12),
         decoration: BoxDecoration(
           color: color.withValues(alpha: 0.1),
           borderRadius: BorderRadius.circular(14),
@@ -1531,7 +1478,7 @@ class _PasswordCardState extends State<PasswordCard> {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Icon(icon, color: color, size: 18),
-            const SizedBox(width: 8),
+            SizedBox(width: 8),
             Text(
               label,
               style: TextStyle(
@@ -1554,18 +1501,18 @@ class _PasswordCardState extends State<PasswordCard> {
     bool isNote = false,
   }) {
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: Colors.black.withValues(alpha: 0.2),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.03)),
+        border: Border.all(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.03)),
       ),
       child: Row(
         crossAxisAlignment:
             isNote ? CrossAxisAlignment.start : CrossAxisAlignment.center,
         children: [
-          Icon(icon, size: 20, color: Colors.white.withValues(alpha: 0.4)),
-          const SizedBox(width: 16),
+          Icon(icon, size: 20, color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.4)),
+          SizedBox(width: 16),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1575,15 +1522,15 @@ class _PasswordCardState extends State<PasswordCard> {
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
-                    color: Colors.white.withValues(alpha: 0.4),
+                    color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.4),
                     letterSpacing: 0.5,
                   ),
                 ),
-                const SizedBox(height: 4),
+                SizedBox(height: 4),
                 Text(
                   (isPassword && !_isVisible) ? '••••••••••••' : value,
                   style: TextStyle(
-                    color: Colors.white,
+                    color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
                     fontSize: isNote ? 14 : 16,
                     fontFamily: isPassword ? 'Courier' : 'Inter',
                     fontWeight: isNote ? FontWeight.w400 : FontWeight.w600,
@@ -1598,10 +1545,10 @@ class _PasswordCardState extends State<PasswordCard> {
             GestureDetector(
               onTap: () => setState(() => _isVisible = !_isVisible),
               child: Container(
-                padding: const EdgeInsets.all(8),
-                margin: const EdgeInsets.only(right: 8),
+                padding: EdgeInsets.all(8),
+                margin: EdgeInsets.only(right: 8),
                 decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.05),
+                  color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.05),
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Icon(
@@ -1609,14 +1556,14 @@ class _PasswordCardState extends State<PasswordCard> {
                       ? Icons.visibility_off_rounded
                       : Icons.visibility_rounded,
                   size: 18,
-                  color: Colors.white.withValues(alpha: 0.7),
+                  color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.7),
                 ),
               ),
             ),
           GestureDetector(
             onTap: () => widget.onCopy(value, label),
             child: Container(
-              padding: const EdgeInsets.all(8),
+              padding: EdgeInsets.all(8),
               decoration: BoxDecoration(
                 color: widget.category.color.withValues(alpha: 0.2),
                 borderRadius: BorderRadius.circular(8),

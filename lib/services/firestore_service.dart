@@ -7,6 +7,8 @@ import 'package:personalcloud/models/note_model.dart';
 import 'package:personalcloud/models/important_date_model.dart';
 import 'package:personalcloud/models/password_model.dart';
 import 'package:personalcloud/models/contact_model.dart';
+import 'package:personalcloud/models/announcement_model.dart';
+import 'package:personalcloud/models/notification_model.dart';
 import 'package:flutter/material.dart';
 
 class FirestoreService {
@@ -19,14 +21,32 @@ class FirestoreService {
     'jupiterbania472@gmail.com': 1 * 1024 * 1024 * 1024, // 1 GB
   };
 
-  Future<void> saveUser(User user) async {
+  Future<void> saveUser(User user, {String? uniqueId, bool? hasPassword}) async {
     final userDoc = _db.collection('users').doc(user.uid);
 
-    await userDoc.set({
+    final data = <String, dynamic>{
       'email': user.email,
       'displayName': user.displayName,
       'lastLogin': Timestamp.now(),
-    }, SetOptions(merge: true));
+    };
+    if (uniqueId != null) {
+      data['uniqueId'] = uniqueId.trim().toLowerCase();
+    }
+
+    // Check if user has password provider locally in their session
+    bool userHasPassword = false;
+    for (UserInfo userInfo in user.providerData) {
+      if (userInfo.providerId == 'password') {
+        userHasPassword = true;
+        break;
+      }
+    }
+
+    if (hasPassword == true || userHasPassword) {
+      data['hasPassword'] = true;
+    }
+
+    await userDoc.set(data, SetOptions(merge: true));
 
     // Ensure defaults exist and remove any duplicates
     await _ensureDefaultCategories(user.uid);
@@ -45,10 +65,24 @@ class FirestoreService {
         // Check if this email gets a special storage grant
         final specialBytes =
             email != null ? _specialStorageGrants[email.toLowerCase()] : null;
-        final defaultBytes =
-            specialBytes ?? (100 * 1024 * 1024); // 100 MB default
+
+        int defaultBytes = 100 * 1024 * 1024; // 100 MB default fallback
+        try {
+          final configDoc = await _db.collection('settings').doc('app_config').get();
+          if (configDoc.exists && configDoc.data() != null) {
+            final configData = configDoc.data()!;
+            final defaultMB = configData['default_free_storage_mb'] as num?;
+            if (defaultMB != null) {
+              defaultBytes = (defaultMB * 1024 * 1024).toInt();
+            }
+          }
+        } catch (e) {
+          debugPrint('Error fetching default free storage setting: $e');
+        }
+
+        final finalBytes = specialBytes ?? defaultBytes;
         await userDoc.update({
-          'maxStorage': defaultBytes,
+          'maxStorage': finalBytes,
           'usedStorage': 0,
         });
       }
@@ -77,13 +111,62 @@ class FirestoreService {
     final doc = await _db.collection('users').doc(userId).get();
     if (doc.exists && doc.data() != null) {
       final data = doc.data()!;
-      return {
-        'usedStorage': (data['usedStorage'] ?? 0) as int,
-        'maxStorage': (data['maxStorage'] ?? (100 * 1024 * 1024)) as int,
-      };
+      if (data.containsKey('maxStorage')) {
+        return {
+          'usedStorage': (data['usedStorage'] ?? 0) as int,
+          'maxStorage': data['maxStorage'] as int,
+        };
+      }
     }
-    return {'usedStorage': 0, 'maxStorage': 100 * 1024 * 1024};
+
+    // Fetch dynamic default limit
+    int defaultBytes = 100 * 1024 * 1024; // 100 MB default fallback
+    try {
+      final configDoc = await _db.collection('settings').doc('app_config').get();
+      if (configDoc.exists && configDoc.data() != null) {
+        final configData = configDoc.data()!;
+        final defaultMB = configData['default_free_storage_mb'] as num?;
+        if (defaultMB != null) {
+          defaultBytes = (defaultMB * 1024 * 1024).toInt();
+        }
+      }
+    } catch (e) {
+      debugPrint('Error fetching default free storage setting: $e');
+    }
+
+    final usedStorage = (doc.exists && doc.data() != null)
+        ? (doc.data()!['usedStorage'] ?? 0) as int
+        : 0;
+
+    return {
+      'usedStorage': usedStorage,
+      'maxStorage': defaultBytes,
+    };
   }
+
+  /// Real-time stream of user storage info — updates whenever Firestore doc changes.
+  Stream<Map<String, int>> getUserStorageStream(String userId) {
+    return _db
+        .collection('users')
+        .doc(userId)
+        .snapshots()
+        .map((doc) {
+      if (doc.exists && doc.data() != null) {
+        final data = doc.data()!;
+        if (data.containsKey('maxStorage')) {
+          return {
+            'usedStorage': (data['usedStorage'] ?? 0) as int,
+            'maxStorage': data['maxStorage'] as int,
+          };
+        }
+      }
+      return {
+        'usedStorage': 0,
+        'maxStorage': 100 * 1024 * 1024, // 100 MB fallback
+      };
+    });
+  }
+
 
   Future<void> updateUsedStorage(String userId, int bytesDelta) async {
     await _db.collection('users').doc(userId).update({
@@ -95,6 +178,36 @@ class FirestoreService {
     await _db.collection('users').doc(userId).update({
       'maxStorage': FieldValue.increment(additionalBytes),
     });
+  }
+
+  Future<Map<String, dynamic>?> getUserData(String userId) async {
+    final doc = await _db.collection('users').doc(userId).get();
+    return doc.data();
+  }
+
+  Future<bool> isUniqueIdAvailable(String uniqueId) async {
+    final cleanId = uniqueId.trim().toLowerCase();
+    if (cleanId.isEmpty) return false;
+    final query = await _db
+        .collection('users')
+        .where('uniqueId', isEqualTo: cleanId)
+        .limit(1)
+        .get();
+    return query.docs.isEmpty;
+  }
+
+  Future<String?> getEmailByUniqueId(String uniqueId) async {
+    final cleanId = uniqueId.trim().toLowerCase();
+    if (cleanId.isEmpty) return null;
+    final query = await _db
+        .collection('users')
+        .where('uniqueId', isEqualTo: cleanId)
+        .limit(1)
+        .get();
+    if (query.docs.isNotEmpty) {
+      return query.docs.first.data()['email'] as String?;
+    }
+    return null;
   }
 
   Future<void> _ensureDefaultCategories(String userId) async {
@@ -166,6 +279,13 @@ class FirestoreService {
         type: CategoryType.music,
       ),
       CategoryModel(
+        title: 'Videos',
+        iconName: 'videocam',
+        color: const Color(0xFF1976D2),
+        subtitle: 'Your videos',
+        type: CategoryType.video,
+      ),
+      CategoryModel(
         title: 'Save Passwords',
         iconName: 'lock',
         color: Colors.deepPurple,
@@ -178,6 +298,13 @@ class FirestoreService {
         color: Colors.teal,
         subtitle: 'Important numbers',
         type: CategoryType.contact,
+      ),
+      CategoryModel(
+        title: 'Cards',
+        iconName: 'credit_card',
+        color: Colors.orange,
+        subtitle: 'Saved cards',
+        type: CategoryType.document,
       ),
     ];
 
@@ -260,12 +387,31 @@ class FirestoreService {
     return snapshot.docs.map((doc) => FileModel.fromSnapshot(doc)).toList();
   }
 
-  Future<void> addFile(String userId, FileModel file) async {
-    await _db
-        .collection('users')
-        .doc(userId)
-        .collection('files')
-        .add(file.toMap());
+  Future<void> addFile(String userId, FileModel file, {String? customId}) async {
+    if (customId != null && customId.isNotEmpty) {
+      await _db
+          .collection('users')
+          .doc(userId)
+          .collection('files')
+          .doc(customId)
+          .set(file.toMap());
+    } else {
+      await _db
+          .collection('users')
+          .doc(userId)
+          .collection('files')
+          .add(file.toMap());
+    }
+    
+    // Add upload notification
+    final notif = NotificationModel(
+      id: '',
+      title: 'File Uploaded Successfully',
+      description: '${file.name} has been uploaded to your CloudGuard',
+      type: 'system',
+      timestamp: DateTime.now(),
+    );
+    await addNotification(userId, notif);
   }
 
   Future<void> deleteFile(String userId, String fileId) async {
@@ -292,9 +438,8 @@ class FirestoreService {
 
   Future<void> updateFile(String userId, FileModel file) async {
     if (file.id.isEmpty) {
-      return; // Removed '!' since id is non-nullable string in model but Firestore id comes separate? Wait, id is String.
+      return; 
     }
-    // Actually FileModel definition has String id.
     await _db
         .collection('users')
         .doc(userId)
@@ -372,13 +517,15 @@ class FirestoreService {
         .collection('users')
         .doc(userId)
         .collection('notes')
-        .where('isArchived', isEqualTo: isArchived)
-        .orderBy('dateAdded', descending: true)
         .snapshots()
         .map((snapshot) {
-          return snapshot.docs
+          final notes = snapshot.docs
               .map((doc) => NoteModel.fromSnapshot(doc))
+              .where((note) => note.isArchived == isArchived)
               .toList();
+          // Sort in-memory by dateAdded descending
+          notes.sort((a, b) => b.dateAdded.compareTo(a.dateAdded));
+          return notes;
         });
   }
 
@@ -480,6 +627,16 @@ class FirestoreService {
         .doc(userId)
         .collection('passwords')
         .add(password.toMap());
+        
+    // Add password notification
+    final notif = NotificationModel(
+      id: '',
+      title: 'Password Saved',
+      description: 'A new password has been saved securely.',
+      type: 'security',
+      timestamp: DateTime.now(),
+    );
+    await addNotification(userId, notif);
   }
 
   Future<void> deletePassword(String userId, String passwordId) async {
@@ -522,6 +679,16 @@ class FirestoreService {
         .doc(userId)
         .collection('contacts')
         .add(contact.toMap());
+
+    // Add contact notification
+    final notif = NotificationModel(
+      id: '',
+      title: 'New Contact Added',
+      description: '“${contact.name}” has been added to your contacts.',
+      type: 'system',
+      timestamp: DateTime.now(),
+    );
+    await addNotification(userId, notif);
   }
 
   Future<void> deleteContact(String userId, String contactId) async {
@@ -546,64 +713,72 @@ class FirestoreService {
         });
   }
 
-  // --- Admin & Global Settings ---
-  Stream<DocumentSnapshot> getAppSettings() {
-    return _db.collection('settings').doc('app_config').snapshots();
-  }
-
-  Future<void> updateAppSettings(Map<String, dynamic> data) async {
-    await _db
-        .collection('settings')
-        .doc('app_config')
-        .set(data, SetOptions(merge: true));
-  }
-
-  // --- Coupons ---
-  Stream<List<Map<String, dynamic>>> getCoupons() {
-    return _db.collection('coupons').snapshots().map((snapshot) {
-      return snapshot.docs.map((doc) => {...doc.data(), 'id': doc.id}).toList();
-    });
-  }
-
-  Future<void> addCoupon(Map<String, dynamic> data) async {
-    await _db.collection('coupons').add(data);
-  }
-
-  Future<void> deleteCoupon(String id) async {
-    await _db.collection('coupons').doc(id).delete();
-  }
-
-  // --- Storage Plans ---
-  Stream<List<Map<String, dynamic>>> getStoragePlans() {
-    return _db.collection('storage_plans').orderBy('storageGB').snapshots().map(
-      (snapshot) {
-        return snapshot.docs
-            .map((doc) => {...doc.data(), 'id': doc.id})
-            .toList();
-      },
-    );
-  }
-
-  Future<void> addStoragePlan(Map<String, dynamic> data) async {
-    await _db.collection('storage_plans').add(data);
-  }
-
-  Future<void> deleteStoragePlan(String id) async {
-    await _db.collection('storage_plans').doc(id).delete();
-  }
-
-  // --- User Management ---
-  Stream<List<Map<String, dynamic>>> getUsers() {
-    return _db.collection('users').snapshots().map((snapshot) {
+  // --- Announcements ---
+  Stream<List<AnnouncementModel>> getAnnouncements() {
+    return _db
+        .collection('announcements')
+        .orderBy('createdAt', descending: true)
+        .snapshots()
+        .map((snapshot) {
       return snapshot.docs
-          .map((doc) => {...doc.data(), 'uid': doc.id})
+          .map((doc) => AnnouncementModel.fromSnapshot(doc))
           .toList();
     });
   }
 
-  Future<void> updateUserStorageLimit(String uid, int maxStorageBytes) async {
-    await _db.collection('users').doc(uid).update({
-      'maxStorage': maxStorageBytes,
+  // --- Notifications ---
+  Stream<List<NotificationModel>> getNotifications(String userId) {
+    return _db
+        .collection('users')
+        .doc(userId)
+        .collection('notifications')
+        .orderBy('timestamp', descending: true)
+        .snapshots()
+        .map((snapshot) {
+      return snapshot.docs
+          .map((doc) => NotificationModel.fromSnapshot(doc))
+          .toList();
     });
+  }
+
+  Future<void> addNotification(String userId, NotificationModel notification) async {
+    await _db
+        .collection('users')
+        .doc(userId)
+        .collection('notifications')
+        .add(notification.toMap());
+  }
+
+  Future<void> markNotificationAsRead(String userId, String notificationId) async {
+    await _db
+        .collection('users')
+        .doc(userId)
+        .collection('notifications')
+        .doc(notificationId)
+        .update({'isRead': true});
+  }
+
+  Future<void> markAllNotificationsAsRead(String userId) async {
+    final snapshot = await _db
+        .collection('users')
+        .doc(userId)
+        .collection('notifications')
+        .where('isRead', isEqualTo: false)
+        .get();
+    
+    final batch = _db.batch();
+    for (var doc in snapshot.docs) {
+      batch.update(doc.reference, {'isRead': true});
+    }
+    await batch.commit();
+  }
+
+  Future<void> deleteNotification(String userId, String notificationId) async {
+    await _db
+        .collection('users')
+        .doc(userId)
+        .collection('notifications')
+        .doc(notificationId)
+        .delete();
   }
 }

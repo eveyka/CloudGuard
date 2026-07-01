@@ -4,6 +4,7 @@ import 'package:personalcloud/models/category_model.dart';
 import 'package:personalcloud/services/auth_service.dart';
 import 'package:personalcloud/services/firestore_service.dart';
 import 'package:email_otp/email_otp.dart';
+import 'package:personalcloud/widgets/enhanced_dialogs.dart';
 
 class CategoryForgotPasswordScreen extends StatefulWidget {
   final CategoryModel category;
@@ -188,22 +189,17 @@ class _CategoryForgotPasswordScreenState
       await _firestoreService.updateCategory(user!.uid, updatedCategory);
 
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              _newPasswordController.text.isEmpty
-                  ? 'Password Removed'
-                  : 'Password Updated',
-            ),
-          ),
+        EnhancedDialog.showSuccessSnackbar(
+          context,
+          _newPasswordController.text.isEmpty
+              ? 'Password Removed'
+              : 'Password Updated',
         );
         Navigator.pop(context, true); // Return true to indicate success
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Error: $e')));
+        EnhancedDialog.showErrorSnackbar(context, 'Error: $e');
       }
     } finally {
       if (mounted) {
@@ -217,94 +213,94 @@ class _CategoryForgotPasswordScreenState
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF0F0F1A),
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
-        title: const Text(
+        title: Text(
           'Reset Category Lock',
-          style: TextStyle(color: Colors.white),
+          style: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87)),
         ),
         backgroundColor: Colors.transparent,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.close_rounded, color: Colors.white),
+          icon: Icon(Icons.close_rounded, color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87)),
           onPressed: () => Navigator.pop(context),
         ),
       ),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 32.0),
+        padding: EdgeInsets.symmetric(horizontal: 24.0, vertical: 32.0),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             // Header Icon
             Center(
               child: Container(
-                padding: const EdgeInsets.all(24),
+                padding: EdgeInsets.all(24),
                 decoration: BoxDecoration(
                   color: Colors.purple.withOpacity(0.15),
                   shape: BoxShape.circle,
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.lock_reset_rounded,
                   size: 56,
                   color: Colors.purpleAccent,
                 ),
               ),
             ),
-            const SizedBox(height: 24),
+            SizedBox(height: 24),
 
             // Title
             Text(
               'Reset Password for\n"${widget.category.title}"',
               textAlign: TextAlign.center,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 24,
                 fontWeight: FontWeight.bold,
-                color: Colors.white,
+                color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
                 height: 1.3,
               ),
             ),
-            const SizedBox(height: 40),
+            SizedBox(height: 40),
 
             if (!_isVerified) ...[
-              const Text(
+              Text(
                 'For security, please verify your identity.',
                 textAlign: TextAlign.center,
-                style: TextStyle(color: Colors.white70, fontSize: 15),
+                style: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white70 : Colors.black54), fontSize: 15),
               ),
-              const SizedBox(height: 16),
+              SizedBox(height: 16),
 
               // Email Identifier
               if (!_isOtpSent) ...[
                 TextField(
                   controller: _emailController,
-                  style: const TextStyle(color: Colors.white),
+                  style: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87)),
                   decoration: InputDecoration(
                     labelText: 'Account Email',
-                    labelStyle: const TextStyle(color: Colors.white70),
-                    prefixIcon: const Icon(
+                    labelStyle: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white70 : Colors.black54)),
+                    prefixIcon: Icon(
                       Icons.email_outlined,
                       color: Colors.blueAccent,
                     ),
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(16),
-                      borderSide: const BorderSide(color: Colors.white12),
+                      borderSide: BorderSide(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white12 : Colors.black12)),
                     ),
                     enabledBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(16),
-                      borderSide: const BorderSide(color: Colors.white12),
+                      borderSide: BorderSide(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white12 : Colors.black12)),
                     ),
                     focusedBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(16),
-                      borderSide: const BorderSide(
+                      borderSide: BorderSide(
                         color: Colors.blueAccent,
                         width: 2,
                       ),
                     ),
                     filled: true,
-                    fillColor: Colors.white.withOpacity(0.05),
+                    fillColor: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withOpacity(0.05),
                   ),
                 ),
-                const SizedBox(height: 32),
+                SizedBox(height: 32),
 
                 if (isGoogleAuth)
                   // Google Verify Button
@@ -312,20 +308,20 @@ class _CategoryForgotPasswordScreenState
                     width: double.infinity,
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: Colors.white12),
-                      color: Colors.white.withOpacity(0.05),
+                      border: Border.all(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white12 : Colors.black12)),
+                      color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withOpacity(0.05),
                     ),
                     child: ElevatedButton.icon(
                       onPressed: _isLoading ? null : _verifyIdentity,
                       icon: _isLoading
-                          ? const SizedBox.shrink()
-                          : const Icon(
+                          ? SizedBox.shrink()
+                          : Icon(
                               Icons.g_mobiledata,
                               size: 32,
-                              color: Colors.white,
+                              color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
                             ),
                       label: _isLoading
-                          ? const SizedBox(
+                          ? SizedBox(
                               height: 20,
                               width: 20,
                               child: CircularProgressIndicator(
@@ -333,10 +329,10 @@ class _CategoryForgotPasswordScreenState
                                 strokeWidth: 2,
                               ),
                             )
-                          : const Text(
+                          : Text(
                               'Verify with Google',
                               style: TextStyle(
-                                color: Colors.white,
+                                color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
                                 fontSize: 16,
                                 fontWeight: FontWeight.bold,
                               ),
@@ -344,7 +340,7 @@ class _CategoryForgotPasswordScreenState
                       style: ElevatedButton.styleFrom(
                         backgroundColor: Colors.transparent,
                         shadowColor: Colors.transparent,
-                        padding: const EdgeInsets.symmetric(vertical: 16),
+                        padding: EdgeInsets.symmetric(vertical: 16),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(16),
                         ),
@@ -357,34 +353,34 @@ class _CategoryForgotPasswordScreenState
                       TextField(
                         controller: _checkPasswordController,
                         obscureText: true,
-                        style: const TextStyle(color: Colors.white),
+                        style: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87)),
                         decoration: InputDecoration(
                           labelText: 'Account Password',
-                          labelStyle: const TextStyle(color: Colors.white70),
-                          prefixIcon: const Icon(
+                          labelStyle: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white70 : Colors.black54)),
+                          prefixIcon: Icon(
                             Icons.lock_outline_rounded,
                             color: Colors.purpleAccent,
                           ),
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(16),
-                            borderSide: const BorderSide(color: Colors.white12),
+                            borderSide: BorderSide(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white12 : Colors.black12)),
                           ),
                           enabledBorder: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(16),
-                            borderSide: const BorderSide(color: Colors.white12),
+                            borderSide: BorderSide(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white12 : Colors.black12)),
                           ),
                           focusedBorder: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(16),
-                            borderSide: const BorderSide(
+                            borderSide: BorderSide(
                               color: Colors.purpleAccent,
                               width: 2,
                             ),
                           ),
                           filled: true,
-                          fillColor: Colors.white.withOpacity(0.05),
+                          fillColor: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withOpacity(0.05),
                         ),
                       ),
-                      const SizedBox(height: 8),
+                      SizedBox(height: 8),
                       Align(
                         alignment: Alignment.centerRight,
                         child: TextButton(
@@ -397,32 +393,22 @@ class _CategoryForgotPasswordScreenState
                                         user!.email!,
                                       );
                                       if (context.mounted) {
-                                        ScaffoldMessenger.of(
+                                        EnhancedDialog.showSuccessSnackbar(
                                           context,
-                                        ).showSnackBar(
-                                          const SnackBar(
-                                            content: Text(
-                                              'Password reset email sent',
-                                            ),
-                                            backgroundColor: Colors.green,
-                                          ),
+                                          'Password reset email sent',
                                         );
                                       }
                                     } catch (e) {
                                       if (context.mounted) {
-                                        ScaffoldMessenger.of(
+                                        EnhancedDialog.showErrorSnackbar(
                                           context,
-                                        ).showSnackBar(
-                                          SnackBar(
-                                            content: Text('Error: $e'),
-                                            backgroundColor: Colors.red,
-                                          ),
+                                          'Error: $e',
                                         );
                                       }
                                     }
                                   }
                                 },
-                          child: const Text(
+                          child: Text(
                             'Forgot Account Password?',
                             style: TextStyle(
                               color: Colors.purpleAccent,
@@ -431,7 +417,7 @@ class _CategoryForgotPasswordScreenState
                           ),
                         ),
                       ),
-                      const SizedBox(height: 16),
+                      SizedBox(height: 16),
 
                       // Verify Identity Button
                       Container(
@@ -448,14 +434,14 @@ class _CategoryForgotPasswordScreenState
                             BoxShadow(
                               color: Colors.purple.withOpacity(0.3),
                               blurRadius: 8,
-                              offset: const Offset(0, 4),
+                              offset: Offset(0, 4),
                             ),
                           ],
                         ),
                         child: ElevatedButton(
                           onPressed: _isLoading ? null : _verifyIdentity,
                           style: ElevatedButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(vertical: 16),
+                            padding: EdgeInsets.symmetric(vertical: 16),
                             backgroundColor: Colors.transparent,
                             shadowColor: Colors.transparent,
                             shape: RoundedRectangleBorder(
@@ -463,20 +449,20 @@ class _CategoryForgotPasswordScreenState
                             ),
                           ),
                           child: _isLoading
-                              ? const SizedBox(
+                              ? SizedBox(
                                   height: 20,
                                   width: 20,
                                   child: CircularProgressIndicator(
-                                    color: Colors.white,
+                                    color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
                                     strokeWidth: 2,
                                   ),
                                 )
-                              : const Text(
+                              : Text(
                                   'Verify Identity',
                                   style: TextStyle(
                                     fontSize: 16,
                                     fontWeight: FontWeight.bold,
-                                    color: Colors.white,
+                                    color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
                                   ),
                                 ),
                         ),
@@ -484,25 +470,25 @@ class _CategoryForgotPasswordScreenState
                     ],
                   ),
 
-                const SizedBox(height: 32),
+                SizedBox(height: 32),
                 Row(
                   children: [
-                    const Expanded(child: Divider(color: Colors.white12)),
+                    Expanded(child: Divider(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white12 : Colors.black12))),
                     Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      padding: EdgeInsets.symmetric(horizontal: 16),
                       child: Text(
                         'OR',
                         style: TextStyle(
-                          color: Colors.white54,
+                          color: (Theme.of(context).brightness == Brightness.dark ? Colors.white54 : Colors.black45),
                           fontSize: 12,
                           fontWeight: FontWeight.bold,
                         ),
                       ),
                     ),
-                    const Expanded(child: Divider(color: Colors.white12)),
+                    Expanded(child: Divider(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white12 : Colors.black12))),
                   ],
                 ),
-                const SizedBox(height: 32),
+                SizedBox(height: 32),
 
                 // Send OTP Button
                 Container(
@@ -517,7 +503,7 @@ class _CategoryForgotPasswordScreenState
                   child: ElevatedButton(
                     onPressed: _isLoading ? null : _sendOtp,
                     style: ElevatedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      padding: EdgeInsets.symmetric(vertical: 16),
                       backgroundColor: Colors.transparent,
                       shadowColor: Colors.transparent,
                       shape: RoundedRectangleBorder(
@@ -525,7 +511,7 @@ class _CategoryForgotPasswordScreenState
                       ),
                     ),
                     child: _isLoading
-                        ? const SizedBox(
+                        ? SizedBox(
                             height: 20,
                             width: 20,
                             child: CircularProgressIndicator(
@@ -533,7 +519,7 @@ class _CategoryForgotPasswordScreenState
                               strokeWidth: 2,
                             ),
                           )
-                        : const Text(
+                        : Text(
                             'Send Email OTP',
                             style: TextStyle(
                               fontSize: 16,
@@ -547,8 +533,8 @@ class _CategoryForgotPasswordScreenState
                 TextField(
                   controller: _otpController,
                   keyboardType: TextInputType.number,
-                  style: const TextStyle(
-                    color: Colors.white,
+                  style: TextStyle(
+                    color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
                     fontSize: 24,
                     letterSpacing: 8,
                     fontWeight: FontWeight.bold,
@@ -556,35 +542,35 @@ class _CategoryForgotPasswordScreenState
                   textAlign: TextAlign.center,
                   decoration: InputDecoration(
                     labelText: 'Enter 6-digit OTP',
-                    labelStyle: const TextStyle(
-                      color: Colors.white70,
+                    labelStyle: TextStyle(
+                      color: (Theme.of(context).brightness == Brightness.dark ? Colors.white70 : Colors.black54),
                       fontSize: 16,
                       letterSpacing: 0,
                     ),
-                    prefixIcon: const Icon(
+                    prefixIcon: Icon(
                       Icons.password_rounded,
                       color: Colors.greenAccent,
                     ),
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(16),
-                      borderSide: const BorderSide(color: Colors.white12),
+                      borderSide: BorderSide(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white12 : Colors.black12)),
                     ),
                     enabledBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(16),
-                      borderSide: const BorderSide(color: Colors.white12),
+                      borderSide: BorderSide(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white12 : Colors.black12)),
                     ),
                     focusedBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(16),
-                      borderSide: const BorderSide(
+                      borderSide: BorderSide(
                         color: Colors.greenAccent,
                         width: 2,
                       ),
                     ),
                     filled: true,
-                    fillColor: Colors.white.withOpacity(0.05),
+                    fillColor: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withOpacity(0.05),
                   ),
                 ),
-                const SizedBox(height: 24),
+                SizedBox(height: 24),
                 // Verify OTP Button
                 Container(
                   width: double.infinity,
@@ -597,14 +583,14 @@ class _CategoryForgotPasswordScreenState
                       BoxShadow(
                         color: Colors.green.withOpacity(0.3),
                         blurRadius: 8,
-                        offset: const Offset(0, 4),
+                        offset: Offset(0, 4),
                       ),
                     ],
                   ),
                   child: ElevatedButton(
                     onPressed: _isLoading ? null : _verifyOtp,
                     style: ElevatedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      padding: EdgeInsets.symmetric(vertical: 16),
                       backgroundColor: Colors.transparent,
                       shadowColor: Colors.transparent,
                       shape: RoundedRectangleBorder(
@@ -612,25 +598,25 @@ class _CategoryForgotPasswordScreenState
                       ),
                     ),
                     child: _isLoading
-                        ? const SizedBox(
+                        ? SizedBox(
                             height: 20,
                             width: 20,
                             child: CircularProgressIndicator(
-                              color: Colors.white,
+                              color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
                               strokeWidth: 2,
                             ),
                           )
-                        : const Text(
+                        : Text(
                             'Verify OTP',
                             style: TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.bold,
-                              color: Colors.white,
+                              color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
                             ),
                           ),
                   ),
                 ),
-                const SizedBox(height: 16),
+                SizedBox(height: 16),
                 TextButton(
                   onPressed: () {
                     setState(() {
@@ -639,18 +625,18 @@ class _CategoryForgotPasswordScreenState
                       _errorMessage = null;
                     });
                   },
-                  child: const Text(
+                  child: Text(
                     'Use a different verification method',
-                    style: TextStyle(color: Colors.white54),
+                    style: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white54 : Colors.black45)),
                   ),
                 ),
               ],
 
               if (_errorMessage != null)
                 Padding(
-                  padding: const EdgeInsets.only(top: 24),
+                  padding: EdgeInsets.only(top: 24),
                   child: Container(
-                    padding: const EdgeInsets.all(12),
+                    padding: EdgeInsets.all(12),
                     decoration: BoxDecoration(
                       color: Colors.red.withOpacity(0.1),
                       borderRadius: BorderRadius.circular(12),
@@ -669,7 +655,7 @@ class _CategoryForgotPasswordScreenState
             ] else ...[
               // Step 2: Set New Password
               Container(
-                padding: const EdgeInsets.all(16),
+                padding: EdgeInsets.all(16),
                 decoration: BoxDecoration(
                   color: Colors.green.withOpacity(0.1),
                   borderRadius: BorderRadius.circular(16),
@@ -694,43 +680,43 @@ class _CategoryForgotPasswordScreenState
                   ],
                 ),
               ),
-              const SizedBox(height: 32),
+              SizedBox(height: 32),
               TextField(
                 controller: _newPasswordController,
                 obscureText: true,
-                style: const TextStyle(color: Colors.white),
+                style: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87)),
                 decoration: InputDecoration(
                   labelText: 'New Category Password',
-                  labelStyle: const TextStyle(color: Colors.white70),
+                  labelStyle: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white70 : Colors.black54)),
                   hintText: 'Leave empty to remove lock',
-                  hintStyle: const TextStyle(color: Colors.white38),
-                  prefixIcon: const Icon(
+                  hintStyle: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white38 : Colors.black38)),
+                  prefixIcon: Icon(
                     Icons.key_rounded,
                     color: Colors.purpleAccent,
                   ),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(16),
-                    borderSide: const BorderSide(color: Colors.white12),
+                    borderSide: BorderSide(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white12 : Colors.black12)),
                   ),
                   enabledBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(16),
-                    borderSide: const BorderSide(color: Colors.white12),
+                    borderSide: BorderSide(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white12 : Colors.black12)),
                   ),
                   focusedBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(16),
-                    borderSide: const BorderSide(
+                    borderSide: BorderSide(
                       color: Colors.purpleAccent,
                       width: 2,
                     ),
                   ),
                   filled: true,
-                  fillColor: Colors.white.withOpacity(0.05),
+                  fillColor: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withOpacity(0.05),
                 ),
                 onChanged: (text) {
                   setState(() {});
                 },
               ),
-              const SizedBox(height: 32),
+              SizedBox(height: 32),
 
               // Set New Password Button
               Container(
@@ -744,14 +730,14 @@ class _CategoryForgotPasswordScreenState
                     BoxShadow(
                       color: Colors.purple.withOpacity(0.3),
                       blurRadius: 8,
-                      offset: const Offset(0, 4),
+                      offset: Offset(0, 4),
                     ),
                   ],
                 ),
                 child: ElevatedButton(
                   onPressed: _isLoading ? null : _updatePassword,
                   style: ElevatedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 16),
+                    padding: EdgeInsets.symmetric(vertical: 16),
                     backgroundColor: Colors.transparent,
                     shadowColor: Colors.transparent,
                     shape: RoundedRectangleBorder(
@@ -759,11 +745,11 @@ class _CategoryForgotPasswordScreenState
                     ),
                   ),
                   child: _isLoading
-                      ? const SizedBox(
+                      ? SizedBox(
                           height: 20,
                           width: 20,
                           child: CircularProgressIndicator(
-                            color: Colors.white,
+                            color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
                             strokeWidth: 2,
                           ),
                         )
@@ -771,10 +757,10 @@ class _CategoryForgotPasswordScreenState
                           _newPasswordController.text.isEmpty
                               ? 'Remove Lock'
                               : 'Set New Password',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.bold,
-                            color: Colors.white,
+                            color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
                           ),
                         ),
                 ),

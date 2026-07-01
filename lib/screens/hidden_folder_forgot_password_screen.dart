@@ -1,9 +1,9 @@
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:personalcloud/models/category_model.dart';
 import 'package:personalcloud/services/auth_service.dart';
 import 'package:personalcloud/services/firestore_service.dart';
+import 'package:personalcloud/widgets/enhanced_dialogs.dart';
 
 class HiddenFolderForgotPasswordScreen extends StatefulWidget {
   final CategoryModel category;
@@ -102,51 +102,12 @@ class _HiddenFolderForgotPasswordScreenState
       await _firestoreService.updateCategory(user!.uid, updatedCategory);
 
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(6),
-                  decoration: const BoxDecoration(
-                    color: Colors.white24,
-                    shape: BoxShape.circle,
-                  ),
-                  child: const Icon(
-                    Icons.check_circle_rounded,
-                    color: Colors.white,
-                    size: 20,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                const Expanded(
-                  child: Text(
-                    'Hidden Folder PIN Updated',
-                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-                  ),
-                ),
-              ],
-            ),
-            backgroundColor: Colors.green.shade600,
-            behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(14),
-            ),
-            margin: const EdgeInsets.all(16),
-            duration: const Duration(seconds: 2),
-          ),
-        );
+        EnhancedDialog.showSuccessSnackbar(context, 'Hidden Folder PIN Updated');
         Navigator.pop(context); // Close the screen
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Error: $e'),
-            backgroundColor: Colors.red.shade600,
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
+        EnhancedDialog.showErrorSnackbar(context, 'Error: $e');
       }
     } finally {
       if (mounted) {
@@ -160,21 +121,21 @@ class _HiddenFolderForgotPasswordScreenState
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF0F0F1A), // Deep navy dark background
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor, // Deep navy dark background
       appBar: AppBar(
-        title: const Text(
+        title: Text(
           'Reset Hidden Folder PIN',
-          style: TextStyle(color: Colors.white),
+          style: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87)),
         ),
         backgroundColor: Colors.transparent,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.close, color: Colors.white70),
+          icon: Icon(Icons.close, color: (Theme.of(context).brightness == Brightness.dark ? Colors.white70 : Colors.black54)),
           onPressed: () => Navigator.pop(context),
         ),
       ),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.all(24.0),
+        padding: EdgeInsets.all(24.0),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -190,7 +151,7 @@ class _HiddenFolderForgotPasswordScreenState
                   ),
                 ),
                 Container(
-                  padding: const EdgeInsets.all(24),
+                  padding: EdgeInsets.all(24),
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
                       colors: [Colors.amber.shade400, Colors.amber.shade700],
@@ -200,76 +161,76 @@ class _HiddenFolderForgotPasswordScreenState
                       BoxShadow(
                         color: Colors.amber.withOpacity(0.35),
                         blurRadius: 20,
-                        offset: const Offset(0, 10),
+                        offset: Offset(0, 10),
                       ),
                     ],
                   ),
-                  child: const Icon(
+                  child: Icon(
                     Icons.lock_reset_rounded,
                     size: 48,
-                    color: Colors.white,
+                    color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 24),
+            SizedBox(height: 24),
             Text(
               'Reset PIN for Hidden Folder in\n"${widget.category.title}"',
               textAlign: TextAlign.center,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 22,
                 fontWeight: FontWeight.bold,
-                color: Colors.white,
+                color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
               ),
             ),
-            const SizedBox(height: 12),
-            const Text(
+            SizedBox(height: 12),
+            Text(
               'Verify your identity to create a new PIN',
               textAlign: TextAlign.center,
-              style: TextStyle(color: Colors.white54, fontSize: 16),
+              style: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white54 : Colors.black45), fontSize: 16),
             ),
-            const SizedBox(height: 40),
+            SizedBox(height: 40),
 
             if (!_isVerified) ...[
               Container(
-                padding: const EdgeInsets.symmetric(
+                padding: EdgeInsets.symmetric(
                   horizontal: 20,
                   vertical: 16,
                 ),
                 decoration: BoxDecoration(
-                  color: Colors.white.withOpacity(0.04),
+                  color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withOpacity(0.04),
                   borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: Colors.white.withOpacity(0.08)),
+                  border: Border.all(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withOpacity(0.08)),
                 ),
                 child: Row(
                   children: [
                     Container(
-                      padding: const EdgeInsets.all(10),
+                      padding: EdgeInsets.all(10),
                       decoration: BoxDecoration(
                         color: Colors.blue.withOpacity(0.2),
                         shape: BoxShape.circle,
                       ),
-                      child: const Icon(
+                      child: Icon(
                         Icons.person_rounded,
                         size: 24,
                         color: Colors.blueAccent,
                       ),
                     ),
-                    const SizedBox(width: 16),
+                    SizedBox(width: 16),
                     Expanded(
                       child: Text(
                         user?.email ?? 'Unknown Email',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontWeight: FontWeight.w600,
                           fontSize: 16,
-                          color: Colors.white,
+                          color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
                         ),
                       ),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(height: 24),
+              SizedBox(height: 24),
 
               if (isGoogleAuth)
                 Container(
@@ -279,28 +240,28 @@ class _HiddenFolderForgotPasswordScreenState
                       BoxShadow(
                         color: Colors.blue.withOpacity(0.3),
                         blurRadius: 12,
-                        offset: const Offset(0, 6),
+                        offset: Offset(0, 6),
                       ),
                     ],
                   ),
                   child: ElevatedButton.icon(
                     onPressed: _isLoading ? null : _verifyIdentity,
-                    icon: const Icon(
+                    icon: Icon(
                       Icons.g_mobiledata,
                       size: 32,
-                      color: Colors.white,
+                      color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
                     ),
-                    label: const Text(
+                    label: Text(
                       'Verify with Google',
                       style: TextStyle(
-                        color: Colors.white,
+                        color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
                         fontSize: 16,
                         fontWeight: FontWeight.bold,
                       ),
                     ),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: Colors.blue.shade600,
-                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      padding: EdgeInsets.symmetric(vertical: 16),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(16),
                       ),
@@ -313,20 +274,20 @@ class _HiddenFolderForgotPasswordScreenState
                     TextField(
                       controller: _checkPasswordController,
                       obscureText: _obscurePassword,
-                      style: const TextStyle(color: Colors.white),
+                      style: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87)),
                       decoration: InputDecoration(
                         labelText: 'Account Password',
-                        labelStyle: const TextStyle(color: Colors.white60),
+                        labelStyle: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white60 : Colors.black54)),
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(16),
                           borderSide: BorderSide(
-                            color: Colors.white.withOpacity(0.1),
+                            color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withOpacity(0.1),
                           ),
                         ),
                         enabledBorder: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(16),
                           borderSide: BorderSide(
-                            color: Colors.white.withOpacity(0.1),
+                            color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withOpacity(0.1),
                           ),
                         ),
                         focusedBorder: OutlineInputBorder(
@@ -336,26 +297,26 @@ class _HiddenFolderForgotPasswordScreenState
                             width: 2,
                           ),
                         ),
-                        prefixIcon: const Icon(
+                        prefixIcon: Icon(
                           Icons.lock_outline_rounded,
-                          color: Colors.white54,
+                          color: (Theme.of(context).brightness == Brightness.dark ? Colors.white54 : Colors.black45),
                         ),
                         suffixIcon: IconButton(
                           icon: Icon(
                             _obscurePassword
                                 ? Icons.visibility_off
                                 : Icons.visibility,
-                            color: Colors.white54,
+                            color: (Theme.of(context).brightness == Brightness.dark ? Colors.white54 : Colors.black45),
                           ),
                           onPressed: () => setState(
                             () => _obscurePassword = !_obscurePassword,
                           ),
                         ),
                         filled: true,
-                        fillColor: Colors.white.withOpacity(0.04),
+                        fillColor: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withOpacity(0.04),
                       ),
                     ),
-                    const SizedBox(height: 24),
+                    SizedBox(height: 24),
                     SizedBox(
                       width: double.infinity,
                       child: Container(
@@ -366,16 +327,16 @@ class _HiddenFolderForgotPasswordScreenState
                               BoxShadow(
                                 color: Colors.blue.withOpacity(0.3),
                                 blurRadius: 12,
-                                offset: const Offset(0, 6),
+                                offset: Offset(0, 6),
                               ),
                           ],
                         ),
                         child: ElevatedButton(
                           onPressed: _isLoading ? null : _verifyIdentity,
                           style: ElevatedButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(vertical: 16),
+                            padding: EdgeInsets.symmetric(vertical: 16),
                             backgroundColor: Colors.blue.shade600,
-                            disabledBackgroundColor: Colors.white.withOpacity(
+                            disabledBackgroundColor: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withOpacity(
                               0.1,
                             ),
                             shape: RoundedRectangleBorder(
@@ -383,18 +344,18 @@ class _HiddenFolderForgotPasswordScreenState
                             ),
                           ),
                           child: _isLoading
-                              ? const SizedBox(
+                              ? SizedBox(
                                   height: 24,
                                   width: 24,
                                   child: CircularProgressIndicator(
-                                    color: Colors.white,
+                                    color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
                                     strokeWidth: 2,
                                   ),
                                 )
-                              : const Text(
+                              : Text(
                                   'Verify Identity',
                                   style: TextStyle(
-                                    color: Colors.white,
+                                    color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
                                     fontSize: 16,
                                     fontWeight: FontWeight.bold,
                                   ),
@@ -407,9 +368,9 @@ class _HiddenFolderForgotPasswordScreenState
 
               if (_errorMessage != null)
                 Padding(
-                  padding: const EdgeInsets.only(top: 24),
+                  padding: EdgeInsets.only(top: 24),
                   child: Container(
-                    padding: const EdgeInsets.all(16),
+                    padding: EdgeInsets.all(16),
                     decoration: BoxDecoration(
                       color: Colors.red.withOpacity(0.1),
                       borderRadius: BorderRadius.circular(12),
@@ -422,7 +383,7 @@ class _HiddenFolderForgotPasswordScreenState
                           color: Colors.red.shade400,
                           size: 24,
                         ),
-                        const SizedBox(width: 12),
+                        SizedBox(width: 12),
                         Expanded(
                           child: Text(
                             _errorMessage!,
@@ -439,7 +400,7 @@ class _HiddenFolderForgotPasswordScreenState
             ] else ...[
               // Step 2: Set New PIN
               Container(
-                padding: const EdgeInsets.all(20),
+                padding: EdgeInsets.all(20),
                 decoration: BoxDecoration(
                   color: Colors.green.withOpacity(0.1),
                   borderRadius: BorderRadius.circular(16),
@@ -448,7 +409,7 @@ class _HiddenFolderForgotPasswordScreenState
                 child: Row(
                   children: [
                     Container(
-                      padding: const EdgeInsets.all(8),
+                      padding: EdgeInsets.all(8),
                       decoration: BoxDecoration(
                         color: Colors.green.withOpacity(0.2),
                         shape: BoxShape.circle,
@@ -458,7 +419,7 @@ class _HiddenFolderForgotPasswordScreenState
                         color: Colors.green.shade400,
                       ),
                     ),
-                    const SizedBox(width: 16),
+                    SizedBox(width: 16),
                     Text(
                       'Identity Verified Successfully!',
                       style: TextStyle(
@@ -470,7 +431,7 @@ class _HiddenFolderForgotPasswordScreenState
                   ],
                 ),
               ),
-              const SizedBox(height: 32),
+              SizedBox(height: 32),
 
               TextField(
                 controller: _newPinController,
@@ -478,35 +439,35 @@ class _HiddenFolderForgotPasswordScreenState
                 autofocus: true,
                 keyboardType: TextInputType.number,
                 maxLength: 6,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 32,
                   letterSpacing: 16,
                   fontWeight: FontWeight.bold,
-                  color: Colors.white,
+                  color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
                 ),
                 textAlign: TextAlign.center,
                 decoration: InputDecoration(
                   labelText: 'New PIN',
-                  labelStyle: const TextStyle(
-                    color: Colors.white60,
+                  labelStyle: TextStyle(
+                    color: (Theme.of(context).brightness == Brightness.dark ? Colors.white60 : Colors.black54),
                     fontSize: 16,
                     letterSpacing: 0,
                   ),
                   hintText: '••••••',
-                  hintStyle: const TextStyle(
-                    color: Colors.white24,
+                  hintStyle: TextStyle(
+                    color: (Theme.of(context).brightness == Brightness.dark ? Colors.white24 : Colors.black12),
                     letterSpacing: 16,
                   ),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(16),
                     borderSide: BorderSide(
-                      color: Colors.white.withOpacity(0.1),
+                      color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withOpacity(0.1),
                     ),
                   ),
                   enabledBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(16),
                     borderSide: BorderSide(
-                      color: Colors.white.withOpacity(0.1),
+                      color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withOpacity(0.1),
                     ),
                   ),
                   focusedBorder: OutlineInputBorder(
@@ -522,8 +483,8 @@ class _HiddenFolderForgotPasswordScreenState
                   ),
                   counterText: "",
                   filled: true,
-                  fillColor: Colors.white.withOpacity(0.04),
-                  contentPadding: const EdgeInsets.symmetric(vertical: 24),
+                  fillColor: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withOpacity(0.04),
+                  contentPadding: EdgeInsets.symmetric(vertical: 24),
                 ),
                 onChanged: (value) {
                   if (value.isNotEmpty &&
@@ -538,10 +499,10 @@ class _HiddenFolderForgotPasswordScreenState
                   }
                 },
               ),
-              const SizedBox(height: 12),
+              SizedBox(height: 12),
 
               Container(
-                padding: const EdgeInsets.all(12),
+                padding: EdgeInsets.all(12),
                 decoration: BoxDecoration(
                   color: Colors.amber.withOpacity(0.1),
                   borderRadius: BorderRadius.circular(12),
@@ -554,7 +515,7 @@ class _HiddenFolderForgotPasswordScreenState
                       size: 18,
                       color: Colors.amber.shade500,
                     ),
-                    const SizedBox(width: 10),
+                    SizedBox(width: 10),
                     Expanded(
                       child: Text(
                         "Enter a 4-6 digit numeric PIN. Only numbers are allowed.",
@@ -569,7 +530,7 @@ class _HiddenFolderForgotPasswordScreenState
                 ),
               ),
 
-              const SizedBox(height: 32),
+              SizedBox(height: 32),
               SizedBox(
                 width: double.infinity,
                 child: Container(
@@ -580,33 +541,33 @@ class _HiddenFolderForgotPasswordScreenState
                         BoxShadow(
                           color: Colors.amber.withOpacity(0.3),
                           blurRadius: 12,
-                          offset: const Offset(0, 6),
+                          offset: Offset(0, 6),
                         ),
                     ],
                   ),
                   child: ElevatedButton(
                     onPressed: _isLoading ? null : _updatePin,
                     style: ElevatedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      padding: EdgeInsets.symmetric(vertical: 16),
                       backgroundColor: Colors.amber.shade600,
-                      disabledBackgroundColor: Colors.white.withOpacity(0.1),
+                      disabledBackgroundColor: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withOpacity(0.1),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(16),
                       ),
                     ),
                     child: _isLoading
-                        ? const SizedBox(
+                        ? SizedBox(
                             height: 24,
                             width: 24,
                             child: CircularProgressIndicator(
-                              color: Colors.white,
+                              color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
                               strokeWidth: 2,
                             ),
                           )
-                        : const Text(
+                        : Text(
                             'Set New PIN',
                             style: TextStyle(
-                              color: Colors.white,
+                              color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
                               fontSize: 16,
                               fontWeight: FontWeight.bold,
                             ),
@@ -616,9 +577,9 @@ class _HiddenFolderForgotPasswordScreenState
               ),
               if (_errorMessage != null)
                 Padding(
-                  padding: const EdgeInsets.only(top: 24),
+                  padding: EdgeInsets.only(top: 24),
                   child: Container(
-                    padding: const EdgeInsets.all(16),
+                    padding: EdgeInsets.all(16),
                     decoration: BoxDecoration(
                       color: Colors.red.withOpacity(0.1),
                       borderRadius: BorderRadius.circular(12),
@@ -631,7 +592,7 @@ class _HiddenFolderForgotPasswordScreenState
                           color: Colors.red.shade400,
                           size: 24,
                         ),
-                        const SizedBox(width: 12),
+                        SizedBox(width: 12),
                         Expanded(
                           child: Text(
                             _errorMessage!,

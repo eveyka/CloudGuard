@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:personalcloud/widgets/enhanced_dialogs.dart';
 import 'package:razorpay_flutter/razorpay_flutter.dart';
 import 'package:personalcloud/services/firestore_service.dart';
 import 'package:personalcloud/services/auth_service.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:personalcloud/widgets/scale_tap.dart';
 
 class PurchaseStorageScreen extends StatefulWidget {
   const PurchaseStorageScreen({super.key});
@@ -103,28 +105,9 @@ class _PurchaseStorageScreenState extends State<PurchaseStorageScreen> {
         _couponError = '';
       });
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Row(
-              children: [
-                const Icon(
-                  Icons.check_circle_rounded,
-                  color: Colors.white,
-                  size: 20,
-                ),
-                const SizedBox(width: 10),
-                Text(
-                  '${couponData['discount']}% discount applied!',
-                  style: const TextStyle(color: Colors.white),
-                ),
-              ],
-            ),
-            backgroundColor: const Color(0xFF1DB954),
-            behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-          ),
+        EnhancedDialog.showSuccessSnackbar(
+          context,
+          '${couponData['discount']}% discount applied!',
         );
       }
     } else {
@@ -144,15 +127,9 @@ class _PurchaseStorageScreenState extends State<PurchaseStorageScreen> {
 
       if (mounted) {
         setState(() => _isProcessing = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Storage upgraded by $gb GB successfully!'),
-            backgroundColor: Colors.green,
-            behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-          ),
+        EnhancedDialog.showSuccessSnackbar(
+          context,
+          'Storage upgraded by $gb GB successfully!',
         );
         Navigator.pop(context);
       }
@@ -162,15 +139,9 @@ class _PurchaseStorageScreenState extends State<PurchaseStorageScreen> {
   void _handlePaymentError(PaymentFailureResponse response) {
     if (mounted) {
       setState(() => _isProcessing = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Payment failed: ${response.message}'),
-          backgroundColor: Colors.redAccent,
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
-        ),
+      EnhancedDialog.showErrorSnackbar(
+        context,
+        'Payment failed: ${response.message}',
       );
     }
   }
@@ -179,11 +150,9 @@ class _PurchaseStorageScreenState extends State<PurchaseStorageScreen> {
 
   void _startPayment() {
     if (_selectedPlan == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please select a storage plan first'),
-          backgroundColor: Colors.orange,
-        ),
+      EnhancedDialog.showErrorSnackbar(
+        context,
+        'Please select a storage plan first',
       );
       return;
     }
@@ -218,147 +187,203 @@ class _PurchaseStorageScreenState extends State<PurchaseStorageScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Scaffold(
-      backgroundColor: const Color(0xFF0F0F1A),
-      body: CustomScrollView(
-        slivers: [
-          // Custom SliverAppBar with gradient
-          SliverAppBar(
-            expandedHeight: 200,
-            pinned: true,
-            elevation: 0,
-            backgroundColor: Colors.blue.shade800,
-            leading: GestureDetector(
-              onTap: () => Navigator.pop(context),
-              child: Container(
-                margin: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: Colors.white.withOpacity(0.15),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: const Icon(
-                  Icons.arrow_back_ios_new_rounded,
-                  color: Colors.white,
-                  size: 18,
+      backgroundColor: isDark ? const Color(0xFF020617) : Theme.of(context).scaffoldBackgroundColor,
+      body: SafeArea(
+        top: false,
+        child: Column(
+          children: [
+            _buildHeader(),
+            Expanded(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // Storage Plans Section
+                    _sectionTitle('Choose a Plan', Icons.storage_rounded, const Color(0xFF007DFF)),
+                    const SizedBox(height: 12),
+                    _buildPlansList(),
+
+                    const SizedBox(height: 28),
+
+                    // Billing Toggle
+                    _sectionTitle('Billing Cycle', Icons.calendar_month_rounded, const Color(0xFF007DFF)),
+                    const SizedBox(height: 12),
+                    _buildBillingToggle(),
+
+                    // Coupon
+                    if (_offersAllowed) ...[
+                      const SizedBox(height: 28),
+                      _sectionTitle('Have a Coupon?', Icons.local_offer_rounded, const Color(0xFF8B5CF6)),
+                      const SizedBox(height: 12),
+                      _buildCouponField(),
+                    ],
+
+                    const SizedBox(height: 28),
+
+                    // Price Summary
+                    if (_selectedPlan != null) ...[
+                      _buildPriceSummary(),
+                      const SizedBox(height: 24),
+                    ],
+
+                    _buildPurchaseButton(),
+                  ],
                 ),
               ),
             ),
-            flexibleSpace: FlexibleSpaceBar(
-              background: Container(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [Colors.blue.shade600, Colors.blue.shade900],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildHeader() {
+    return Container(
+      width: double.infinity,
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [
+            Color(0xFF030712),
+            Color(0xFF0B1534),
+          ],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: const BorderRadius.vertical(
+          bottom: Radius.circular(32),
+        ),
+        border: Border.all(
+          color: Colors.white.withOpacity(0.04),
+          width: 1,
+        ),
+      ),
+      padding: EdgeInsets.fromLTRB(
+        20,
+        MediaQuery.of(context).padding.top + 16,
+        20,
+        24,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Back button
+          GestureDetector(
+            onTap: () => Navigator.pop(context),
+            child: Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: Colors.white.withOpacity(0.05),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: Colors.white.withOpacity(0.12),
+                  width: 1.2,
                 ),
-                child: SafeArea(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(24, 60, 24, 20),
-                    child: Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(14),
-                          decoration: BoxDecoration(
-                            color: Colors.white.withOpacity(0.15),
-                            shape: BoxShape.circle,
-                          ),
-                          child: const Icon(
-                            Icons.cloud_upload_rounded,
-                            color: Colors.white,
-                            size: 32,
-                          ),
-                        ),
-                        const SizedBox(width: 16),
-                        Expanded(
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text(
-                                'Upgrade Storage',
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 22,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                'Choose a plan that works for you',
-                                style: TextStyle(
-                                  color: Colors.white.withOpacity(0.75),
-                                  fontSize: 13,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
+              ),
+              child: const Icon(
+                Icons.chevron_left_rounded,
+                color: Colors.white,
+                size: 20,
               ),
             ),
           ),
-
-          // Body
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.all(20),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // Storage Plans Section
-                  _sectionTitle('Choose a Plan', Icons.storage_rounded),
-                  const SizedBox(height: 12),
-                  _buildPlansList(),
-
-                  const SizedBox(height: 28),
-
-                  // Billing Toggle
-                  _sectionTitle('Billing Cycle', Icons.calendar_month_rounded),
-                  const SizedBox(height: 12),
-                  _buildBillingToggle(),
-
-                  // Coupon
-                  if (_offersAllowed) ...[
-                    const SizedBox(height: 28),
-                    _sectionTitle('Have a Coupon?', Icons.local_offer_rounded),
-                    const SizedBox(height: 12),
-                    _buildCouponField(),
+          const SizedBox(height: 24),
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Upgrade Storage',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 24,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      'Choose a plan that works for you',
+                      style: TextStyle(
+                        color: Colors.white.withOpacity(0.6),
+                        fontSize: 13.5,
+                      ),
+                    ),
                   ],
-
-                  const SizedBox(height: 28),
-
-                  // Price Summary
-                  if (_selectedPlan != null) ...[
-                    _buildPriceSummary(),
-                    const SizedBox(height: 24),
-                  ],
-
-                  _buildPurchaseButton(),
-                  const SizedBox(height: 32),
-                ],
+                ),
               ),
-            ),
+              // Cloud upload graphic
+              SizedBox(
+                width: 100,
+                height: 70,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    // Blue glow
+                    Container(
+                      width: 60,
+                      height: 60,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        boxShadow: [
+                          BoxShadow(
+                            color: const Color(0xFF007DFF).withOpacity(0.35),
+                            blurRadius: 28,
+                            spreadRadius: 8,
+                          ),
+                        ],
+                      ),
+                    ),
+                    // Cloud icon
+                    const Icon(
+                      Icons.cloud_rounded,
+                      color: Color(0xFF0080FF),
+                      size: 78,
+                    ),
+                    // Arrow icon inside cloud
+                    const Padding(
+                      padding: EdgeInsets.only(top: 8.0),
+                      child: Icon(
+                        Icons.arrow_upward_rounded,
+                        color: Colors.white,
+                        size: 26,
+                      ),
+                    ),
+                    // Sparkle icons
+                    const Positioned(
+                      top: 4,
+                      right: 12,
+                      child: Icon(
+                        Icons.star_rounded,
+                        color: Colors.cyanAccent,
+                        size: 8,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
         ],
       ),
     );
   }
 
-  Widget _sectionTitle(String title, IconData icon) {
+  Widget _sectionTitle(String title, IconData icon, Color iconColor) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Row(
       children: [
-        Icon(icon, color: Colors.blueAccent, size: 20),
+        Icon(icon, color: iconColor, size: 20),
         const SizedBox(width: 8),
         Text(
           title,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 17,
             fontWeight: FontWeight.bold,
-            color: Colors.white,
+            color: isDark ? Colors.white : Colors.black87,
           ),
         ),
       ],
@@ -366,6 +391,7 @@ class _PurchaseStorageScreenState extends State<PurchaseStorageScreen> {
   }
 
   Widget _buildPlansList() {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return StreamBuilder<QuerySnapshot>(
       stream: FirebaseFirestore.instance
           .collection('storage_plans')
@@ -374,13 +400,10 @@ class _PurchaseStorageScreenState extends State<PurchaseStorageScreen> {
           .snapshots(),
       builder: (context, snapshot) {
         if (snapshot.hasError) {
-          debugPrint(
-            'Firestore read error on storage_plans: ${snapshot.error}',
-          );
           return _buildNoPlansFallback();
         }
 
-        if (snapshot.connectionState == ConnectionState.waiting) {
+        if (snapshot.connectionState == ConnectionState.waiting && !snapshot.hasData) {
           return const Center(
             child: Padding(
               padding: EdgeInsets.all(20),
@@ -404,6 +427,24 @@ class _PurchaseStorageScreenState extends State<PurchaseStorageScreen> {
             final yearly = (plan['yearlyPrice'] ?? 0).toDouble();
             final displayPrice = _isMonthly ? monthly : yearly;
 
+            // Custom gradients and icons based on GB sizes (matching mockup)
+            Color startColor;
+            Color endColor;
+            IconData planIcon;
+            if (gb <= 2) {
+              startColor = const Color(0xFF0052FF);
+              endColor = const Color(0xFF00C0FF);
+              planIcon = Icons.storage_rounded;
+            } else if (gb <= 15) {
+              startColor = const Color(0xFF8B5CF6);
+              endColor = const Color(0xFFC084FC);
+              planIcon = Icons.dns_rounded;
+            } else {
+              startColor = const Color(0xFF0EA5E9);
+              endColor = const Color(0xFF14B8A6);
+              planIcon = Icons.cloud_rounded;
+            }
+
             return GestureDetector(
               onTap: () {
                 setState(() {
@@ -413,110 +454,118 @@ class _PurchaseStorageScreenState extends State<PurchaseStorageScreen> {
                   _couponError = '';
                 });
               },
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 250),
-                margin: const EdgeInsets.only(bottom: 12),
-                padding: const EdgeInsets.all(18),
-                decoration: BoxDecoration(
-                  color: isSelected
-                      ? Colors.blue.withOpacity(0.15)
-                      : Colors.white.withOpacity(0.04),
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(
-                    color: isSelected ? Colors.blueAccent : Colors.white12,
-                    width: isSelected ? 2 : 1,
-                  ),
-                  boxShadow: isSelected
-                      ? [
-                          BoxShadow(
-                            color: Colors.blueAccent.withOpacity(0.2),
-                            blurRadius: 16,
-                            offset: const Offset(0, 6),
-                          ),
-                        ]
-                      : [
-                          BoxShadow(
-                            color: Colors.black.withOpacity(0.2),
-                            blurRadius: 8,
-                            offset: const Offset(0, 2),
-                          ),
-                        ],
-                ),
-                child: Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  AnimatedContainer(
+                    duration: const Duration(milliseconds: 250),
+                    margin: const EdgeInsets.only(bottom: 12),
+                    padding: const EdgeInsets.all(18),
+                    decoration: BoxDecoration(
+                      color: isDark ? const Color(0xFF090E20).withOpacity(0.6) : Colors.white,
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(
                         color: isSelected
-                            ? Colors.blueAccent.withOpacity(0.2)
-                            : Colors.white.withOpacity(0.05),
-                        borderRadius: BorderRadius.circular(12),
+                            ? const Color(0xFF007DFF)
+                            : (isDark ? Colors.white10 : Colors.black12),
+                        width: isSelected ? 1.8 : 1,
                       ),
-                      child: Icon(
-                        gb <= 10
-                            ? Icons.storage_rounded
-                            : gb <= 50
-                            ? Icons.cloud_rounded
-                            : Icons.cloud_done_rounded,
-                        color: isSelected ? Colors.white : Colors.blue.shade700,
-                        size: 24,
-                      ),
+                      boxShadow: isSelected
+                          ? [
+                              BoxShadow(
+                                color: const Color(0xFF007DFF).withOpacity(0.18),
+                                blurRadius: 16,
+                                offset: const Offset(0, 6),
+                              ),
+                            ]
+                          : [],
                     ),
-                    const SizedBox(width: 16),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            plan['name'] ?? '$gb GB Plan',
-                            style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.bold,
-                              color: Colors.white,
-                            ),
-                          ),
-                          const SizedBox(height: 3),
-                          Text(
-                            '$gb GB Storage',
-                            style: TextStyle(
-                              fontSize: 13,
-                              color: Colors.white60,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.end,
+                    child: Row(
                       children: [
-                        Text(
-                          '₹${displayPrice.toStringAsFixed(0)}',
-                          style: TextStyle(
-                            fontSize: 20,
-                            fontWeight: FontWeight.bold,
-                            color: isSelected
-                                ? Colors.blueAccent
-                                : Colors.white,
+                        // Left Icon Container
+                        Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              colors: [startColor, endColor],
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                            ),
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: Icon(
+                            planIcon,
+                            color: Colors.white,
+                            size: 22,
                           ),
                         ),
-                        Text(
-                          _isMonthly ? '/month' : '/year',
-                          style: TextStyle(fontSize: 12, color: Colors.white38),
+                        const SizedBox(width: 16),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                plan['name'] ?? '$gb GB Plan',
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.bold,
+                                  color: isDark ? Colors.white : Colors.black87,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                '$gb GB Storage',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  color: isDark ? Colors.white54 : Colors.black45,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Text(
+                              '₹${displayPrice.toStringAsFixed(0)}',
+                              style: TextStyle(
+                                  fontSize: 20,
+                                  fontWeight: FontWeight.bold,
+                                  color: isDark ? Colors.white : Colors.black87),
+                            ),
+                            Text(
+                              _isMonthly ? '/month' : '/year',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: isDark ? Colors.white30 : Colors.black38,
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                     ),
-                    if (isSelected) ...[
-                      const SizedBox(width: 10),
-                      const Icon(
-                        Icons.check_circle_rounded,
-                        color: Colors.white,
-                        size: 22,
+                  ),
+                  // Checkmark bubble (floating on border)
+                  if (isSelected)
+                    Positioned(
+                      top: -6,
+                      right: -6,
+                      child: Container(
+                        padding: const EdgeInsets.all(4),
+                        decoration: const BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: Color(0xFF007DFF),
+                        ),
+                        child: const Icon(
+                          Icons.check,
+                          color: Colors.white,
+                          size: 14,
+                        ),
                       ),
-                    ],
-                  ],
-                ),
+                    ),
+                ],
               ),
-            ).animate().fadeIn(delay: (entry.key * 80).ms).slideX(begin: 0.08);
+            );
           }).toList(),
         );
       },
@@ -524,30 +573,31 @@ class _PurchaseStorageScreenState extends State<PurchaseStorageScreen> {
   }
 
   Widget _buildNoPlansFallback() {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Container(
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.04),
+        color: isDark ? const Color(0xFF090E20).withOpacity(0.6) : Colors.black.withOpacity(0.04),
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: Colors.white12),
+        border: Border.all(color: isDark ? Colors.white10 : Colors.black12),
       ),
       child: Column(
         children: [
           Icon(Icons.storage_rounded, color: Colors.blue.shade100, size: 52),
           const SizedBox(height: 12),
-          const Text(
+          Text(
             'No Plans Available',
             style: TextStyle(
               fontSize: 16,
               fontWeight: FontWeight.bold,
-              color: Colors.white,
+              color: isDark ? Colors.white : Colors.black87,
             ),
           ),
           const SizedBox(height: 6),
           Text(
             'Admin has not set up any storage plans yet.\nPlease check back later.',
             textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 13, color: Colors.white60),
+            style: TextStyle(fontSize: 13, color: isDark ? Colors.white60 : Colors.black54),
           ),
         ],
       ),
@@ -555,65 +605,107 @@ class _PurchaseStorageScreenState extends State<PurchaseStorageScreen> {
   }
 
   Widget _buildBillingToggle() {
-    return Row(
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _buildToggleItem('Monthly', _isMonthly, () {
-          setState(() {
-            _isMonthly = true;
-            _appliedCoupon = null;
-            _couponController.clear();
-            _couponError = '';
-          });
-        }),
-        const SizedBox(width: 12),
-        _buildToggleItem('Yearly  (Save ~60%)', !_isMonthly, () {
-          setState(() {
-            _isMonthly = false;
-            _appliedCoupon = null;
-            _couponController.clear();
-            _couponError = '';
-          });
-        }),
+        Container(
+          padding: const EdgeInsets.all(4),
+          decoration: BoxDecoration(
+            color: isDark ? const Color(0xFF090E20).withOpacity(0.6) : Colors.black.withOpacity(0.04),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: isDark ? Colors.white.withOpacity(0.05) : Colors.black.withOpacity(0.05),
+              width: 1.2,
+            ),
+          ),
+          child: Row(
+            children: [
+              _buildToggleItem('Monthly', _isMonthly),
+              const SizedBox(width: 8),
+              _buildToggleItem('Yearly  (Save ~60%)', !_isMonthly),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        // Yearly savings coupon tag chip
+        Center(
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            decoration: BoxDecoration(
+              color: const Color(0xFF007DFF).withOpacity(0.06),
+              border: Border.all(
+                color: const Color(0xFF007DFF).withOpacity(0.12),
+                width: 1.2,
+              ),
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: const Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.local_offer_rounded,
+                  color: Color(0xFF007DFF),
+                  size: 14,
+                ),
+                SizedBox(width: 8),
+                Text(
+                  'Save more with yearly billing',
+                  style: TextStyle(
+                    color: Color(0xFF007DFF),
+                    fontWeight: FontWeight.w600,
+                    fontSize: 12,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
       ],
-    ).animate().fadeIn(delay: 200.ms);
+    );
   }
 
-  Widget _buildToggleItem(String label, bool isSelected, VoidCallback onTap) {
+  Widget _buildToggleItem(String label, bool isSelected) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Expanded(
       child: GestureDetector(
-        onTap: onTap,
+        onTap: () {
+          setState(() {
+            _isMonthly = (label == 'Monthly');
+            _appliedCoupon = null;
+            _couponController.clear();
+            _couponError = '';
+          });
+        },
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 200),
-          padding: const EdgeInsets.symmetric(vertical: 14),
+          padding: const EdgeInsets.symmetric(vertical: 12),
           decoration: BoxDecoration(
             gradient: isSelected
-                ? LinearGradient(
-                    colors: [Colors.blue.shade600, Colors.blue.shade800],
+                ? const LinearGradient(
+                    colors: [Color(0xFF0052FF), Color(0xFF008CFF)],
                   )
                 : null,
-            color: isSelected ? null : Colors.white.withOpacity(0.04),
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(
-              color: isSelected ? Colors.blueAccent : Colors.white12,
-            ),
+            borderRadius: BorderRadius.circular(16),
             boxShadow: isSelected
                 ? [
                     BoxShadow(
-                      color: Colors.blue.withOpacity(0.25),
+                      color: const Color(0xFF0052FF).withOpacity(0.3),
                       blurRadius: 10,
                       offset: const Offset(0, 4),
                     ),
                   ]
-                : null,
+                : [],
           ),
           child: Center(
             child: Text(
               label,
-              textAlign: TextAlign.center,
               style: TextStyle(
                 fontWeight: FontWeight.bold,
-                color: isSelected ? Colors.white : Colors.white60,
                 fontSize: 13,
+                color: isSelected
+                    ? Colors.white
+                    : (isDark ? Colors.white60 : Colors.black54),
               ),
             ),
           ),
@@ -623,25 +715,19 @@ class _PurchaseStorageScreenState extends State<PurchaseStorageScreen> {
   }
 
   Widget _buildCouponField() {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.04),
-        borderRadius: BorderRadius.circular(16),
+        color: isDark ? const Color(0xFF090E20).withOpacity(0.6) : Colors.black.withOpacity(0.04),
+        borderRadius: BorderRadius.circular(18),
         border: Border.all(
           color: _appliedCoupon != null
               ? Colors.green.shade400
               : _couponError.isNotEmpty
-              ? Colors.redAccent
-              : Colors.white12,
-          width: _appliedCoupon != null || _couponError.isNotEmpty ? 1.5 : 1,
+                  ? Colors.redAccent
+                  : (isDark ? Colors.white.withOpacity(0.05) : Colors.black.withOpacity(0.05)),
+          width: 1.2,
         ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.04),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
       ),
       child: Column(
         children: [
@@ -650,30 +736,24 @@ class _PurchaseStorageScreenState extends State<PurchaseStorageScreen> {
             child: Row(
               children: [
                 Icon(
-                  _appliedCoupon != null
-                      ? Icons.check_circle_rounded
-                      : Icons.confirmation_num_outlined,
-                  color: _appliedCoupon != null
-                      ? Colors.green
-                      : Colors.grey.shade400,
+                  Icons.confirmation_number_rounded,
+                  color: isDark ? Colors.white30 : Colors.black38,
                   size: 20,
                 ),
-                const SizedBox(width: 10),
+                const SizedBox(width: 12),
                 Expanded(
                   child: TextField(
                     controller: _couponController,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontWeight: FontWeight.bold,
                       fontSize: 15,
-                      color: Colors.white,
-                      letterSpacing: 1.2,
+                      color: isDark ? Colors.white : Colors.black87,
                     ),
                     decoration: InputDecoration(
                       hintText: 'Enter Coupon Code',
                       hintStyle: TextStyle(
-                        color: Colors.white38,
+                        color: isDark ? Colors.white30 : Colors.black38,
                         fontWeight: FontWeight.normal,
-                        letterSpacing: 0,
                       ),
                       border: InputBorder.none,
                     ),
@@ -690,13 +770,13 @@ class _PurchaseStorageScreenState extends State<PurchaseStorageScreen> {
                 ),
                 TextButton(
                   onPressed: _applyCoupon,
-                  style: TextButton.styleFrom(
-                    foregroundColor: Colors.blueAccent,
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                  ),
                   child: const Text(
                     'Apply',
-                    style: TextStyle(fontWeight: FontWeight.bold),
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      color: Color(0xFF8B5CF6),
+                      fontSize: 15,
+                    ),
                   ),
                 ),
               ],
@@ -705,7 +785,7 @@ class _PurchaseStorageScreenState extends State<PurchaseStorageScreen> {
           if (_couponError.isNotEmpty)
             Container(
               width: double.infinity,
-              padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
               child: Text(
                 _couponError,
                 style: const TextStyle(color: Colors.redAccent, fontSize: 12),
@@ -714,7 +794,7 @@ class _PurchaseStorageScreenState extends State<PurchaseStorageScreen> {
           if (_appliedCoupon != null)
             Container(
               width: double.infinity,
-              padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
               child: Text(
                 '${_appliedCoupon!['discount']}% discount applied 🎉',
                 style: const TextStyle(
@@ -726,17 +806,18 @@ class _PurchaseStorageScreenState extends State<PurchaseStorageScreen> {
             ),
         ],
       ),
-    ).animate().fadeIn(delay: 300.ms);
+    );
   }
 
   Widget _buildPriceSummary() {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final gb = _selectedPlan!['storageGB'] ?? 0;
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.04),
+        color: isDark ? const Color(0xFF090E20).withOpacity(0.6) : Colors.black.withOpacity(0.04),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: Colors.white12),
+        border: Border.all(color: isDark ? Colors.white10 : Colors.black12),
         boxShadow: [
           BoxShadow(
             color: Colors.blue.withOpacity(0.06),
@@ -749,18 +830,18 @@ class _PurchaseStorageScreenState extends State<PurchaseStorageScreen> {
         children: [
           Row(
             children: [
-              Icon(
+              const Icon(
                 Icons.receipt_long_rounded,
                 color: Colors.blueAccent,
                 size: 20,
               ),
               const SizedBox(width: 8),
-              const Text(
+              Text(
                 'Price Summary',
                 style: TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.bold,
-                  color: Colors.white,
+                  color: isDark ? Colors.white : Colors.black87,
                 ),
               ),
             ],
@@ -782,24 +863,24 @@ class _PurchaseStorageScreenState extends State<PurchaseStorageScreen> {
               valueColor: Colors.green,
             ),
           ],
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 14),
-            child: Divider(height: 1, color: Colors.white12),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 14),
+            child: Divider(height: 1, color: isDark ? Colors.white10 : Colors.black12),
           ),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text(
+              Text(
                 'Total',
                 style: TextStyle(
                   fontSize: 17,
                   fontWeight: FontWeight.bold,
-                  color: Colors.white,
+                  color: isDark ? Colors.white : Colors.black87,
                 ),
               ),
               Text(
                 '₹${_totalPrice.toStringAsFixed(0)}',
-                style: TextStyle(
+                style: const TextStyle(
                   fontSize: 24,
                   fontWeight: FontWeight.bold,
                   color: Colors.blueAccent,
@@ -809,20 +890,21 @@ class _PurchaseStorageScreenState extends State<PurchaseStorageScreen> {
           ),
         ],
       ),
-    ).animate().fadeIn(delay: 100.ms).scale(begin: const Offset(0.97, 0.97));
+    );
   }
 
   Widget _summaryRow(String label, String value, {Color? valueColor}) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(label, style: TextStyle(fontSize: 14, color: Colors.white60)),
+        Text(label, style: TextStyle(fontSize: 14, color: isDark ? Colors.white60 : Colors.black54)),
         Text(
           value,
           style: TextStyle(
             fontSize: 14,
             fontWeight: FontWeight.w600,
-            color: valueColor ?? Colors.white,
+            color: valueColor ?? (isDark ? Colors.white : Colors.black87),
           ),
         ),
       ],
@@ -831,62 +913,72 @@ class _PurchaseStorageScreenState extends State<PurchaseStorageScreen> {
 
   Widget _buildPurchaseButton() {
     final isReady = _selectedPlan != null && !_isProcessing;
-    return Container(
-      height: 58,
-      decoration: BoxDecoration(
-        gradient: isReady
-            ? LinearGradient(
-                colors: [Colors.blue.shade600, Colors.blue.shade900],
-              )
-            : null,
-        color: isReady ? null : Colors.grey.shade300,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: isReady
-            ? [
-                BoxShadow(
-                  color: Colors.blue.shade700.withOpacity(0.4),
-                  blurRadius: 16,
-                  offset: const Offset(0, 6),
-                ),
-              ]
-            : null,
-      ),
-      child: ElevatedButton(
-        onPressed: isReady ? _startPayment : null,
-        style: ElevatedButton.styleFrom(
-          backgroundColor: Colors.transparent,
-          shadowColor: Colors.transparent,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-          ),
-        ),
-        child: _isProcessing
-            ? const SizedBox(
-                height: 22,
-                width: 22,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  color: Colors.white,
-                ),
-              )
-            : Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const Icon(Icons.lock_rounded, color: Colors.white, size: 20),
-                  const SizedBox(width: 10),
-                  Text(
-                    _selectedPlan == null
-                        ? 'Select a Plan to Continue'
-                        : 'Pay ₹${_totalPrice.toStringAsFixed(0)} Securely',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      color: isReady ? Colors.white : Colors.grey.shade500,
-                    ),
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return ScaleTap(
+      onTap: isReady ? _startPayment : null,
+      child: Container(
+        height: 58,
+        decoration: BoxDecoration(
+          gradient: isReady
+              ? const LinearGradient(
+                  colors: [Color(0xFF0052FF), Color(0xFF008CFF)],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                )
+              : null,
+          color: isReady
+              ? null
+              : (isDark
+                  ? const Color(0xFF334155).withOpacity(0.4)
+                  : Colors.grey.shade300),
+          borderRadius: BorderRadius.circular(20),
+          boxShadow: isReady
+              ? [
+                  BoxShadow(
+                    color: const Color(0xFF0052FF).withOpacity(0.3),
+                    blurRadius: 16,
+                    offset: const Offset(0, 6),
                   ),
-                ],
-              ),
+                ]
+              : [],
+        ),
+        child: Center(
+          child: _isProcessing
+              ? SizedBox(
+                  height: 22,
+                  width: 22,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2.2,
+                    color: isDark ? Colors.white : Colors.black87,
+                  ),
+                )
+              : Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      Icons.lock_outline_rounded,
+                      color: isReady
+                          ? Colors.white
+                          : (isDark ? Colors.white30 : Colors.black26),
+                      size: 20,
+                    ),
+                    const SizedBox(width: 10),
+                    Text(
+                      _selectedPlan == null
+                          ? 'Select a Plan to Continue'
+                          : 'Pay ₹${_totalPrice.toStringAsFixed(0)} Securely',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                        color: isReady
+                            ? Colors.white
+                            : (isDark ? Colors.white30 : Colors.black26),
+                      ),
+                    ),
+                  ],
+                ),
+        ),
       ),
-    ).animate().fadeIn(delay: 500.ms).slideY(begin: 0.2);
+    );
   }
 }

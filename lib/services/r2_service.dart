@@ -1,8 +1,11 @@
 import 'dart:io';
 import 'dart:typed_data';
+import 'package:flutter/foundation.dart';
 import 'package:minio/minio.dart';
-import 'package:minio/models.dart';
 import 'package:path/path.dart' as path;
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
 
 class R2UploadResult {
   final String downloadUrl;
@@ -12,26 +15,119 @@ class R2UploadResult {
 }
 
 class CloudflareR2Service {
-  // Using user provided credentials
-  // IMPORTANT: In a production app, these should safely stored or proxied via backend.
-  static const String _accessKey = '57c445f708005d52e10505b5b5c18390';
-  static const String _secretKey =
-      '3190b0d9fafb9c00e6bc9584482279b1e2d5deb2dfb0d93fa575eea3ec12806e';
-  // The specific endpoint + bucket logic for R2
-  // R2 Endpoint: https://<accountid>.r2.cloudflarestorage.com
-  static const String _endpoint =
-      '36a8bb867350b82ee35884892f318b8c.r2.cloudflarestorage.com';
-  static const String _bucketName =
-      'personalcloud-files'; // User didn't specify bucket, picking a sensible default or will need to ask.
+  static Minio? _minio;
+  static String? _bucketName;
 
-  late Minio _minio;
+  CloudflareR2Service();
 
-  CloudflareR2Service() {
+  /// Helper to ensure the Minio client is initialized with credentials from Firestore.
+  Future<void> _ensureInitialized() async {
+    if (_minio != null) return;
+
+    String accessKey = '';
+    String secretKey = '';
+    String endpoint = '';
+    _bucketName = '';
+
+    // Try fetching from Firestore with retry and backoff
+    int retries = 3;
+    Duration delay = const Duration(seconds: 1);
+    bool fetchSuccess = false;
+
+    for (int i = 0; i < retries; i++) {
+      try {
+        final doc = await FirebaseFirestore.instance
+            .collection('settings')
+            .doc('app_config')
+            .get();
+
+        if (doc.exists && doc.data() != null) {
+          final data = doc.data()!;
+          accessKey = data['r2_access_key'] as String? ?? '';
+          secretKey = data['r2_secret_key'] as String? ?? '';
+          endpoint = data['r2_endpoint'] as String? ?? '';
+          _bucketName = data['r2_bucket_name'] as String? ?? '';
+          fetchSuccess = true;
+        }
+        break; // Success, break retry loop
+      } catch (e) {
+        debugPrint('R2 config fetch attempt ${i + 1} failed: $e');
+        if (i == retries - 1) {
+          // On last retry, don't rethrow yet, we will try SharedPreferences fallback
+          break;
+        }
+        await Future.delayed(delay);
+        delay = delay * 2;
+      }
+    }
+
+    // If Firestore fetch succeeded, save to cache
+    if (fetchSuccess && accessKey.isNotEmpty) {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString('r2_access_key', accessKey);
+        await prefs.setString('r2_secret_key', secretKey);
+        await prefs.setString('r2_endpoint', endpoint);
+        await prefs.setString('r2_bucket_name', _bucketName!);
+      } catch (e) {
+        debugPrint('Error caching R2 config to SharedPreferences: $e');
+      }
+    } else {
+      // Fallback to SharedPreferences if Firestore failed
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        accessKey = prefs.getString('r2_access_key') ?? '';
+        secretKey = prefs.getString('r2_secret_key') ?? '';
+        endpoint = prefs.getString('r2_endpoint') ?? '';
+        _bucketName = prefs.getString('r2_bucket_name') ?? '';
+        debugPrint('R2 config loaded from SharedPreferences fallback cache');
+      } catch (e) {
+        debugPrint('Error reading R2 config from SharedPreferences: $e');
+      }
+    }
+
+    if (accessKey.isEmpty ||
+        secretKey.isEmpty ||
+        endpoint.isEmpty ||
+        _bucketName == null ||
+        _bucketName!.isEmpty) {
+      throw Exception('Cloudflare R2 is not configured by the administrator.');
+    }
+
+    // Minio's endPoint must be a plain hostname — strip scheme and trailing slashes
+    // e.g. "https://abc.r2.cloudflarestorage.com/" → "abc.r2.cloudflarestorage.com"
+    String cleanEndpoint = endpoint.trim();
+    final bool useSSL = !cleanEndpoint.toLowerCase().startsWith('http://');
+
+    if (cleanEndpoint.startsWith('https://')) {
+      cleanEndpoint = cleanEndpoint.substring('https://'.length);
+    } else if (cleanEndpoint.startsWith('http://')) {
+      cleanEndpoint = cleanEndpoint.substring('http://'.length);
+    }
+    cleanEndpoint = cleanEndpoint.replaceAll(RegExp(r'/+$'), ''); // remove trailing /
+
+    // Resolve localhost / 127.0.0.1 for Android emulator to connect to local MinIO host machine
+    if (Platform.isAndroid) {
+      if (cleanEndpoint.startsWith('localhost')) {
+        cleanEndpoint = cleanEndpoint.replaceFirst('localhost', '10.0.2.2');
+      } else if (cleanEndpoint.startsWith('127.0.0.1')) {
+        cleanEndpoint = cleanEndpoint.replaceFirst('127.0.0.1', '10.0.2.2');
+      }
+    }
+
+    int? portVal;
+    if (cleanEndpoint.contains(':')) {
+      final parts = cleanEndpoint.split(':');
+      cleanEndpoint = parts[0];
+      portVal = int.tryParse(parts[1]);
+    }
+
     _minio = Minio(
-      endPoint: _endpoint,
-      accessKey: _accessKey,
-      secretKey: _secretKey,
-      useSSL: true,
+      endPoint: cleanEndpoint,
+      port: portVal,
+      accessKey: accessKey,
+      secretKey: secretKey,
+      useSSL: useSSL,
       region: 'auto',
     );
   }
@@ -39,8 +135,11 @@ class CloudflareR2Service {
   Future<R2UploadResult> uploadFile(
     File file,
     String userId,
-    String categoryName,
-  ) async {
+    String categoryName, {
+    void Function(int sent, int total)? onProgress,
+  }) async {
+    await _ensureInitialized();
+
     final fileName =
         '${DateTime.now().millisecondsSinceEpoch}_${path.basename(file.path)}';
 
@@ -54,21 +153,33 @@ class CloudflareR2Service {
     final objectName = '$userId/$safeCategory/$fileName';
 
     // Check if bucket exists
-    if (!(await _minio.bucketExists(_bucketName))) {
-      await _minio.makeBucket(_bucketName);
+    if (!(await _minio!.bucketExists(_bucketName!))) {
+      await _minio!.makeBucket(_bucketName!);
     }
 
+    final totalSize = await file.length();
+    int bytesSent = 0;
+
+    // Wrap the file read stream to intercept chunks and track progress in real-time
+    final Stream<Uint8List> uploadStream = file.openRead().cast<Uint8List>().map((chunk) {
+      bytesSent += chunk.length;
+      if (onProgress != null) {
+        onProgress(bytesSent, totalSize);
+      }
+      return chunk;
+    });
+
     // Upload
-    await _minio.putObject(
-      _bucketName,
+    await _minio!.putObject(
+      _bucketName!,
       objectName,
-      file.openRead().cast<Uint8List>(),
-      size: await file.length(),
+      uploadStream,
+      size: totalSize,
     );
 
     // Generate a presigned URL for viewing
-    final url = await _minio.presignedGetObject(
-      _bucketName,
+    final url = await _minio!.presignedGetObject(
+      _bucketName!,
       objectName,
       expires: 60 * 60 * 24 * 7,
     ); // 7 days
@@ -78,22 +189,24 @@ class CloudflareR2Service {
 
   Future<String> getPresignedUrl(String objectName) async {
     try {
-      return await _minio.presignedGetObject(
-        _bucketName,
+      await _ensureInitialized();
+      return await _minio!.presignedGetObject(
+        _bucketName!,
         objectName,
         expires: 60 * 60 * 24 * 7, // 7 days
       );
     } catch (e) {
-      print('Error generating presigned URL: $e');
+      debugPrint('Error generating presigned URL: $e');
       rethrow;
     }
   }
 
   Future<void> deleteFile(String objectName) async {
     try {
-      await _minio.removeObject(_bucketName, objectName);
+      await _ensureInitialized();
+      await _minio!.removeObject(_bucketName!, objectName);
     } catch (e) {
-      print('Error deleting file from R2: $e');
+      debugPrint('Error deleting file from R2: $e');
       rethrow;
     }
   }

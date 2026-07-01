@@ -11,6 +11,7 @@ import 'package:gal/gal.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:personalcloud/services/firestore_service.dart';
 import 'package:personalcloud/services/r2_service.dart';
+import 'package:personalcloud/services/notification_service.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:personalcloud/widgets/enhanced_dialogs.dart';
 import 'package:photo_view/photo_view.dart';
@@ -47,6 +48,12 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
 
   bool _showUI = true;
 
+  // Tracks local important state so the star updates instantly without
+  // waiting for a Firestore stream rebuild.
+  late bool _isImportant;
+  late List<FileModel> _images;
+  OverlayEntry? _notificationEntry;
+
   void _toggleUI() {
     setState(() => _showUI = !_showUI);
   }
@@ -54,7 +61,9 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
   @override
   void initState() {
     super.initState();
+    _images = List<FileModel>.from(widget.allImages.isEmpty ? [widget.file] : widget.allImages);
     _currentIndex = widget.initialIndex;
+    _isImportant = _images[_currentIndex].isImportant;
     _pageController = PageController(initialPage: widget.initialIndex);
 
     // Pre-fetch URLs for current + adjacent images
@@ -62,10 +71,9 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
   }
 
   void _prefetchUrls() {
-    final images = widget.allImages.isEmpty ? [widget.file] : widget.allImages;
-    for (int i = 0; i < images.length; i++) {
-      if (images[i].path.isNotEmpty) {
-        _getCachedUrl(images[i].path);
+    for (int i = 0; i < _images.length; i++) {
+      if (_images[i].path.isNotEmpty) {
+        _getCachedUrl(_images[i].path);
       }
     }
   }
@@ -80,12 +88,58 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
   @override
   void dispose() {
     _pageController.dispose();
+    if (_notificationEntry != null) {
+      try {
+        _notificationEntry!.remove();
+      } catch (_) {}
+      _notificationEntry = null;
+    }
     super.dispose();
   }
 
   FileModel get _currentFile {
-    if (widget.allImages.isEmpty) return widget.file;
-    return widget.allImages[_currentIndex];
+    return _images[_currentIndex];
+  }
+
+  // ─────────────────── Toggle Important ───────────────────
+  Future<void> _toggleImportant() async {
+    final userId = FirebaseAuth.instance.currentUser?.uid;
+    if (userId == null) return;
+    final file = _currentFile;
+    final newValue = !_isImportant;
+
+    final updated = FileModel(
+      id: file.id,
+      name: file.name,
+      path: file.path,
+      type: file.type,
+      dateAdded: file.dateAdded,
+      isImportant: newValue,
+      size: file.size,
+      downloadUrl: file.downloadUrl,
+      categoryId: file.categoryId,
+      section: file.section,
+    );
+
+    // Optimistic local update for instant UI feedback
+    setState(() {
+      _isImportant = newValue;
+      _images[_currentIndex] = updated;
+    });
+
+    try {
+      await FirestoreService().updateFile(userId, updated);
+      _showSnackBar(
+        newValue ? '⭐ Added to Important' : 'Removed from Important',
+      );
+    } catch (e) {
+      // Revert on failure
+      setState(() {
+        _isImportant = !newValue;
+        _images[_currentIndex] = file;
+      });
+      _showSnackBar('Failed to update: $e', isError: true);
+    }
   }
 
   // ─────────────────── Details Sheet ───────────────────
@@ -108,45 +162,45 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
       maxChildSize: 0.92,
       builder: (ctx, scrollController) {
         return ClipRRect(
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
           child: BackdropFilter(
             filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
             child: Container(
               decoration: BoxDecoration(
                 color: Colors.black.withOpacity(0.82),
-                borderRadius: const BorderRadius.vertical(
+                borderRadius: BorderRadius.vertical(
                   top: Radius.circular(24),
                 ),
-                border: Border.all(color: Colors.white12),
+                border: Border.all(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white12 : Colors.black12)),
               ),
               child: Column(
                 children: [
                   // Handle
                   Container(
-                    margin: const EdgeInsets.only(top: 12, bottom: 16),
+                    margin: EdgeInsets.only(top: 12, bottom: 16),
                     width: 36,
                     height: 4,
                     decoration: BoxDecoration(
-                      color: Colors.white30,
+                      color: (Theme.of(context).brightness == Brightness.dark ? Colors.white30 : Colors.black26),
                       borderRadius: BorderRadius.circular(2),
                     ),
                   ),
                   // Header
                   Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    padding: EdgeInsets.symmetric(horizontal: 20),
                     child: Row(
                       children: [
-                        const Icon(
+                        Icon(
                           Icons.info_outline_rounded,
-                          color: Colors.white70,
+                          color: (Theme.of(context).brightness == Brightness.dark ? Colors.white70 : Colors.black54),
                           size: 20,
                         ),
-                        const SizedBox(width: 10),
-                        const Expanded(
+                        SizedBox(width: 10),
+                        Expanded(
                           child: Text(
                             'Image Details',
                             style: TextStyle(
-                              color: Colors.white,
+                              color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
                               fontWeight: FontWeight.bold,
                               fontSize: 18,
                             ),
@@ -159,29 +213,29 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
                             _downloadImage(file);
                           },
                           child: Container(
-                            padding: const EdgeInsets.symmetric(
+                            padding: EdgeInsets.symmetric(
                               horizontal: 14,
                               vertical: 8,
                             ),
                             decoration: BoxDecoration(
-                              gradient: const LinearGradient(
+                              gradient: LinearGradient(
                                 colors: [Color(0xFF1565C0), Color(0xFF42A5F5)],
                               ),
                               borderRadius: BorderRadius.circular(12),
                             ),
-                            child: const Row(
+                            child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 Icon(
                                   Icons.download_rounded,
-                                  color: Colors.white,
+                                  color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
                                   size: 16,
                                 ),
                                 SizedBox(width: 6),
                                 Text(
                                   'Save',
                                   style: TextStyle(
-                                    color: Colors.white,
+                                    color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
                                     fontWeight: FontWeight.bold,
                                     fontSize: 13,
                                   ),
@@ -193,8 +247,8 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
                       ],
                     ),
                   ),
-                  const SizedBox(height: 16),
-                  const Divider(color: Colors.white12, height: 1),
+                  SizedBox(height: 16),
+                  Divider(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white12 : Colors.black12), height: 1),
                   // Details list
                   Expanded(
                     child: FutureBuilder<Map<String, String>>(
@@ -202,7 +256,7 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
                       builder: (context, metaSnap) {
                         return ListView(
                           controller: scrollController,
-                          padding: const EdgeInsets.all(20),
+                          padding: EdgeInsets.all(20),
                           children: [
                             _detailTile(
                               Icons.image_outlined,
@@ -239,7 +293,7 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
                               file.isImportant ? 'Yes' : 'No',
                               valueColor: file.isImportant
                                   ? Colors.amber
-                                  : Colors.white60,
+                                  : (Theme.of(context).brightness == Brightness.dark ? Colors.white60 : Colors.black54),
                             ),
                           ],
                         );
@@ -262,32 +316,32 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
     Color? valueColor,
   }) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 16),
+      padding: EdgeInsets.only(bottom: 16),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
-            padding: const EdgeInsets.all(8),
+            padding: EdgeInsets.all(8),
             decoration: BoxDecoration(
-              color: Colors.white10,
+              color: (Theme.of(context).brightness == Brightness.dark ? Colors.white10 : Colors.black12),
               borderRadius: BorderRadius.circular(10),
             ),
             child: Icon(icon, size: 18, color: Colors.lightBlueAccent),
           ),
-          const SizedBox(width: 14),
+          SizedBox(width: 14),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   label,
-                  style: const TextStyle(color: Colors.white54, fontSize: 11),
+                  style: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white54 : Colors.black45), fontSize: 11),
                 ),
-                const SizedBox(height: 3),
+                SizedBox(height: 3),
                 Text(
                   value,
                   style: TextStyle(
-                    color: valueColor ?? Colors.white,
+                    color: valueColor ?? (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
                     fontSize: 14,
                     fontWeight: FontWeight.w600,
                   ),
@@ -319,7 +373,7 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
 
       final completer = Completer<Map<String, String>>();
       imageProvider
-          .resolve(const ImageConfiguration())
+          .resolve(ImageConfiguration())
           .addListener(
             ImageStreamListener(
               (info, _) {
@@ -329,13 +383,13 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
                     '${(info.image.width * info.image.height / 1000000).toStringAsFixed(1)} MP';
                 if (!completer.isCompleted) completer.complete(metadata);
               },
-              onError: (_, __) {
+              onError: (_, _) {
                 if (!completer.isCompleted) completer.complete(metadata);
               },
             ),
           );
       return completer.future.timeout(
-        const Duration(seconds: 5),
+        Duration(seconds: 5),
         onTimeout: () => metadata,
       );
     } catch (_) {
@@ -380,11 +434,40 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
         if (file.path.isNotEmpty) {
           url = await _getCachedUrl(file.path);
         }
+
+        final notificationId = file.id.hashCode;
+        await NotificationService().showProgressNotification(
+          id: notificationId,
+          title: 'Downloading ${file.name}',
+          body: '0%',
+          progress: 0,
+          maxProgress: 100,
+        );
+
         final response = await dio.get(
           url,
           options: Options(responseType: ResponseType.bytes),
+          onReceiveProgress: (received, total) {
+            if (total > 0) {
+              final progress = (received / total * 100).toInt();
+              NotificationService().showProgressNotification(
+                id: notificationId,
+                title: 'Downloading ${file.name}',
+                body: '$progress%',
+                progress: progress,
+                maxProgress: 100,
+              );
+            }
+          },
         );
         imageBytes = Uint8List.fromList(response.data);
+
+        await NotificationService().showFinishedNotification(
+          id: notificationId,
+          title: 'Download Successful ✓',
+          body: file.name,
+          isSuccess: true,
+        );
       }
 
       await Gal.putImageBytes(
@@ -395,6 +478,12 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
       if (mounted) Navigator.pop(context);
       _showSnackBar('Saved to Gallery ✓');
     } catch (e) {
+      await NotificationService().showFinishedNotification(
+        id: file.id.hashCode,
+        title: 'Download Failed ✗',
+        body: file.name,
+        isSuccess: false,
+      );
       if (mounted) Navigator.pop(context);
       _showSnackBar('Download failed: $e', isError: true);
     }
@@ -411,22 +500,22 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
           child: BackdropFilter(
             filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
             child: Container(
-              padding: const EdgeInsets.all(24),
+              padding: EdgeInsets.all(24),
               decoration: BoxDecoration(
                 color: Colors.black.withOpacity(0.75),
                 borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: Colors.white12),
+                border: Border.all(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white12 : Colors.black12)),
               ),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const CircularProgressIndicator(
+                  CircularProgressIndicator(
                     color: Colors.lightBlueAccent,
                   ),
-                  const SizedBox(height: 16),
+                  SizedBox(height: 16),
                   Text(
                     message,
-                    style: const TextStyle(color: Colors.white, fontSize: 14),
+                    style: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87), fontSize: 14),
                   ),
                 ],
               ),
@@ -438,110 +527,8 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
   }
 
   // ─────────────────── Copy / Move ───────────────────
-  Future<void> _runWithProgress(
-    String label,
-    Future<void> Function() action,
-  ) async {
-    if (!mounted) return;
-    _showProgressDialog(label);
-    try {
-      await action();
-      if (mounted) Navigator.pop(context);
-    } catch (e) {
-      if (mounted) Navigator.pop(context);
-      _showSnackBar('Failed: $e', isError: true);
-    }
-  }
 
-  Future<void> _copyToImportant() async {
-    final userId = FirebaseAuth.instance.currentUser?.uid;
-    if (userId == null) return;
-    final file = _currentFile;
-    await _runWithProgress('Copying to Important…', () async {
-      final copy = FileModel(
-        id: '',
-        name: file.name,
-        path: file.path,
-        type: file.type,
-        dateAdded: DateTime.now(),
-        isImportant: true,
-        size: file.size,
-        downloadUrl: file.downloadUrl,
-        categoryId: null,
-        section: file.section,
-      );
-      await FirestoreService().addFile(userId, copy);
-      _showSnackBar('Copied to Important ✓');
-    });
-  }
 
-  Future<void> _moveToImportant() async {
-    final userId = FirebaseAuth.instance.currentUser?.uid;
-    if (userId == null) return;
-    final file = _currentFile;
-    await _runWithProgress('Moving to Important…', () async {
-      final updated = FileModel(
-        id: file.id,
-        name: file.name,
-        path: file.path,
-        type: file.type,
-        dateAdded: file.dateAdded,
-        isImportant: true,
-        size: file.size,
-        downloadUrl: file.downloadUrl,
-        categoryId: null,
-        section: file.section,
-      );
-      await FirestoreService().updateFile(userId, updated);
-      _showSnackBar('Moved to Important ✓');
-      if (mounted) Navigator.pop(context);
-    });
-  }
-
-  Future<void> _copyToImages() async {
-    final userId = FirebaseAuth.instance.currentUser?.uid;
-    if (userId == null) return;
-    final file = _currentFile;
-    await _runWithProgress('Copying to Images…', () async {
-      final copy = FileModel(
-        id: '',
-        name: file.name,
-        path: file.path,
-        type: file.type,
-        dateAdded: DateTime.now(),
-        isImportant: false,
-        size: file.size,
-        downloadUrl: file.downloadUrl,
-        categoryId: null,
-        section: file.section,
-      );
-      await FirestoreService().addFile(userId, copy);
-      _showSnackBar('Copied to Images ✓');
-    });
-  }
-
-  Future<void> _moveToImages() async {
-    final userId = FirebaseAuth.instance.currentUser?.uid;
-    if (userId == null) return;
-    final file = _currentFile;
-    await _runWithProgress('Moving to Images…', () async {
-      final updated = FileModel(
-        id: file.id,
-        name: file.name,
-        path: file.path,
-        type: file.type,
-        dateAdded: file.dateAdded,
-        isImportant: false,
-        size: file.size,
-        downloadUrl: file.downloadUrl,
-        categoryId: null,
-        section: file.section,
-      );
-      await FirestoreService().updateFile(userId, updated);
-      _showSnackBar('Moved to Images ✓');
-      if (mounted) Navigator.pop(context);
-    });
-  }
 
   void _showRenameDialog(BuildContext context, FileModel file) async {
     final newName = await EnhancedDialog.showRenameDialog(
@@ -600,35 +587,13 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
 
   void _showSnackBar(String message, {bool isError = false}) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Row(
-          children: [
-            Icon(
-              isError ? Icons.error_outline : Icons.check_circle_outline,
-              color: Colors.white,
-              size: 18,
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(message, style: const TextStyle(color: Colors.white)),
-            ),
-          ],
-        ),
-        backgroundColor: isError
-            ? Colors.red.shade700
-            : const Color(0xFF1DB954),
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        duration: const Duration(seconds: 3),
-      ),
-    );
+    EnhancedDialog.showNotification(context, message, isError: isError);
   }
 
   // ─────────────────── BUILD ───────────────────
   @override
   Widget build(BuildContext context) {
-    final hasMultiple = widget.allImages.length > 1;
+    final hasMultiple = _images.length > 1;
 
     return Scaffold(
       backgroundColor: Colors.black,
@@ -651,10 +616,13 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
               child: hasMultiple
                   ? PhotoViewGallery.builder(
                       pageController: _pageController,
-                      onPageChanged: (i) => setState(() => _currentIndex = i),
-                      itemCount: widget.allImages.length,
-                      scrollPhysics: const BouncingScrollPhysics(),
-                      backgroundDecoration: const BoxDecoration(
+                      onPageChanged: (i) => setState(() {
+                        _currentIndex = i;
+                        _isImportant = _images[i].isImportant;
+                      }),
+                      itemCount: _images.length,
+                      scrollPhysics: BouncingScrollPhysics(),
+                      backgroundDecoration: BoxDecoration(
                         color: Colors.black,
                       ),
                       builder: (context, i) {
@@ -662,7 +630,7 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
                           child: AnimatedBuilder(
                             animation: _pageController,
                             // Pass child so it's not rebuilt every animation frame
-                            child: _buildImageViewerWidget(widget.allImages[i]),
+                            child: _buildImageViewerWidget(_images[i]),
                             builder: (context, child) {
                               double page = _currentIndex.toDouble();
                               try {
@@ -672,10 +640,10 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
                               } catch (_) {}
 
                               final double delta = (page - i).abs().clamp(0.0, 1.0);
-                              // Cubic ease: smooth deceleration
-                              final double t = Curves.easeOutCubic.transform(1.0 - delta);
-                              final double scale = 0.88 + 0.12 * t;
-                              final double opacity = 0.45 + 0.55 * t;
+                              // Snappier quadratic ease curve for faster response
+                              final double t = Curves.easeOutQuad.transform(1.0 - delta);
+                              final double scale = 0.94 + 0.06 * t;
+                              final double opacity = 0.6 + 0.4 * t;
 
                               return Opacity(
                                 opacity: opacity,
@@ -689,16 +657,14 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
                           initialScale: PhotoViewComputedScale.contained,
                           minScale: PhotoViewComputedScale.contained,
                           maxScale: PhotoViewComputedScale.covered * 4.1,
-                          heroAttributes: PhotoViewHeroAttributes(tag: widget.allImages[i].id),
                         );
                       },
                     )
                   : PhotoView.customChild(
-                      child: _buildImageViewerWidget(_currentFile),
                       initialScale: PhotoViewComputedScale.contained,
                       minScale: PhotoViewComputedScale.contained,
                       maxScale: PhotoViewComputedScale.covered * 4.1,
-                      heroAttributes: PhotoViewHeroAttributes(tag: _currentFile.id),
+                      child: _buildImageViewerWidget(_currentFile),
                     ),
             ),
           ),
@@ -709,10 +675,10 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
             left: 0,
             right: 0,
             child: AnimatedSlide(
-              duration: const Duration(milliseconds: 250),
-              offset: _showUI ? Offset.zero : const Offset(0, -1),
+              duration: Duration(milliseconds: 250),
+              offset: _showUI ? Offset.zero : Offset(0, -1),
               child: AnimatedOpacity(
-                duration: const Duration(milliseconds: 250),
+                duration: Duration(milliseconds: 250),
                 opacity: _showUI ? 1.0 : 0.0,
                 child: IgnorePointer(
                   ignoring: !_showUI,
@@ -728,10 +694,10 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
             left: 0,
             right: 0,
             child: AnimatedSlide(
-              duration: const Duration(milliseconds: 250),
-              offset: _showUI ? Offset.zero : const Offset(0, 1),
+              duration: Duration(milliseconds: 250),
+              offset: _showUI ? Offset.zero : Offset(0, 1),
               child: AnimatedOpacity(
-                duration: const Duration(milliseconds: 250),
+                duration: Duration(milliseconds: 250),
                 opacity: _showUI ? 1.0 : 0.0,
                 child: IgnorePointer(
                   ignoring: !_showUI,
@@ -740,7 +706,7 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
                     children: [
                       if (hasMultiple)
                         Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          padding: EdgeInsets.symmetric(vertical: 8),
                           child: _buildPageDots(),
                         ),
                       _buildBottomBar(),
@@ -762,23 +728,38 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
         8,
         MediaQuery.of(context).padding.top + 4,
         8,
-        4,
+        16,
       ),
-      decoration: const BoxDecoration(
-        color: Color(0xFF0F0F1A), // Dark premium color
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            Colors.black.withValues(alpha: 0.78),
+            Colors.transparent,
+          ],
+        ),
       ),
       child: Row(
         children: [
           // Back button
-          IconButton(
-            icon: const Icon(
-              Icons.arrow_back_ios_new_rounded,
-              color: Colors.white,
-              size: 20,
+          GestureDetector(
+            onTap: () => Navigator.pop(context),
+            child: Container(
+              padding: EdgeInsets.all(9),
+              decoration: BoxDecoration(
+                color: Colors.black.withValues(alpha: 0.45),
+                shape: BoxShape.circle,
+                border: Border.all(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.15)),
+              ),
+              child: Icon(
+                Icons.arrow_back_ios_new_rounded,
+                color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
+                size: 18,
+              ),
             ),
-            onPressed: () => Navigator.pop(context),
           ),
-          const SizedBox(width: 4),
+          SizedBox(width: 10),
           // Title
           Expanded(
             child: Column(
@@ -787,30 +768,47 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
               children: [
                 Text(
                   _currentFile.name,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 16,
+                  style: TextStyle(
+                    color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
+                    fontWeight: FontWeight.w600,
+                    fontSize: 15,
+                    shadows: [
+                      Shadow(color: Colors.black54, blurRadius: 6),
+                    ],
                   ),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
                 if (hasMultiple)
                   Text(
-                    '${_currentIndex + 1} of ${widget.allImages.length}',
-                    style: const TextStyle(color: Colors.white60, fontSize: 13),
+                    '${_currentIndex + 1} / ${_images.length}',
+                    style: TextStyle(
+                      color: (Theme.of(context).brightness == Brightness.dark ? Colors.white60 : Colors.black54),
+                      fontSize: 12,
+                      shadows: [
+                        Shadow(color: Colors.black54, blurRadius: 4),
+                      ],
+                    ),
                   ),
               ],
             ),
           ),
           // More button
-          IconButton(
-            icon: const Icon(
-              Icons.more_vert_rounded,
-              color: Colors.white,
-              size: 22,
+          GestureDetector(
+            onTap: _showOptionsMenu,
+            child: Container(
+              padding: EdgeInsets.all(9),
+              decoration: BoxDecoration(
+                color: Colors.black.withValues(alpha: 0.45),
+                shape: BoxShape.circle,
+                border: Border.all(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.15)),
+              ),
+              child: Icon(
+                Icons.more_vert_rounded,
+                color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
+                size: 20,
+              ),
             ),
-            onPressed: _showOptionsMenu,
           ),
         ],
       ),
@@ -822,17 +820,17 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
       context: context,
       backgroundColor: Colors.transparent,
       builder: (_) => ClipRRect(
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
         child: BackdropFilter(
           filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
           child: Container(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
+            padding: EdgeInsets.fromLTRB(20, 16, 20, 32),
             decoration: BoxDecoration(
               color: Colors.black.withOpacity(0.82),
-              borderRadius: const BorderRadius.vertical(
+              borderRadius: BorderRadius.vertical(
                 top: Radius.circular(24),
               ),
-              border: Border.all(color: Colors.white12),
+              border: Border.all(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white12 : Colors.black12)),
             ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -840,9 +838,9 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
                 Container(
                   width: 36,
                   height: 4,
-                  margin: const EdgeInsets.only(bottom: 20),
+                  margin: EdgeInsets.only(bottom: 20),
                   decoration: BoxDecoration(
-                    color: Colors.white30,
+                    color: (Theme.of(context).brightness == Brightness.dark ? Colors.white30 : Colors.black26),
                     borderRadius: BorderRadius.circular(2),
                   ),
                 ),
@@ -855,54 +853,13 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
                     _showImageDetails();
                   },
                 ),
-                if (widget.isImageCategory) ...[
-                  if (!widget.isFromImportantCategory) ...[
-                    _optionTile(
-                      Icons.copy_rounded,
-                      'Copy to Important',
-                      Colors.amber,
-                      () {
-                        Navigator.pop(context);
-                        _copyToImportant();
-                      },
-                    ),
-                    _optionTile(
-                      Icons.drive_file_move_rounded,
-                      'Move to Important',
-                      Colors.orange,
-                      () {
-                        Navigator.pop(context);
-                        _moveToImportant();
-                      },
-                    ),
-                  ] else ...[
-                    _optionTile(
-                      Icons.copy_rounded,
-                      'Copy to Images',
-                      Colors.greenAccent,
-                      () {
-                        Navigator.pop(context);
-                        _copyToImages();
-                      },
-                    ),
-                    _optionTile(
-                      Icons.drive_file_move_rounded,
-                      'Move to Images',
-                      Colors.tealAccent,
-                      () {
-                        Navigator.pop(context);
-                        _moveToImages();
-                      },
-                    ),
-                  ],
-                ],
-                const SizedBox(height: 16),
+                SizedBox(height: 16),
                 // Divider with label
                 Row(
                   children: [
-                    const Expanded(child: Divider(color: Colors.white12)),
+                    Expanded(child: Divider(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white12 : Colors.black12))),
                     Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      padding: EdgeInsets.symmetric(horizontal: 12),
                       child: Text(
                         'Danger Zone',
                         style: TextStyle(
@@ -913,10 +870,10 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
                         ),
                       ),
                     ),
-                    const Expanded(child: Divider(color: Colors.white12)),
+                    Expanded(child: Divider(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white12 : Colors.black12))),
                   ],
                 ),
-                const SizedBox(height: 12),
+                SizedBox(height: 12),
                 _optionTile(
                   Icons.edit_rounded,
                   'Rename File',
@@ -952,7 +909,7 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
     return ListTile(
       contentPadding: EdgeInsets.zero,
       leading: Container(
-        padding: const EdgeInsets.all(8),
+        padding: EdgeInsets.all(8),
         decoration: BoxDecoration(
           color: color.withOpacity(0.15),
           borderRadius: BorderRadius.circular(10),
@@ -961,15 +918,15 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
       ),
       title: Text(
         label,
-        style: const TextStyle(
-          color: Colors.white,
+        style: TextStyle(
+          color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
           fontWeight: FontWeight.w500,
           fontSize: 15,
         ),
       ),
-      trailing: const Icon(
+      trailing: Icon(
         Icons.arrow_forward_ios_rounded,
-        color: Colors.white30,
+        color: (Theme.of(context).brightness == Brightness.dark ? Colors.white30 : Colors.black26),
         size: 14,
       ),
       onTap: onTap,
@@ -978,32 +935,93 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
 
   // ─── Bottom action bar content ───
   Widget _buildBottomBar() {
-    return Container(
-      padding: EdgeInsets.fromLTRB(
-        24,
-        14,
-        24,
-        MediaQuery.of(context).padding.bottom + 14,
-      ),
-      decoration: const BoxDecoration(
-        color: Color(0xFF0F0F1A), // Dark premium color matching top bar
-        border: Border(top: BorderSide(color: Colors.white12, width: 1)),
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceAround,
-        children: [
-          _bottomAction(
-            Icons.download_rounded,
-            'Save',
-            () => _downloadImage(_currentFile),
+    return ClipRect(
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+        child: Container(
+          padding: EdgeInsets.fromLTRB(
+            24,
+            16,
+            24,
+            MediaQuery.of(context).padding.bottom + 16,
           ),
-          _bottomAction(
-            Icons.info_outline_rounded,
-            'Details',
-            _showImageDetails,
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.bottomCenter,
+              end: Alignment.topCenter,
+              colors: [
+                Colors.black.withValues(alpha: 0.85),
+                Colors.black.withValues(alpha: 0.4),
+              ],
+            ),
           ),
-          _bottomAction(Icons.share_rounded, 'More', _showOptionsMenu),
-        ],
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+            children: [
+              _bottomAction(
+                Icons.download_rounded,
+                'Save',
+                () => _downloadImage(_currentFile),
+              ),
+              _bottomAction(
+                Icons.info_outline_rounded,
+                'Details',
+                _showImageDetails,
+              ),
+              // ── Star / Favourite button ──
+              GestureDetector(
+                onTap: _toggleImportant,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    AnimatedContainer(
+                      duration: Duration(milliseconds: 250),
+                      curve: Curves.easeOut,
+                      padding: EdgeInsets.all(13),
+                      decoration: BoxDecoration(
+                        color: _isImportant
+                            ? Colors.amber.withValues(alpha: 0.22)
+                            : (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.12),
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: _isImportant
+                              ? Colors.amber.withValues(alpha: 0.6)
+                              : (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.18),
+                        ),
+                        boxShadow: _isImportant
+                            ? [
+                                BoxShadow(
+                                  color: Colors.amber.withValues(alpha: 0.35),
+                                  blurRadius: 12,
+                                  spreadRadius: 1,
+                                ),
+                              ]
+                            : null,
+                      ),
+                      child: Icon(
+                        _isImportant
+                            ? Icons.star_rounded
+                            : Icons.star_border_rounded,
+                        color: _isImportant ? Colors.amber : (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
+                        size: 22,
+                      ),
+                    ),
+                    SizedBox(height: 6),
+                    Text(
+                      _isImportant ? 'Starred' : 'Star',
+                      style: TextStyle(
+                        color: _isImportant ? Colors.amber : (Theme.of(context).brightness == Brightness.dark ? Colors.white70 : Colors.black54),
+                        fontSize: 11,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              _bottomAction(Icons.tune_rounded, 'More', _showOptionsMenu),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -1015,18 +1033,24 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
         mainAxisSize: MainAxisSize.min,
         children: [
           Container(
-            padding: const EdgeInsets.all(12),
+            padding: EdgeInsets.all(13),
             decoration: BoxDecoration(
-              color: Colors.white12,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: Colors.white10),
+              color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.12),
+              shape: BoxShape.circle,
+              border: Border.all(
+                color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.18),
+              ),
             ),
-            child: Icon(icon, color: Colors.white, size: 22),
+            child: Icon(icon, color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87), size: 22),
           ),
-          const SizedBox(height: 5),
+          SizedBox(height: 6),
           Text(
             label,
-            style: const TextStyle(color: Colors.white70, fontSize: 11),
+            style: TextStyle(
+              color: (Theme.of(context).brightness == Brightness.dark ? Colors.white70 : Colors.black54),
+              fontSize: 11,
+              fontWeight: FontWeight.w500,
+            ),
           ),
         ],
       ),
@@ -1035,23 +1059,41 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
 
   // ─── Page dots ───
   Widget _buildPageDots() {
-    final count = widget.allImages.length;
-    if (count <= 1 || count > 20) return const SizedBox.shrink();
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: List.generate(count, (i) {
-        final active = i == _currentIndex;
-        return AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
-          margin: const EdgeInsets.symmetric(horizontal: 3),
-          width: active ? 18 : 6,
-          height: 6,
-          decoration: BoxDecoration(
-            color: active ? Colors.white : Colors.white38,
-            borderRadius: BorderRadius.circular(3),
-          ),
-        );
-      }),
+    final count = _images.length;
+    if (count <= 1 || count > 20) return SizedBox.shrink();
+    return Container(
+      padding: EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.45),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: List.generate(count, (i) {
+          final active = i == _currentIndex;
+          return AnimatedContainer(
+            duration: Duration(milliseconds: 250),
+            curve: Curves.easeOutCubic,
+            margin: EdgeInsets.symmetric(horizontal: 3),
+            width: active ? 20 : 6,
+            height: 6,
+            decoration: BoxDecoration(
+              color: active
+                  ? Color(0xFF2196F3)
+                  : (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.35),
+              borderRadius: BorderRadius.circular(3),
+              boxShadow: active
+                  ? [
+                      BoxShadow(
+                        color: Color(0xFF2196F3).withValues(alpha: 0.6),
+                        blurRadius: 6,
+                      ),
+                    ]
+                  : null,
+            ),
+          );
+        }),
+      ),
     );
   }
 
@@ -1069,10 +1111,11 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
           imageUrl: _urlCache[file.path]!,
           cacheKey: file.path,
           fit: BoxFit.contain,
-          errorWidget: (_, __, ___) => const Center(
+          fadeInDuration: Duration(milliseconds: 80),
+          errorWidget: (_, _, _) => Center(
             child: Icon(
               Icons.broken_image_outlined,
-              color: Colors.white38,
+              color: (Theme.of(context).brightness == Brightness.dark ? Colors.white38 : Colors.black38),
               size: 60,
             ),
           ),
@@ -1083,27 +1126,27 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
           future: _getCachedUrl(file.path),
           builder: (context, snapshot) {
             if (snapshot.hasError) {
-              return const Center(
+              return Center(
                 child: Icon(
                   Icons.broken_image_outlined,
-                  color: Colors.white38,
+                  color: (Theme.of(context).brightness == Brightness.dark ? Colors.white38 : Colors.black38),
                   size: 60,
                 ),
               );
             }
             if (!snapshot.hasData) {
-              return const Center(
+              return Center(
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     CircularProgressIndicator(
-                      color: Colors.white54,
+                      color: (Theme.of(context).brightness == Brightness.dark ? Colors.white54 : Colors.black45),
                       strokeWidth: 2,
                     ),
                     SizedBox(height: 12),
                     Text(
                       'Loading image…',
-                      style: TextStyle(color: Colors.white54, fontSize: 13),
+                      style: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white54 : Colors.black45), fontSize: 13),
                     ),
                   ],
                 ),
@@ -1113,7 +1156,8 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
               imageUrl: snapshot.data!,
               cacheKey: file.path,
               fit: BoxFit.contain,
-              progressIndicatorBuilder: (_, __, progress) => Center(
+              fadeInDuration: Duration(milliseconds: 80),
+              progressIndicatorBuilder: (_, _, progress) => Center(
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
@@ -1121,25 +1165,25 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
                       width: 48,
                       height: 48,
                       child: CircularProgressIndicator(
-                        color: Colors.white70,
+                        color: (Theme.of(context).brightness == Brightness.dark ? Colors.white70 : Colors.black54),
                         value: progress.progress,
                         strokeWidth: 2.5,
                       ),
                     ),
-                    const SizedBox(height: 12),
+                    SizedBox(height: 12),
                     Text(
                       progress.progress != null
                           ? '${(progress.progress! * 100).toStringAsFixed(0)}%'
                           : 'Loading…',
-                      style: const TextStyle(color: Colors.white60, fontSize: 13),
+                      style: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white60 : Colors.black54), fontSize: 13),
                     ),
                   ],
                 ),
               ),
-              errorWidget: (_, __, ___) => const Center(
+              errorWidget: (_, _, _) => Center(
                 child: Icon(
                   Icons.broken_image_outlined,
-                  color: Colors.white38,
+                  color: (Theme.of(context).brightness == Brightness.dark ? Colors.white38 : Colors.black38),
                   size: 60,
                 ),
               ),
@@ -1149,10 +1193,10 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
       }
     } else {
       // Edge case: no localFile, no path, no downloadUrl
-      imageWidget = const Center(
+      imageWidget = Center(
         child: Icon(
           Icons.broken_image_outlined,
-          color: Colors.white38,
+          color: (Theme.of(context).brightness == Brightness.dark ? Colors.white38 : Colors.black38),
           size: 60,
         ),
       );
@@ -1161,3 +1205,4 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
     return imageWidget;
   }
 }
+

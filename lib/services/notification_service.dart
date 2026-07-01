@@ -137,64 +137,107 @@ class NotificationService {
     );
   }
 
-  // ─── Schedule Important Date Notifications (1-day before + day-of) ─────────
+  // ─── Schedule Important Date Notifications (2-days before, 1-day before + day-of) ─────────
   Future<void> scheduleImportantDateNotifications(
     ImportantDateModel dateModel,
   ) async {
     final now = DateTime.now();
 
-    // Compute this year's occurrence at 9:00 AM
-    DateTime occurrence = DateTime(
-      now.year,
-      dateModel.date.month,
-      dateModel.date.day,
-      9,
-      0,
-    );
-
-    // If already past this year, schedule for next year
-    if (occurrence.isBefore(now)) {
-      occurrence = DateTime(
-        now.year + 1,
-        dateModel.date.month,
-        dateModel.date.day,
-        9,
-        0,
-      );
-    }
-
     final String emoji = _emojiForType(dateModel.type);
     final String typeLabel = dateModel.type.toLowerCase();
     final String personName = dateModel.title;
 
-    // ── 1 day before at 9:00 AM ─────────────────────────────────────────────
-    final dayBefore = occurrence.subtract(const Duration(days: 1));
-    if (dayBefore.isAfter(now)) {
-      const details = NotificationDetails(
-        android: _datesOneDayBeforeAndroid,
-        iOS: DarwinNotificationDetails(),
-      );
-      await _scheduleWithFallback(
-        id: _oneDayBeforeId(dateModel.id),
-        title: '$emoji Tomorrow is $personName\'s $typeLabel!',
-        body: 'Don\'t forget — ${dateModel.title}\'s $typeLabel is tomorrow 🎊',
-        scheduledDate: dayBefore,
-        details: details,
-      );
-    }
+    const detailsBefore = NotificationDetails(
+      android: _datesOneDayBeforeAndroid,
+      iOS: DarwinNotificationDetails(),
+    );
 
-    // ── Day-of at 9:00 AM ───────────────────────────────────────────────────
-    if (occurrence.isAfter(now)) {
-      const details = NotificationDetails(
-        android: _datesDayOfAndroid,
-        iOS: DarwinNotificationDetails(),
-      );
+    const detailsDayOf = NotificationDetails(
+      android: _datesDayOfAndroid,
+      iOS: DarwinNotificationDetails(),
+    );
+
+    // Schedule for the next 3 consecutive years
+    for (int yearOffset = 0; yearOffset < 3; yearOffset++) {
+      // ── 1. 2 days before at 11:00 AM ─────────────────────────────────────────
+      DateTime twoDaysBefore = DateTime(
+        now.year + yearOffset,
+        dateModel.date.month,
+        dateModel.date.day,
+        11,
+        0,
+      ).subtract(const Duration(days: 2));
+
+      if (twoDaysBefore.isBefore(now)) {
+        twoDaysBefore = DateTime(
+          now.year + yearOffset + 1,
+          dateModel.date.month,
+          dateModel.date.day,
+          11,
+          0,
+        ).subtract(const Duration(days: 2));
+      }
+
       await _scheduleWithFallback(
-        id: _dayOfId(dateModel.id),
-        title: '$emoji Happy ${dateModel.type}! — ${dateModel.title}',
-        body: 'Today is ${dateModel.title}\'s $typeLabel 🎉 Wish them now!',
-        scheduledDate: occurrence,
-        details: details,
+        id: _notificationId(dateModel.id, yearOffset, 0),
+        title: '$emoji 2 days left: $personName\'s $typeLabel!',
+        body: 'Get ready! $personName\'s $typeLabel is in 2 days.',
+        scheduledDate: twoDaysBefore,
+        details: detailsBefore,
+      );
+
+      // ── 2. 1 day before at 10:00 PM (22:00) ──────────────────────────────────
+      DateTime oneDayBefore = DateTime(
+        now.year + yearOffset,
+        dateModel.date.month,
+        dateModel.date.day,
+        22,
+        0,
+      ).subtract(const Duration(days: 1));
+
+      if (oneDayBefore.isBefore(now)) {
+        oneDayBefore = DateTime(
+          now.year + yearOffset + 1,
+          dateModel.date.month,
+          dateModel.date.day,
+          22,
+          0,
+        ).subtract(const Duration(days: 1));
+      }
+
+      await _scheduleWithFallback(
+        id: _notificationId(dateModel.id, yearOffset, 1),
+        title: '$emoji Tomorrow is $personName\'s $typeLabel!',
+        body: 'Don\'t forget — $personName\'s $typeLabel is tomorrow 🎊',
+        scheduledDate: oneDayBefore,
+        details: detailsBefore,
+      );
+
+      // ── 3. Day-of at 6:00 AM ────────────────────────────────────────────────
+      DateTime dayOf = DateTime(
+        now.year + yearOffset,
+        dateModel.date.month,
+        dateModel.date.day,
+        6,
+        0,
+      );
+
+      if (dayOf.isBefore(now)) {
+        dayOf = DateTime(
+          now.year + yearOffset + 1,
+          dateModel.date.month,
+          dateModel.date.day,
+          6,
+          0,
+        );
+      }
+
+      await _scheduleWithFallback(
+        id: _notificationId(dateModel.id, yearOffset, 2),
+        title: '$emoji Happy $typeLabel! — $personName',
+        body: 'Today is $personName\'s $typeLabel 🎉 Wish them now!',
+        scheduledDate: dayOf,
+        details: detailsDayOf,
       );
     }
   }
@@ -234,8 +277,11 @@ class NotificationService {
   }
 
   Future<void> cancelImportantDateNotifications(String dateId) async {
-    await _plugin.cancel(_oneDayBeforeId(dateId));
-    await _plugin.cancel(_dayOfId(dateId));
+    for (int yearOffset = 0; yearOffset < 3; yearOffset++) {
+      await _plugin.cancel(_notificationId(dateId, yearOffset, 0));
+      await _plugin.cancel(_notificationId(dateId, yearOffset, 1));
+      await _plugin.cancel(_notificationId(dateId, yearOffset, 2));
+    }
   }
 
   Future<void> cancelAll() async {
@@ -243,8 +289,10 @@ class NotificationService {
   }
 
   // ─── Private helpers ────────────────────────────────────────────────────────
-  int _oneDayBeforeId(String dateId) => dateId.hashCode;
-  int _dayOfId(String dateId) => dateId.hashCode + 1;
+  int _notificationId(String dateId, int yearOffset, int typeOffset) {
+    final base = dateId.hashCode & 0x0FFFFFFF; // safe positive 28-bit base
+    return base + (yearOffset * 10) + typeOffset;
+  }
 
   String _emojiForType(String type) {
     switch (type) {
@@ -307,5 +355,70 @@ class NotificationService {
       scheduledDate: scheduledDate,
       details: details,
     );
+  }
+
+  // ─── Progress Notification Methods ──────────────────────────────────────────
+  static const String _progressChannelId = 'progress_channel';
+
+  /// Shows or updates a progress notification in the system shade.
+  Future<void> showProgressNotification({
+    required int id,
+    required String title,
+    required String body,
+    required int progress,
+    required int maxProgress,
+    bool indeterminate = false,
+  }) async {
+    final AndroidNotificationDetails androidDetails = AndroidNotificationDetails(
+      _progressChannelId,
+      'Progress Updates',
+      channelDescription: 'Notifications for upload and download progress',
+      importance: Importance.low, // low so it doesn't buzz repeatedly
+      priority: Priority.low,
+      showProgress: true,
+      maxProgress: maxProgress,
+      progress: progress,
+      indeterminate: indeterminate,
+      onlyAlertOnce: true, // Crucial to prevent sound/buzz on every progress tick
+      ongoing: true, // Make it sticky/persistent
+      autoCancel: false,
+    );
+
+    final NotificationDetails details = NotificationDetails(
+      android: androidDetails,
+      iOS: const DarwinNotificationDetails(
+        presentAlert: false,
+        presentBadge: false,
+        presentSound: false,
+      ),
+    );
+
+    await _plugin.show(id, title, body, details);
+  }
+
+  /// Updates the progress notification to a finished/dismissible state (Success/Failure).
+  Future<void> showFinishedNotification({
+    required int id,
+    required String title,
+    required String body,
+    bool isSuccess = true,
+  }) async {
+    final AndroidNotificationDetails androidDetails = AndroidNotificationDetails(
+      _progressChannelId,
+      'Progress Updates',
+      channelDescription: 'Notifications for upload and download progress',
+      importance: Importance.high, // Alert the user that the operation finished
+      priority: Priority.high,
+      showProgress: false,
+      ongoing: false,
+      autoCancel: true,
+    );
+
+    final NotificationDetails details = NotificationDetails(
+      android: androidDetails,
+      iOS: const DarwinNotificationDetails(),
+    );
+
+    await _plugin.show(id, title, body, details);
   }
 }

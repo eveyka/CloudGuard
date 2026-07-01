@@ -5,7 +5,8 @@ service cloud.firestore {
     // Helper: Check if the user is the admin
     function isAdmin() {
       return request.auth != null &&
-             request.auth.token.email == 'jupiterbania472@gmail.com';
+             (request.auth.uid == 'SaUTEerAdRPvF7H0xuTKVqnFbtD3' ||
+              ('email' in request.auth.token && request.auth.token.email.lowerCase() == 'jupiterbania472@gmail.com'));
     }
 
     // Helper: Check if user is authenticated
@@ -16,7 +17,9 @@ service cloud.firestore {
     // ─── User-specific data ───────────────────────────────────
     // Admin can manage everything, Users can manage their own
     match /users/{userId} {
-      allow read, write: if isAdmin() || (isLoggedIn() && request.auth.uid == userId);
+      allow get: if isAdmin() || (isLoggedIn() && request.auth.uid == userId);
+      allow list: if isAdmin() || request.query.limit == 1;
+      allow write: if isAdmin() || (isLoggedIn() && request.auth.uid == userId);
 
       match /{allSubcollections=**} {
         allow read, write: if isAdmin() || (isLoggedIn() && request.auth.uid == userId);
@@ -46,6 +49,12 @@ service cloud.firestore {
       allow read: if isLoggedIn() || isAdmin();
       allow create: if isLoggedIn();
       allow update, delete: if isAdmin();
+    }
+
+    // ─── Announcements ─────────────────────────────────────────
+    match /announcements/{announcementId} {
+      allow read: if isLoggedIn();
+      allow write: if isAdmin();
     }
   }
 }

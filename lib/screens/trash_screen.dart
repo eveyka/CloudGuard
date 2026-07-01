@@ -1,5 +1,6 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import 'package:personalcloud/widgets/enhanced_dialogs.dart';
 import 'package:intl/intl.dart';
 import 'package:personalcloud/models/category_model.dart';
 import 'package:personalcloud/models/file_model.dart';
@@ -12,12 +13,15 @@ class TrashScreen extends StatefulWidget {
   final String? categoryId;
   final String? categoryName;
   final CategoryType? categoryType;
+  // When true, only shows deleted hidden files for the given category
+  final bool hiddenOnly;
 
   const TrashScreen({
     super.key,
     this.categoryId,
     this.categoryName,
     this.categoryType,
+    this.hiddenOnly = false,
   });
 
   @override
@@ -45,7 +49,12 @@ class _TrashScreenState extends State<TrashScreen>
     if (user == null) return;
     try {
       await _firestoreService.restoreFile(user.uid, file.id);
-      if (mounted) _showSnack('File restored ✓', isError: false);
+      if (mounted) {
+        _showSnack(
+          widget.hiddenOnly ? 'File restored to Hidden Folder ✓' : 'File restored ✓',
+          isError: false,
+        );
+      }
     } catch (e) {
       if (mounted) _showSnack('Error restoring: $e', isError: true);
     }
@@ -92,17 +101,17 @@ class _TrashScreenState extends State<TrashScreen>
       builder: (_) => Dialog(
         backgroundColor: Colors.transparent,
         child: Container(
-          constraints: const BoxConstraints(maxWidth: 340),
-          padding: const EdgeInsets.all(28),
+          constraints: BoxConstraints(maxWidth: 340),
+          padding: EdgeInsets.all(28),
           decoration: BoxDecoration(
-            color: const Color(0xFF1A1A2E),
+            color: Theme.of(context).cardColor,
             borderRadius: BorderRadius.circular(24),
-            border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+            border: Border.all(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.08)),
             boxShadow: [
               BoxShadow(
                 color: Colors.red.withValues(alpha: 0.2),
                 blurRadius: 30,
-                offset: const Offset(0, 16),
+                offset: Offset(0, 16),
               ),
             ],
           ),
@@ -110,7 +119,7 @@ class _TrashScreenState extends State<TrashScreen>
             mainAxisSize: MainAxisSize.min,
             children: [
               Container(
-                padding: const EdgeInsets.all(16),
+                padding: EdgeInsets.all(16),
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   gradient: LinearGradient(
@@ -120,67 +129,67 @@ class _TrashScreenState extends State<TrashScreen>
                     BoxShadow(
                       color: Colors.red.withValues(alpha: 0.4),
                       blurRadius: 20,
-                      offset: const Offset(0, 8),
+                      offset: Offset(0, 8),
                     ),
                   ],
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.delete_forever_rounded,
-                  color: Colors.white,
+                  color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
                   size: 32,
                 ),
               ),
-              const SizedBox(height: 20),
-              const Text(
+              SizedBox(height: 20),
+              Text(
                 'Empty Trash?',
                 style: TextStyle(
-                  color: Colors.white,
+                  color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
                   fontWeight: FontWeight.bold,
                   fontSize: 20,
                 ),
               ),
-              const SizedBox(height: 10),
+              SizedBox(height: 10),
               Text(
                 'All ${files.length} items will be permanently deleted. This cannot be undone.',
-                style: const TextStyle(
-                  color: Colors.white54,
+                style: TextStyle(
+                  color: (Theme.of(context).brightness == Brightness.dark ? Colors.white54 : Colors.black45),
                   fontSize: 13,
                   height: 1.5,
                 ),
                 textAlign: TextAlign.center,
               ),
-              const SizedBox(height: 24),
+              SizedBox(height: 24),
               Row(
                 children: [
                   Expanded(
                     child: GestureDetector(
                       onTap: () => Navigator.pop(context, false),
                       child: Container(
-                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        padding: EdgeInsets.symmetric(vertical: 14),
                         decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.07),
+                          color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.07),
                           borderRadius: BorderRadius.circular(14),
                           border: Border.all(
-                            color: Colors.white.withValues(alpha: 0.1),
+                            color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.1),
                           ),
                         ),
                         alignment: Alignment.center,
-                        child: const Text(
+                        child: Text(
                           'Cancel',
                           style: TextStyle(
-                            color: Colors.white60,
+                            color: (Theme.of(context).brightness == Brightness.dark ? Colors.white60 : Colors.black54),
                             fontWeight: FontWeight.w600,
                           ),
                         ),
                       ),
                     ),
                   ),
-                  const SizedBox(width: 12),
+                  SizedBox(width: 12),
                   Expanded(
                     child: GestureDetector(
                       onTap: () => Navigator.pop(context, true),
                       child: Container(
-                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        padding: EdgeInsets.symmetric(vertical: 14),
                         decoration: BoxDecoration(
                           gradient: LinearGradient(
                             colors: [Colors.red.shade500, Colors.red.shade700],
@@ -190,15 +199,15 @@ class _TrashScreenState extends State<TrashScreen>
                             BoxShadow(
                               color: Colors.red.withValues(alpha: 0.4),
                               blurRadius: 10,
-                              offset: const Offset(0, 4),
+                              offset: Offset(0, 4),
                             ),
                           ],
                         ),
                         alignment: Alignment.center,
-                        child: const Text(
+                        child: Text(
                           'Empty Trash',
                           style: TextStyle(
-                            color: Colors.white,
+                            color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
                             fontWeight: FontWeight.bold,
                           ),
                         ),
@@ -248,17 +257,17 @@ class _TrashScreenState extends State<TrashScreen>
       builder: (_) => Dialog(
         backgroundColor: Colors.transparent,
         child: Container(
-          constraints: const BoxConstraints(maxWidth: 340),
-          padding: const EdgeInsets.all(28),
+          constraints: BoxConstraints(maxWidth: 340),
+          padding: EdgeInsets.all(28),
           decoration: BoxDecoration(
-            color: const Color(0xFF1A1A2E),
+            color: Theme.of(context).cardColor,
             borderRadius: BorderRadius.circular(24),
-            border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+            border: Border.all(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.08)),
             boxShadow: [
               BoxShadow(
                 color: Colors.red.withValues(alpha: 0.2),
                 blurRadius: 30,
-                offset: const Offset(0, 16),
+                offset: Offset(0, 16),
               ),
             ],
           ),
@@ -289,69 +298,69 @@ class _TrashScreenState extends State<TrashScreen>
                         BoxShadow(
                           color: Colors.red.withValues(alpha: 0.45),
                           blurRadius: 18,
-                          offset: const Offset(0, 8),
+                          offset: Offset(0, 8),
                         ),
                       ],
                     ),
-                    child: const Icon(
+                    child: Icon(
                       Icons.delete_forever_rounded,
-                      color: Colors.white,
+                      color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
                       size: 28,
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 20),
-              const Text(
+              SizedBox(height: 20),
+              Text(
                 'Delete Forever?',
                 style: TextStyle(
-                  color: Colors.white,
+                  color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
                   fontWeight: FontWeight.bold,
                   fontSize: 20,
                 ),
               ),
-              const SizedBox(height: 10),
+              SizedBox(height: 10),
               Text(
                 '"$fileName" will be permanently removed from cloud storage. This action cannot be undone.',
-                style: const TextStyle(
-                  color: Colors.white54,
+                style: TextStyle(
+                  color: (Theme.of(context).brightness == Brightness.dark ? Colors.white54 : Colors.black45),
                   fontSize: 13,
                   height: 1.5,
                 ),
                 textAlign: TextAlign.center,
               ),
-              const SizedBox(height: 24),
+              SizedBox(height: 24),
               Row(
                 children: [
                   Expanded(
                     child: GestureDetector(
                       onTap: () => Navigator.pop(context, false),
                       child: Container(
-                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        padding: EdgeInsets.symmetric(vertical: 14),
                         decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.07),
+                          color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.07),
                           borderRadius: BorderRadius.circular(14),
                           border: Border.all(
-                            color: Colors.white.withValues(alpha: 0.1),
+                            color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.1),
                           ),
                         ),
                         alignment: Alignment.center,
-                        child: const Text(
+                        child: Text(
                           'Cancel',
                           style: TextStyle(
-                            color: Colors.white60,
+                            color: (Theme.of(context).brightness == Brightness.dark ? Colors.white60 : Colors.black54),
                             fontWeight: FontWeight.w600,
                           ),
                         ),
                       ),
                     ),
                   ),
-                  const SizedBox(width: 12),
+                  SizedBox(width: 12),
                   Expanded(
                     child: GestureDetector(
                       onTap: () => Navigator.pop(context, true),
                       child: Container(
-                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        padding: EdgeInsets.symmetric(vertical: 14),
                         decoration: BoxDecoration(
                           gradient: LinearGradient(
                             colors: [Colors.red.shade500, Colors.red.shade700],
@@ -361,24 +370,24 @@ class _TrashScreenState extends State<TrashScreen>
                             BoxShadow(
                               color: Colors.red.withValues(alpha: 0.4),
                               blurRadius: 10,
-                              offset: const Offset(0, 4),
+                              offset: Offset(0, 4),
                             ),
                           ],
                         ),
                         alignment: Alignment.center,
-                        child: const Row(
+                        child: Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
                             Icon(
                               Icons.delete_rounded,
-                              color: Colors.white,
+                              color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
                               size: 16,
                             ),
                             SizedBox(width: 6),
                             Text(
                               'Delete',
                               style: TextStyle(
-                                color: Colors.white,
+                                color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
                                 fontWeight: FontWeight.bold,
                               ),
                             ),
@@ -407,20 +416,20 @@ class _TrashScreenState extends State<TrashScreen>
           child: BackdropFilter(
             filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
             child: Container(
-              padding: const EdgeInsets.all(24),
+              padding: EdgeInsets.all(24),
               decoration: BoxDecoration(
                 color: Colors.black.withValues(alpha: 0.75),
                 borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: Colors.white12),
+                border: Border.all(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white12 : Colors.black12)),
               ),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const CircularProgressIndicator(color: Colors.redAccent),
-                  const SizedBox(height: 16),
+                  CircularProgressIndicator(color: Colors.redAccent),
+                  SizedBox(height: 16),
                   Text(
                     message,
-                    style: const TextStyle(color: Colors.white, fontSize: 14),
+                    style: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87), fontSize: 14),
                   ),
                 ],
               ),
@@ -433,29 +442,7 @@ class _TrashScreenState extends State<TrashScreen>
 
   void _showSnack(String msg, {required bool isError}) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Row(
-          children: [
-            Icon(
-              isError ? Icons.error_outline : Icons.check_circle_outline,
-              color: Colors.white,
-              size: 18,
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(msg, style: const TextStyle(color: Colors.white)),
-            ),
-          ],
-        ),
-        backgroundColor: isError
-            ? Colors.red.shade700
-            : const Color(0xFF1DB954),
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        duration: const Duration(seconds: 3),
-      ),
-    );
+    EnhancedDialog.showNotification(context, msg, isError: isError);
   }
 
   int _parseSizeString(String sizeStr) {
@@ -478,6 +465,8 @@ class _TrashScreenState extends State<TrashScreen>
         return FileType.image;
       case CategoryType.music:
         return FileType.music;
+      case CategoryType.video:
+        return FileType.video;
       case CategoryType.document:
       case CategoryType.password:
       case CategoryType.contact:
@@ -490,22 +479,31 @@ class _TrashScreenState extends State<TrashScreen>
   Widget build(BuildContext context) {
     final user = _authService.currentUser;
     if (user == null) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      return Scaffold(body: Center(child: CircularProgressIndicator()));
     }
 
     return Scaffold(
-      backgroundColor: const Color(0xFF0F0F1A),
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: StreamBuilder<List<FileModel>>(
         stream: _firestoreService.getFiles(user.uid),
         builder: (context, snapshot) {
           final deletedFiles = (snapshot.data ?? []).where((file) {
             if (!file.isDeleted) return false;
+            // Hidden-only trash: only show hidden files for this category
+            if (widget.hiddenOnly) {
+              return file.isHidden &&
+                  (widget.categoryId == null ||
+                      file.categoryId == widget.categoryId);
+            }
+            // Normal category trash: only non-hidden files
             if (widget.categoryId != null &&
-                file.categoryId == widget.categoryId)
-              return true;
+                file.categoryId == widget.categoryId) {
+              return !file.isHidden;
+            }
             if (file.categoryId == null && widget.categoryType != null) {
-              return file.type ==
-                  _mapCategoryTypeToFileType(widget.categoryType!);
+              return !file.isHidden &&
+                  file.type ==
+                      _mapCategoryTypeToFileType(widget.categoryType!);
             }
             if (widget.categoryId == null && widget.categoryType == null) {
               return false;
@@ -519,19 +517,19 @@ class _TrashScreenState extends State<TrashScreen>
               SliverAppBar(
                 pinned: true,
                 expandedHeight: 120,
-                backgroundColor: const Color(0xFF0F0F1A),
+                backgroundColor: Theme.of(context).scaffoldBackgroundColor,
                 surfaceTintColor: Colors.transparent,
                 leading: GestureDetector(
                   onTap: () => Navigator.pop(context),
                   child: Container(
-                    margin: const EdgeInsets.all(10),
+                    margin: EdgeInsets.all(10),
                     decoration: BoxDecoration(
-                      color: Colors.white10,
+                      color: (Theme.of(context).brightness == Brightness.dark ? Colors.white10 : Colors.black12),
                       borderRadius: BorderRadius.circular(12),
                     ),
-                    child: const Icon(
+                    child: Icon(
                       Icons.arrow_back_ios_new_rounded,
-                      color: Colors.white,
+                      color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
                       size: 18,
                     ),
                   ),
@@ -541,12 +539,12 @@ class _TrashScreenState extends State<TrashScreen>
                     GestureDetector(
                       onTap: () => _emptyTrash(deletedFiles),
                       child: Container(
-                        margin: const EdgeInsets.only(
+                        margin: EdgeInsets.only(
                           right: 16,
                           top: 10,
                           bottom: 10,
                         ),
-                        padding: const EdgeInsets.symmetric(
+                        padding: EdgeInsets.symmetric(
                           horizontal: 14,
                           vertical: 8,
                         ),
@@ -559,23 +557,23 @@ class _TrashScreenState extends State<TrashScreen>
                             BoxShadow(
                               color: Colors.red.withValues(alpha: 0.35),
                               blurRadius: 10,
-                              offset: const Offset(0, 4),
+                              offset: Offset(0, 4),
                             ),
                           ],
                         ),
-                        child: const Row(
+                        child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Icon(
                               Icons.delete_forever_rounded,
-                              color: Colors.white,
+                              color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
                               size: 16,
                             ),
                             SizedBox(width: 6),
                             Text(
                               'Empty',
                               style: TextStyle(
-                                color: Colors.white,
+                                color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
                                 fontWeight: FontWeight.bold,
                                 fontSize: 13,
                               ),
@@ -586,17 +584,19 @@ class _TrashScreenState extends State<TrashScreen>
                     ),
                 ],
                 flexibleSpace: FlexibleSpaceBar(
-                  titlePadding: const EdgeInsets.only(left: 60, bottom: 16),
+                  titlePadding: EdgeInsets.only(left: 60, bottom: 16),
                   title: Column(
                     mainAxisAlignment: MainAxisAlignment.end,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        widget.categoryName != null
-                            ? '${widget.categoryName} Trash'
-                            : 'Trash',
-                        style: const TextStyle(
-                          color: Colors.white,
+                        widget.hiddenOnly
+                            ? '🔐 Hidden Trash'
+                            : (widget.categoryName != null
+                                ? '${widget.categoryName} Trash'
+                                : 'Trash'),
+                        style: TextStyle(
+                          color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
                           fontWeight: FontWeight.bold,
                           fontSize: 18,
                         ),
@@ -604,8 +604,8 @@ class _TrashScreenState extends State<TrashScreen>
                       if (deletedFiles.isNotEmpty)
                         Text(
                           '${deletedFiles.length} item${deletedFiles.length == 1 ? '' : 's'}',
-                          style: const TextStyle(
-                            color: Colors.white54,
+                          style: TextStyle(
+                            color: (Theme.of(context).brightness == Brightness.dark ? Colors.white54 : Colors.black45),
                             fontSize: 11,
                           ),
                         ),
@@ -615,8 +615,8 @@ class _TrashScreenState extends State<TrashScreen>
               ),
 
               // ── Loading state ──
-              if (snapshot.connectionState == ConnectionState.waiting)
-                const SliverFillRemaining(
+              if (snapshot.connectionState == ConnectionState.waiting && !snapshot.hasData)
+                SliverFillRemaining(
                   child: Center(
                     child: CircularProgressIndicator(
                       color: Colors.redAccent,
@@ -630,17 +630,17 @@ class _TrashScreenState extends State<TrashScreen>
               // ── File list ──
               else ...[
                 SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                  padding: EdgeInsets.fromLTRB(16, 8, 16, 8),
                   sliver: SliverToBoxAdapter(
                     child: _buildSummaryCard(deletedFiles),
                   ),
                 ),
                 SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                  padding: EdgeInsets.fromLTRB(16, 0, 16, 24),
                   sliver: SliverList(
                     delegate: SliverChildBuilderDelegate(
                       (ctx, i) => Padding(
-                        padding: const EdgeInsets.only(bottom: 12),
+                        padding: EdgeInsets.only(bottom: 12),
                         child: _buildFileCard(deletedFiles[i]),
                       ),
                       childCount: deletedFiles.length,
@@ -666,8 +666,8 @@ class _TrashScreenState extends State<TrashScreen>
         : '${(totalSize / 1024).toStringAsFixed(1)} KB';
 
     return Container(
-      margin: const EdgeInsets.only(bottom: 16),
-      padding: const EdgeInsets.all(18),
+      margin: EdgeInsets.only(bottom: 16),
+      padding: EdgeInsets.all(18),
       decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topLeft,
@@ -683,31 +683,31 @@ class _TrashScreenState extends State<TrashScreen>
       child: Row(
         children: [
           Container(
-            padding: const EdgeInsets.all(12),
+            padding: EdgeInsets.all(12),
             decoration: BoxDecoration(
               color: Colors.red.withValues(alpha: 0.15),
               borderRadius: BorderRadius.circular(14),
             ),
-            child: const Icon(
+            child: Icon(
               Icons.delete_sweep_rounded,
               color: Colors.redAccent,
               size: 26,
             ),
           ),
-          const SizedBox(width: 14),
+          SizedBox(width: 14),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
+                Text(
                   'Items in Trash',
-                  style: TextStyle(color: Colors.white60, fontSize: 12),
+                  style: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white60 : Colors.black54), fontSize: 12),
                 ),
-                const SizedBox(height: 4),
+                SizedBox(height: 4),
                 Text(
                   '${files.length} files • $sizeStr',
-                  style: const TextStyle(
-                    color: Colors.white,
+                  style: TextStyle(
+                    color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
                     fontWeight: FontWeight.bold,
                     fontSize: 15,
                   ),
@@ -716,13 +716,13 @@ class _TrashScreenState extends State<TrashScreen>
             ),
           ),
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            padding: EdgeInsets.symmetric(horizontal: 10, vertical: 6),
             decoration: BoxDecoration(
               color: Colors.orange.withValues(alpha: 0.15),
               borderRadius: BorderRadius.circular(10),
               border: Border.all(color: Colors.orange.withValues(alpha: 0.25)),
             ),
-            child: const Text(
+            child: Text(
               '30 days',
               style: TextStyle(color: Colors.orange, fontSize: 11),
             ),
@@ -739,14 +739,14 @@ class _TrashScreenState extends State<TrashScreen>
 
     return Container(
       decoration: BoxDecoration(
-        color: const Color(0xFF1A1A2E),
+        color: Theme.of(context).cardColor,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.07)),
+        border: Border.all(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.07)),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.3),
             blurRadius: 10,
-            offset: const Offset(0, 4),
+            offset: Offset(0, 4),
           ),
         ],
       ),
@@ -754,30 +754,32 @@ class _TrashScreenState extends State<TrashScreen>
         child: Row(
           children: [
             // Thumbnail / icon
-            ClipRRect(
-              borderRadius: const BorderRadius.horizontal(
-                left: Radius.circular(18),
-              ),
-              child: SizedBox(
-                width: 72,
-                child: isImage && file.path.isNotEmpty
-                    ? FutureBuilder<String>(
-                        key: ValueKey(file.path),
-                        future: _getCachedUrl(file.path),
-                        builder: (_, snap) {
-                          if (snap.hasData) {
-                            return CachedNetworkImage(
-                              imageUrl: snap.data!,
-                              cacheKey: file.path,
-                              fit: BoxFit.cover,
-                              errorWidget: (_, __, ___) =>
-                                  _fileIconPlaceholder(file.type),
-                            );
-                          }
-                          return _fileIconPlaceholder(file.type);
-                        },
-                      )
-                    : _fileIconPlaceholder(file.type),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 10, 0, 10),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: SizedBox(
+                  width: 68,
+                  height: 68,
+                  child: isImage && file.path.isNotEmpty
+                      ? FutureBuilder<String>(
+                          key: ValueKey(file.path),
+                          future: _getCachedUrl(file.path),
+                          builder: (_, snap) {
+                            if (snap.hasData) {
+                              return CachedNetworkImage(
+                                imageUrl: snap.data!,
+                                cacheKey: file.path,
+                                fit: BoxFit.cover,
+                                errorWidget: (_, _, _) =>
+                                    _fileIconPlaceholder(file.type),
+                              );
+                            }
+                            return _fileIconPlaceholder(file.type);
+                          },
+                        )
+                      : _fileIconPlaceholder(file.type),
+                ),
               ),
             ),
 
@@ -786,50 +788,51 @@ class _TrashScreenState extends State<TrashScreen>
               child: Padding(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 14,
-                  vertical: 14,
+                  vertical: 10,
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Text(
                       file.name,
-                      style: const TextStyle(
-                        color: Colors.white,
+                      style: TextStyle(
+                        color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
                         fontWeight: FontWeight.w600,
                         fontSize: 13,
                         decoration: TextDecoration.lineThrough,
-                        decorationColor: Colors.white30,
+                        decorationColor: (Theme.of(context).brightness == Brightness.dark ? Colors.white30 : Colors.black26),
                       ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
-                    const SizedBox(height: 5),
+                    SizedBox(height: 5),
                     Row(
                       children: [
-                        const Icon(
+                        Icon(
                           Icons.data_usage_rounded,
-                          color: Colors.white38,
+                          color: (Theme.of(context).brightness == Brightness.dark ? Colors.white38 : Colors.black38),
                           size: 12,
                         ),
-                        const SizedBox(width: 4),
+                        SizedBox(width: 4),
                         Text(
                           file.size,
-                          style: const TextStyle(
-                            color: Colors.white38,
+                          style: TextStyle(
+                            color: (Theme.of(context).brightness == Brightness.dark ? Colors.white38 : Colors.black38),
                             fontSize: 11,
                           ),
                         ),
-                        const SizedBox(width: 10),
-                        const Icon(
+                        SizedBox(width: 10),
+                        Icon(
                           Icons.calendar_today_outlined,
-                          color: Colors.white38,
+                          color: (Theme.of(context).brightness == Brightness.dark ? Colors.white38 : Colors.black38),
                           size: 12,
                         ),
-                        const SizedBox(width: 4),
+                        SizedBox(width: 4),
                         Text(
                           dateStr,
-                          style: const TextStyle(
-                            color: Colors.white38,
+                          style: TextStyle(
+                            color: (Theme.of(context).brightness == Brightness.dark ? Colors.white38 : Colors.black38),
                             fontSize: 11,
                           ),
                         ),
@@ -848,8 +851,8 @@ class _TrashScreenState extends State<TrashScreen>
                 GestureDetector(
                   onTap: () => _restoreFile(file),
                   child: Container(
-                    margin: const EdgeInsets.only(right: 12),
-                    padding: const EdgeInsets.all(9),
+                    margin: EdgeInsets.only(right: 12),
+                    padding: EdgeInsets.all(9),
                     decoration: BoxDecoration(
                       color: Colors.green.withValues(alpha: 0.15),
                       borderRadius: BorderRadius.circular(10),
@@ -857,7 +860,7 @@ class _TrashScreenState extends State<TrashScreen>
                         color: Colors.green.withValues(alpha: 0.25),
                       ),
                     ),
-                    child: const Icon(
+                    child: Icon(
                       Icons.restore_rounded,
                       color: Colors.greenAccent,
                       size: 18,
@@ -868,8 +871,8 @@ class _TrashScreenState extends State<TrashScreen>
                 GestureDetector(
                   onTap: () => _deletePermanently(file),
                   child: Container(
-                    margin: const EdgeInsets.only(right: 12),
-                    padding: const EdgeInsets.all(9),
+                    margin: EdgeInsets.only(right: 12),
+                    padding: EdgeInsets.all(9),
                     decoration: BoxDecoration(
                       color: Colors.red.withValues(alpha: 0.15),
                       borderRadius: BorderRadius.circular(10),
@@ -877,7 +880,7 @@ class _TrashScreenState extends State<TrashScreen>
                         color: Colors.red.withValues(alpha: 0.25),
                       ),
                     ),
-                    child: const Icon(
+                    child: Icon(
                       Icons.delete_forever_rounded,
                       color: Colors.redAccent,
                       size: 18,
@@ -894,8 +897,9 @@ class _TrashScreenState extends State<TrashScreen>
 
   Widget _fileIconPlaceholder(FileType type) {
     final (icon, color) = switch (type) {
-      FileType.image => (Icons.image_rounded, Colors.blue),
-      FileType.music => (Icons.music_note_rounded, Colors.purple),
+      FileType.image    => (Icons.image_rounded, Colors.blue),
+      FileType.music    => (Icons.music_note_rounded, Colors.purple),
+      FileType.video    => (Icons.videocam_rounded, Color(0xFF1976D2)),
       FileType.document => (Icons.description_rounded, Colors.orange),
     };
 
@@ -914,40 +918,40 @@ class _TrashScreenState extends State<TrashScreen>
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Container(
-            padding: const EdgeInsets.all(28),
+            padding: EdgeInsets.all(28),
             decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.05),
+              color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.05),
               shape: BoxShape.circle,
             ),
-            child: const Icon(
+            child: Icon(
               Icons.delete_outline_rounded,
               size: 64,
-              color: Colors.white24,
+              color: (Theme.of(context).brightness == Brightness.dark ? Colors.white24 : Colors.black12),
             ),
           ),
-          const SizedBox(height: 24),
-          const Text(
+          SizedBox(height: 24),
+          Text(
             'Trash is Empty',
             style: TextStyle(
-              color: Colors.white,
+              color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
               fontWeight: FontWeight.bold,
               fontSize: 20,
             ),
           ),
-          const SizedBox(height: 10),
-          const Text(
+          SizedBox(height: 10),
+          Text(
             'Deleted files will appear here',
-            style: TextStyle(color: Colors.white38, fontSize: 14),
+            style: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white38 : Colors.black38), fontSize: 14),
           ),
-          const SizedBox(height: 8),
+          SizedBox(height: 8),
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+            padding: EdgeInsets.symmetric(horizontal: 14, vertical: 7),
             decoration: BoxDecoration(
               color: Colors.green.withValues(alpha: 0.1),
               borderRadius: BorderRadius.circular(20),
               border: Border.all(color: Colors.green.withValues(alpha: 0.2)),
             ),
-            child: const Row(
+            child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 Icon(

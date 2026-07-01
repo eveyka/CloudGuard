@@ -285,7 +285,7 @@ class _MediaSubcategoryScreenState extends State<MediaSubcategoryScreen> {
   Widget build(BuildContext context) {
     final user = _authService.currentUser;
     if (user == null) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      return Scaffold(body: Center(child: CircularProgressIndicator()));
     }
 
     final isImage = widget.category.type == CategoryType.image;
@@ -296,33 +296,61 @@ class _MediaSubcategoryScreenState extends State<MediaSubcategoryScreen> {
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new, color: Colors.white),
-          onPressed: () => Navigator.pop(context),
-        ),
-        title: Text(
-          widget.category.title,
-          style: const TextStyle(
-            color: Colors.white,
-            fontWeight: FontWeight.bold,
+        toolbarHeight: 74,
+        leadingWidth: 62,
+        leading: Padding(
+          padding: EdgeInsets.only(left: 16.0, top: 14.0, bottom: 14.0),
+          child: GestureDetector(
+            onTap: () => Navigator.pop(context),
+            child: Container(
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: Theme.of(context).cardColor.withOpacity(0.5),
+                border: Border.all(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withOpacity(0.08)),
+              ),
+              child: Icon(Icons.arrow_back, color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87), size: 20),
+            ),
           ),
+        ),
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              widget.category.title,
+              style: TextStyle(
+                color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
+                fontWeight: FontWeight.bold,
+                fontSize: 20,
+              ),
+            ),
+            SizedBox(height: 2),
+            Text(
+              widget.category.subtitle ?? 'All your photos, organized',
+              style: TextStyle(
+                color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withOpacity(0.4),
+                fontSize: 12,
+              ),
+            ),
+          ],
         ),
         actions: [
-          // Add subcategory button
-          IconButton(
-            icon: Container(
-              padding: const EdgeInsets.all(6),
-              decoration: BoxDecoration(
-                color: accentColor.withOpacity(0.15),
-                shape: BoxShape.circle,
-                border: Border.all(color: accentColor.withOpacity(0.4)),
+          Padding(
+            padding: EdgeInsets.only(right: 16.0, top: 14.0, bottom: 14.0),
+            child: GestureDetector(
+              onTap: _addCustomSubcategory,
+              child: Container(
+                width: 46,
+                height: 46,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Theme.of(context).cardColor.withOpacity(0.5),
+                  border: Border.all(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withOpacity(0.08)),
+                ),
+                child: Icon(Icons.add, color: Color(0xFF2196F3), size: 24),
               ),
-              child: Icon(Icons.add_rounded, color: accentColor, size: 20),
             ),
-            onPressed: _addCustomSubcategory,
-            tooltip: 'Add Subcategory',
           ),
-          const SizedBox(width: 8),
         ],
       ),
       body: StreamBuilder<List<FileModel>>(
@@ -344,9 +372,24 @@ class _MediaSubcategoryScreenState extends State<MediaSubcategoryScreen> {
                 child: _buildHeader(categoryFiles, accentColor, isImage),
               ),
 
-              // Subcategory grid
+              // "Subcategories" Section Title
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(16, 8, 16, 12),
+                  child: Text(
+                    'Subcategories',
+                    style: TextStyle(
+                      color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+              ),
+
+              // Subcategory list
               SliverPadding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 100),
+                padding: EdgeInsets.symmetric(horizontal: 16),
                 sliver: SliverList(
                   delegate: SliverChildBuilderDelegate(
                     (context, index) {
@@ -367,7 +410,7 @@ class _MediaSubcategoryScreenState extends State<MediaSubcategoryScreen> {
                               allFiles,
                             );
                       return Padding(
-                        padding: const EdgeInsets.only(bottom: 14),
+                        padding: EdgeInsets.only(bottom: 14),
                         child: _buildSubcategoryCard(
                           item: item,
                           fileCount: count,
@@ -380,6 +423,49 @@ class _MediaSubcategoryScreenState extends State<MediaSubcategoryScreen> {
                   ),
                 ),
               ),
+
+              // Safety Footer
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: EdgeInsets.symmetric(vertical: 36, horizontal: 16),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            Icons.shield_outlined,
+                            color: Color(0xFF10B981).withOpacity(0.55),
+                            size: 14,
+                          ),
+                          SizedBox(width: 8),
+                          Text(
+                            'Your data is safe with CloudGuard',
+                            style: TextStyle(
+                              color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withOpacity(0.5),
+                              fontWeight: FontWeight.w600,
+                              fontSize: 12,
+                              letterSpacing: 0.5,
+                            ),
+                          ),
+                        ],
+                      ),
+                      SizedBox(height: 4),
+                      Text(
+                        'Your private and secure digital vault',
+                        style: TextStyle(
+                          color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withOpacity(0.3),
+                          fontSize: 10,
+                          letterSpacing: 0.3,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+
+              SliverToBoxAdapter(child: SizedBox(height: 40)),
             ],
           );
         },
@@ -393,55 +479,124 @@ class _MediaSubcategoryScreenState extends State<MediaSubcategoryScreen> {
     bool isImage,
   ) {
     return Container(
-      margin: const EdgeInsets.all(16),
-      padding: const EdgeInsets.all(20),
+      margin: EdgeInsets.fromLTRB(16, 12, 16, 16),
       decoration: BoxDecoration(
         gradient: LinearGradient(
           colors: [
-            accentColor.withOpacity(0.3),
-            accentColor.withOpacity(0.06),
+            Color(0xFF0B192E),
+            Color(0xFF152945),
           ],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: accentColor.withOpacity(0.3)),
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: Color(0xFF2196F3).withOpacity(0.15)),
       ),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: accentColor.withOpacity(0.2),
-              shape: BoxShape.circle,
-            ),
-            child: Icon(widget.category.icon, color: accentColor, size: 28),
-          ),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  widget.category.title,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 18,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(24),
+        child: Stack(
+          children: [
+            // Decorative overlapping photos on the right
+            Positioned(
+              right: -10,
+              bottom: -15,
+              child: Opacity(
+                opacity: 0.12,
+                child: Transform.rotate(
+                  angle: 0.1,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 76,
+                        height: 90,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: Color(0xFF2196F3), width: 1.2),
+                          color: Color(0xFF2196F3).withOpacity(0.05),
+                        ),
+                        child: Center(
+                          child: Icon(Icons.image, color: Color(0xFF2196F3), size: 26),
+                        ),
+                      ),
+                      SizedBox(width: 8),
+                      Transform.rotate(
+                        angle: -0.2,
+                        child: Container(
+                          width: 76,
+                          height: 90,
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: Color(0xFF2196F3), width: 1.2),
+                            color: Color(0xFF2196F3).withOpacity(0.05),
+                          ),
+                          child: Center(
+                            child: Icon(Icons.image, color: Color(0xFF2196F3), size: 26),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(height: 4),
-                Text(
-                  '${files.length} files • ${_subcategoryItems.length} subcategories',
-                  style: TextStyle(
-                    color: Colors.white.withOpacity(0.6),
-                    fontSize: 13,
-                  ),
-                ),
-              ],
+              ),
             ),
-          ),
-        ],
+            // Header Content
+            Padding(
+              padding: EdgeInsets.all(20.0),
+              child: Row(
+                children: [
+                  Container(
+                    padding: EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: Color(0xFF2196F3).withOpacity(0.15),
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(Icons.image, color: Color(0xFF2196F3), size: 28),
+                  ),
+                  SizedBox(width: 16),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          widget.category.title,
+                          style: TextStyle(
+                            color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
+                            fontWeight: FontWeight.bold,
+                            fontSize: 18,
+                          ),
+                        ),
+                        SizedBox(height: 4),
+                        Text.rich(
+                          TextSpan(
+                            children: [
+                              TextSpan(
+                                text: '${files.length} file${files.length == 1 ? '' : 's'}',
+                                style: TextStyle(
+                                  color: Color(0xFF2196F3),
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 13,
+                                ),
+                              ),
+                              TextSpan(
+                                text: ' • ${_subcategoryItems.length} subcategor${_subcategoryItems.length == 1 ? 'y' : 'ies'}',
+                                style: TextStyle(
+                                  color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withOpacity(0.6),
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -452,7 +607,7 @@ class _MediaSubcategoryScreenState extends State<MediaSubcategoryScreen> {
 
   List<FileModel> _previewFilesForSubcategory(String key, List<FileModel> all) {
     final filtered = _filterFilesForSubcategory(key, all);
-    return filtered.take(4).toList();
+    return filtered.take(3).toList();
   }
 
   List<FileModel> _filterFilesForSubcategory(
@@ -463,11 +618,12 @@ class _MediaSubcategoryScreenState extends State<MediaSubcategoryScreen> {
       if (f.isDeleted || f.isHidden) return false;
 
       if (key == 'important') {
-        // Files from the "Important" paired category
-        return f.categoryId == _importantCategory?.id;
+        // Files from the "Important" paired category OR starred files in this category
+        return f.categoryId == _importantCategory?.id ||
+            (f.categoryId == widget.category.id && f.isImportant);
       } else if (key == 'normal') {
-        // All non-important files in this exact category
-        return f.categoryId == widget.category.id && !f.isImportant;
+        // All files in this exact category (starred files stay here too)
+        return f.categoryId == widget.category.id;
       } else if (key.startsWith('custom_')) {
         final customName = key.substring(7); // remove 'custom_'
         return f.categoryId == widget.category.id &&
@@ -491,140 +647,192 @@ class _MediaSubcategoryScreenState extends State<MediaSubcategoryScreen> {
           ? null
           : () => _deleteCustomSubcategory(item.title),
       child: Container(
+        padding: EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: const Color(0xFF1E1E2E),
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: item.color.withOpacity(0.2)),
+          color: Theme.of(context).cardColor.withOpacity(0.6),
+          borderRadius: BorderRadius.circular(24),
+          border: Border.all(color: item.color.withOpacity(0.12)),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withOpacity(0.3),
-              blurRadius: 12,
-              offset: const Offset(0, 4),
+              color: Colors.black.withOpacity(0.2),
+              blurRadius: 16,
+              offset: Offset(0, 8),
             ),
           ],
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Preview strip (only for image categories)
-            if (isImage && previewFiles.isNotEmpty)
-              _buildImagePreviewStrip(previewFiles),
-
-            // Content row
-            Padding(
-              padding: EdgeInsets.all(isImage && previewFiles.isNotEmpty ? 14 : 18),
-              child: Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: item.color.withOpacity(0.15),
-                      shape: BoxShape.circle,
-                    ),
-                    child: Icon(item.icon, color: item.color, size: 24),
+            // Row 1: Header (Icon, Title, Subtitle, Chevron)
+            Row(
+              children: [
+                // Icon
+                Container(
+                  padding: EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: item.color.withOpacity(0.12),
+                    shape: BoxShape.circle,
                   ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          item.title,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 16,
-                          ),
-                        ),
-                        const SizedBox(height: 3),
-                        Row(
-                          children: [
-                            Text(
-                              '$fileCount ${isImage ? 'image' : 'file'}${fileCount == 1 ? '' : 's'}',
-                              style: TextStyle(
-                                color: Colors.white.withOpacity(0.5),
-                                fontSize: 13,
-                              ),
-                            ),
-                            if (!item.isBuiltIn) ...[
-                              const SizedBox(width: 8),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 6,
-                                  vertical: 2,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: Colors.deepPurpleAccent.withOpacity(0.15),
-                                  borderRadius: BorderRadius.circular(4),
-                                ),
-                                child: const Text(
-                                  'Custom',
-                                  style: TextStyle(
-                                    color: Colors.deepPurpleAccent,
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                  // Arrow or delete hint
-                  Column(
-                    mainAxisSize: MainAxisSize.min,
+                  child: Icon(item.icon, color: item.color, size: 22),
+                ),
+                SizedBox(width: 14),
+                // Title & Subtitle
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Icon(
-                        Icons.arrow_forward_ios_rounded,
-                        size: 15,
-                        color: item.color.withOpacity(0.5),
-                      ),
-                      if (!item.isBuiltIn) ...[
-                        const SizedBox(height: 4),
-                        Text(
-                          'Hold to del',
-                          style: TextStyle(
-                            color: Colors.white.withOpacity(0.25),
-                            fontSize: 9,
-                          ),
+                      Text(
+                        item.title,
+                        style: TextStyle(
+                          color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
+                          fontWeight: FontWeight.bold,
+                          fontSize: 15,
                         ),
-                      ],
+                      ),
+                      SizedBox(height: 2),
+                      Text(
+                        '$fileCount ${isImage ? 'image' : 'file'}${fileCount == 1 ? '' : 's'}',
+                        style: TextStyle(
+                          color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withOpacity(0.5),
+                          fontSize: 12,
+                        ),
+                      ),
                     ],
                   ),
-                ],
-              ),
+                ),
+                // Chevron Button
+                Container(
+                  padding: EdgeInsets.all(6),
+                  decoration: BoxDecoration(
+                    color: item.color.withOpacity(0.12),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    Icons.chevron_right_rounded,
+                    color: item.color,
+                    size: 18,
+                  ),
+                ),
+              ],
             ),
+
+            // Row 2: Preview Strip (only for image categories)
+            if (isImage && previewFiles.isNotEmpty)
+              _buildImagePreviewStrip(previewFiles, fileCount, item.color),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildImagePreviewStrip(List<FileModel> files) {
-    return ClipRRect(
-      borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-      child: SizedBox(
-        height: 120,
-        child: Row(
-          children: files.asMap().entries.map((entry) {
+  Widget _buildImagePreviewStrip(List<FileModel> files, int totalCount, Color themeColor) {
+    const displayLimit = 3;
+    final showMore = totalCount > displayLimit;
+    final itemsToShow = files.take(displayLimit).toList();
+
+    return Padding(
+      padding: EdgeInsets.only(top: 14.0),
+      child: Row(
+        children: [
+          ...itemsToShow.asMap().entries.map((entry) {
+            final idx = entry.key;
             final file = entry.value;
             return Expanded(
-              child: _buildPreviewTile(file, isLast: entry.key == files.length - 1),
+              child: Padding(
+                padding: EdgeInsets.only(right: idx == itemsToShow.length - 1 && !showMore ? 0 : 8.0),
+                child: AspectRatio(
+                  aspectRatio: 1.25,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: _buildPreviewTile(file),
+                  ),
+                ),
+              ),
             );
-          }).toList(),
-        ),
+          }),
+          if (showMore)
+            Expanded(
+              child: AspectRatio(
+                aspectRatio: 1.25,
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withOpacity(0.04),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withOpacity(0.08)),
+                  ),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
+                        '+${totalCount - displayLimit}',
+                        style: TextStyle(
+                          color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
+                          fontWeight: FontWeight.bold,
+                          fontSize: 16,
+                        ),
+                      ),
+                      SizedBox(height: 2),
+                      Text(
+                        'more',
+                        style: TextStyle(
+                          color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withOpacity(0.4),
+                          fontSize: 11,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }
 
-  Widget _buildPreviewTile(FileModel file, {bool isLast = false}) {
-    Widget image;
+  Widget _buildPreviewTile(FileModel file) {
     if (file.localFile != null) {
-      image = Image.file(file.localFile!, fit: BoxFit.cover);
-    } else if (file.path.isNotEmpty) {
-      image = FutureBuilder<String>(
+      return Image.file(file.localFile!, fit: BoxFit.cover);
+    }
+
+    final String? syncUrl = (file.downloadUrl != null && file.downloadUrl!.isNotEmpty)
+        ? file.downloadUrl
+        : null;
+
+    if (syncUrl != null) {
+      return CachedNetworkImage(
+        imageUrl: syncUrl,
+        cacheKey: file.path.isNotEmpty ? file.path : syncUrl,
+        fit: BoxFit.cover,
+        placeholder: (context, url) => file.localFile != null
+            ? Image.file(file.localFile!, fit: BoxFit.cover)
+            : Container(
+                color: Color(0xFF252540),
+                child: Center(
+                  child: SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      valueColor: AlwaysStoppedAnimation<Color>((Theme.of(context).brightness == Brightness.dark ? Colors.white30 : Colors.black26)),
+                    ),
+                  ),
+                ),
+              ),
+        errorWidget: (context, url, error) => Container(
+          color: Color(0xFF252540),
+          alignment: Alignment.center,
+          child: Icon(
+            Icons.broken_image_rounded,
+            color: (Theme.of(context).brightness == Brightness.dark ? Colors.white24 : Colors.black12),
+            size: 24,
+          ),
+        ),
+      );
+    }
+
+    if (file.path.isNotEmpty) {
+      return FutureBuilder<String>(
         future: _r2Service.getPresignedUrl(file.path),
         builder: (ctx, snap) {
           if (snap.hasData) {
@@ -632,24 +840,37 @@ class _MediaSubcategoryScreenState extends State<MediaSubcategoryScreen> {
               imageUrl: snap.data!,
               cacheKey: file.path,
               fit: BoxFit.cover,
+              placeholder: (context, url) => file.localFile != null
+                  ? Image.file(file.localFile!, fit: BoxFit.cover)
+                  : Container(
+                      color: Color(0xFF252540),
+                      child: Center(
+                        child: SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            valueColor: AlwaysStoppedAnimation<Color>((Theme.of(context).brightness == Brightness.dark ? Colors.white30 : Colors.black26)),
+                          ),
+                        ),
+                      ),
+                    ),
+              errorWidget: (context, url, error) => Container(
+                color: Color(0xFF252540),
+                alignment: Alignment.center,
+                child: Icon(
+                  Icons.broken_image_rounded,
+                  color: (Theme.of(context).brightness == Brightness.dark ? Colors.white24 : Colors.black12),
+                  size: 24,
+                ),
+              ),
             );
           }
-          return Container(color: const Color(0xFF252540));
+          return Container(color: Color(0xFF252540));
         },
       );
-    } else {
-      image = Container(color: const Color(0xFF252540));
     }
 
-    return Container(
-      decoration: BoxDecoration(
-        border: Border(
-          right: isLast
-              ? BorderSide.none
-              : const BorderSide(color: Color(0xFF1E1E2E), width: 2),
-        ),
-      ),
-      child: image,
-    );
+    return Container(color: Color(0xFF252540));
   }
 }

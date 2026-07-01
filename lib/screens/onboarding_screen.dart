@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:flutter_animate/flutter_animate.dart';
 
 class OnboardingScreen extends StatefulWidget {
   final VoidCallback onComplete;
@@ -19,15 +20,15 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   final List<_OnboardPage> _pages = [
     _OnboardPage(
       gradient: [Color(0xFF0F0F2E), Color(0xFF1A1040), Color(0xFF0D1B3E)],
-      accentColor: Color(0xFF7C3AED),
-      glowColor: Color(0xFF7C3AED),
+      accentColor: Color(0xFF1976D2),
+      glowColor: Color(0xFF1976D2),
       icon: Icons.shield_rounded,
       title: 'Welcome to CloudGuard',
       subtitle: 'Your Personal Vault',
       description:
           'CloudGuard is your ultra-secure personal cloud vault. Store your most sensitive photos, documents, passwords, and contacts — all encrypted and protected.',
       badge: '100% Secure',
-      badgeColor: Color(0xFF7C3AED),
+      badgeColor: Color(0xFF1976D2),
       features: [],
     ),
     _OnboardPage(
@@ -155,7 +156,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
     super.initState();
     _fadeController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 400),
+      duration: Duration(milliseconds: 400),
     );
     _fadeAnimation = CurvedAnimation(
       parent: _fadeController,
@@ -174,7 +175,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   void _next() {
     if (_currentPage < _pages.length - 1) {
       _controller.nextPage(
-        duration: const Duration(milliseconds: 400),
+        duration: Duration(milliseconds: 400),
         curve: Curves.easeInOut,
       );
     } else {
@@ -201,7 +202,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
 
     return Scaffold(
       body: AnimatedContainer(
-        duration: const Duration(milliseconds: 500),
+        duration: Duration(milliseconds: 500),
         decoration: BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topLeft,
@@ -214,7 +215,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
             children: [
               // Top bar with skip
               Padding(
-                padding: const EdgeInsets.symmetric(
+                padding: EdgeInsets.symmetric(
                   horizontal: 20,
                   vertical: 12,
                 ),
@@ -229,11 +230,11 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                           color: page.accentColor,
                           size: 20,
                         ),
-                        const SizedBox(width: 6),
-                        const Text(
+                        SizedBox(width: 6),
+                        Text(
                           'CloudGuard',
                           style: TextStyle(
-                            color: Colors.white70,
+                            color: (Theme.of(context).brightness == Brightness.dark ? Colors.white70 : Colors.black54),
                             fontWeight: FontWeight.w600,
                             fontSize: 14,
                           ),
@@ -245,19 +246,19 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                       GestureDetector(
                         onTap: _skip,
                         child: Container(
-                          padding: const EdgeInsets.symmetric(
+                          padding: EdgeInsets.symmetric(
                             horizontal: 16,
                             vertical: 8,
                           ),
                           decoration: BoxDecoration(
-                            color: Colors.white.withOpacity(0.08),
+                            color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.08),
                             borderRadius: BorderRadius.circular(20),
-                            border: Border.all(color: Colors.white12),
+                            border: Border.all(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white12 : Colors.black12)),
                           ),
-                          child: const Text(
+                          child: Text(
                             'Skip',
                             style: TextStyle(
-                              color: Colors.white60,
+                              color: (Theme.of(context).brightness == Brightness.dark ? Colors.white60 : Colors.black54),
                               fontSize: 13,
                               fontWeight: FontWeight.w500,
                             ),
@@ -296,88 +297,104 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   }
 
   Widget _buildPage(_OnboardPage page) {
-    return FadeTransition(
-      opacity: _fadeAnimation,
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(horizontal: 28),
-        child: Column(
-          children: [
-            const SizedBox(height: 10),
+    return SingleChildScrollView(
+      key: ValueKey('page_$_currentPage'),
+      padding: EdgeInsets.symmetric(horizontal: 28),
+      child: Column(
+        children: [
+          SizedBox(height: 10),
 
-            // Glow Icon
-            _buildGlowIcon(page),
+          // Glow Icon
+          _buildGlowIcon(page)
+              .animate()
+              .fadeIn(duration: 400.ms)
+              .scale(begin: Offset(0.85, 0.85), end: Offset(1, 1), curve: Curves.easeOutBack),
 
-            const SizedBox(height: 28),
+          SizedBox(height: 28),
 
-            // Badge
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-              decoration: BoxDecoration(
-                color: page.badgeColor.withOpacity(0.15),
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: page.badgeColor.withOpacity(0.4)),
+          // Badge
+          Container(
+            padding: EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+            decoration: BoxDecoration(
+              color: page.badgeColor.withValues(alpha: 0.15),
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: page.badgeColor.withValues(alpha: 0.4)),
+            ),
+            child: Text(
+              page.badge,
+              style: TextStyle(
+                color: page.badgeColor,
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.5,
               ),
-              child: Text(
-                page.badge,
-                style: TextStyle(
-                  color: page.badgeColor,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 0.5,
+            ),
+          )
+              .animate()
+              .fadeIn(duration: 400.ms, delay: 100.ms)
+              .slideY(begin: 0.2, end: 0),
+
+          SizedBox(height: 16),
+
+          // Title
+          Text(
+            page.title,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
+              fontSize: 26,
+              fontWeight: FontWeight.w800,
+              height: 1.2,
+              letterSpacing: -0.3,
+            ),
+          )
+              .animate()
+              .fadeIn(duration: 400.ms, delay: 200.ms)
+              .slideY(begin: 0.2, end: 0),
+          SizedBox(height: 6),
+
+          // Subtitle
+          Text(
+            page.subtitle,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: page.accentColor,
+              fontSize: 15,
+              fontWeight: FontWeight.w600,
+            ),
+          )
+              .animate()
+              .fadeIn(duration: 400.ms, delay: 250.ms)
+              .slideY(begin: 0.2, end: 0),
+
+          SizedBox(height: 18),
+
+          // Description
+          Text(
+            page.description.replaceAll('**', ''),
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.65),
+              fontSize: 14.5,
+              height: 1.6,
+            ),
+          )
+              .animate()
+              .fadeIn(duration: 400.ms, delay: 300.ms)
+              .slideY(begin: 0.2, end: 0),
+
+          // Feature list
+          if (page.features.isNotEmpty) ...[
+            SizedBox(height: 24),
+            ...page.features.asMap().entries.map(
+                  (entry) => _buildFeatureTile(entry.value, page.accentColor)
+                      .animate()
+                      .fadeIn(duration: 300.ms, delay: (350 + entry.key * 50).ms)
+                      .slideX(begin: 0.1, end: 0),
                 ),
-              ),
-            ),
-
-            const SizedBox(height: 16),
-
-            // Title
-            Text(
-              page.title,
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 26,
-                fontWeight: FontWeight.w800,
-                height: 1.2,
-                letterSpacing: -0.3,
-              ),
-            ),
-            const SizedBox(height: 6),
-
-            // Subtitle
-            Text(
-              page.subtitle,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: page.accentColor,
-                fontSize: 15,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-
-            const SizedBox(height: 18),
-
-            // Description
-            Text(
-              page.description.replaceAll('**', ''),
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: Colors.white.withOpacity(0.65),
-                fontSize: 14.5,
-                height: 1.6,
-              ),
-            ),
-
-            // Feature list
-            if (page.features.isNotEmpty) ...[
-              const SizedBox(height: 24),
-              ...page.features.map(
-                (f) => _buildFeatureTile(f, page.accentColor),
-              ),
-            ],
-            const SizedBox(height: 24),
           ],
-        ),
+          SizedBox(height: 24),
+        ],
       ),
     );
   }
@@ -392,7 +409,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
           height: 130,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            color: page.glowColor.withOpacity(0.07),
+            color: page.glowColor.withValues(alpha: 0.07),
           ),
         ),
         // Middle glow ring
@@ -401,7 +418,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
           height: 100,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            color: page.glowColor.withOpacity(0.12),
+            color: page.glowColor.withValues(alpha: 0.12),
           ),
         ),
         // Inner icon box
@@ -414,19 +431,19 @@ class _OnboardingScreenState extends State<OnboardingScreen>
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
               colors: [
-                page.accentColor.withOpacity(0.9),
-                page.accentColor.withOpacity(0.5),
+                page.accentColor.withValues(alpha: 0.9),
+                page.accentColor.withValues(alpha: 0.5),
               ],
             ),
             boxShadow: [
               BoxShadow(
-                color: page.glowColor.withOpacity(0.4),
+                color: page.glowColor.withValues(alpha: 0.4),
                 blurRadius: 24,
                 spreadRadius: 4,
               ),
             ],
           ),
-          child: Icon(page.icon, color: Colors.white, size: 38),
+          child: Icon(page.icon, color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87), size: 38),
         ),
       ],
     );
@@ -434,24 +451,24 @@ class _OnboardingScreenState extends State<OnboardingScreen>
 
   Widget _buildFeatureTile(_Feature feature, Color accentColor) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 5),
+      padding: EdgeInsets.symmetric(vertical: 5),
       child: Row(
         children: [
           Container(
             width: 34,
             height: 34,
             decoration: BoxDecoration(
-              color: accentColor.withOpacity(0.12),
+              color: accentColor.withValues(alpha: 0.12),
               borderRadius: BorderRadius.circular(10),
             ),
             child: Icon(feature.icon, color: accentColor, size: 18),
           ),
-          const SizedBox(width: 14),
+          SizedBox(width: 14),
           Expanded(
             child: Text(
               feature.label,
               style: TextStyle(
-                color: Colors.white.withOpacity(0.8),
+                color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.8),
                 fontSize: 13.5,
                 fontWeight: FontWeight.w500,
               ),
@@ -465,7 +482,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
 
   Widget _buildBottomControls(bool isLast, _OnboardPage page) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(28, 12, 28, 28),
+      padding: EdgeInsets.fromLTRB(28, 12, 28, 28),
       child: Column(
         children: [
           // Dot indicators
@@ -474,40 +491,40 @@ class _OnboardingScreenState extends State<OnboardingScreen>
             children: List.generate(_pages.length, (i) {
               final isActive = i == _currentPage;
               return AnimatedContainer(
-                duration: const Duration(milliseconds: 300),
-                margin: const EdgeInsets.symmetric(horizontal: 3),
+                duration: Duration(milliseconds: 300),
+                margin: EdgeInsets.symmetric(horizontal: 3),
                 width: isActive ? 24 : 7,
                 height: 7,
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(4),
                   color: isActive
                       ? page.accentColor
-                      : Colors.white.withOpacity(0.2),
+                      : (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.2),
                 ),
               );
             }),
           ),
-          const SizedBox(height: 20),
+          SizedBox(height: 20),
 
           // Next / Get Started button
           GestureDetector(
             onTap: _next,
             child: AnimatedContainer(
-              duration: const Duration(milliseconds: 300),
+              duration: Duration(milliseconds: 300),
               width: double.infinity,
               height: 54,
               decoration: BoxDecoration(
                 gradient: LinearGradient(
-                  colors: [page.accentColor, page.accentColor.withOpacity(0.7)],
+                  colors: [page.accentColor, page.accentColor.withValues(alpha: 0.7)],
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                 ),
                 borderRadius: BorderRadius.circular(16),
                 boxShadow: [
                   BoxShadow(
-                    color: page.accentColor.withOpacity(0.4),
+                    color: page.accentColor.withValues(alpha: 0.4),
                     blurRadius: 16,
-                    offset: const Offset(0, 6),
+                    offset: Offset(0, 6),
                   ),
                 ],
               ),
@@ -516,17 +533,17 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                 children: [
                   Text(
                     isLast ? '🚀  Get Started' : 'Next',
-                    style: const TextStyle(
-                      color: Colors.white,
+                    style: TextStyle(
+                      color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
                       fontSize: 16,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
                   if (!isLast) ...[
-                    const SizedBox(width: 8),
-                    const Icon(
+                    SizedBox(width: 8),
+                    Icon(
                       Icons.arrow_forward_rounded,
-                      color: Colors.white,
+                      color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
                       size: 18,
                     ),
                   ],
@@ -536,10 +553,10 @@ class _OnboardingScreenState extends State<OnboardingScreen>
           ),
 
           // Page counter
-          const SizedBox(height: 12),
+          SizedBox(height: 12),
           Text(
             '${_currentPage + 1} of ${_pages.length}',
-            style: const TextStyle(color: Colors.white30, fontSize: 12),
+            style: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white30 : Colors.black26), fontSize: 12),
           ),
         ],
       ),

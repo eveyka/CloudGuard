@@ -13,14 +13,22 @@ class AuthService {
   // Get current user
   User? get currentUser => _auth.currentUser;
 
-  // Admin Check
-  static const String adminEmail = 'jupiterbania472@gmail.com'; // Admin email
-
-  bool get isAdmin => currentUser?.email == adminEmail;
 
   // Sign in with Email and Password
-  Future<UserCredential> signInWithEmail(String email, String password) async {
+  Future<UserCredential> signInWithEmail(String emailOrId, String password) async {
     try {
+      String email = emailOrId.trim();
+      if (!email.contains('@')) {
+        final retrievedEmail = await _firestoreService.getEmailByUniqueId(email);
+        if (retrievedEmail == null) {
+          throw FirebaseAuthException(
+            code: 'user-not-found',
+            message: 'No user found for this Unique ID.',
+          );
+        }
+        email = retrievedEmail;
+      }
+
       UserCredential result = await _auth.signInWithEmailAndPassword(
         email: email,
         password: password,
@@ -35,14 +43,22 @@ class AuthService {
   }
 
   // Register with Email and Password
-  Future<UserCredential> signUpWithEmail(String email, String password) async {
+  Future<UserCredential> signUpWithEmail(String email, String password, String uniqueId) async {
     try {
+      final isAvailable = await _firestoreService.isUniqueIdAvailable(uniqueId);
+      if (!isAvailable) {
+        throw FirebaseAuthException(
+          code: 'username-already-in-use',
+          message: 'The Unique ID is already in use by another account.',
+        );
+      }
+
       UserCredential result = await _auth.createUserWithEmailAndPassword(
         email: email,
         password: password,
       );
       if (result.user != null) {
-        await _firestoreService.saveUser(result.user!);
+        await _firestoreService.saveUser(result.user!, uniqueId: uniqueId);
       }
       return result;
     } catch (e) {
@@ -89,6 +105,46 @@ class AuthService {
     if (user != null) {
       await user.updatePassword(password);
     }
+  }
+
+  // Setup Unique ID and Password (linking for Google Sign-In or setting for old users)
+  Future<void> setupUniqueIdAndPassword(String uniqueId, String? password) async {
+    User? user = _auth.currentUser;
+    if (user == null) throw Exception("No user logged in");
+
+    // Check unique ID availability first (only if it is new/changing)
+    final userData = await _firestoreService.getUserData(user.uid);
+    final currentUniqueId = userData?['uniqueId'] as String?;
+
+    if (currentUniqueId == null || currentUniqueId != uniqueId.trim().toLowerCase()) {
+      final isAvailable = await _firestoreService.isUniqueIdAvailable(uniqueId);
+      if (!isAvailable) {
+        throw FirebaseAuthException(
+          code: 'username-already-in-use',
+          message: 'The Unique ID is already in use by another account.',
+        );
+      }
+    }
+
+    // Link/update password if provided
+    if (password != null && password.isNotEmpty) {
+      if (hasPasswordProvider()) {
+        await user.updatePassword(password);
+      } else {
+        AuthCredential credential = EmailAuthProvider.credential(
+          email: user.email!,
+          password: password,
+        );
+        await user.linkWithCredential(credential);
+      }
+    }
+
+    // Save/update Unique ID in Firestore
+    await _firestoreService.saveUser(
+      user,
+      uniqueId: uniqueId,
+      hasPassword: (password != null && password.isNotEmpty) || hasPasswordProvider(),
+    );
   }
 
   // Check if user has password provider

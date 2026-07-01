@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:video_compress/video_compress.dart';
 
 enum UploadQuality { original, medium, low }
 
@@ -52,24 +53,55 @@ extension UploadQualityExtension on UploadQuality {
         return 960;
     }
   }
+
+  /// Maps to video_compress VideoQuality enum
+  VideoQuality get videoQuality {
+    switch (this) {
+      case UploadQuality.original:
+        return VideoQuality.DefaultQuality;
+      case UploadQuality.medium:
+        return VideoQuality.MediumQuality;
+      case UploadQuality.low:
+        return VideoQuality.LowQuality;
+    }
+  }
 }
 
 class UploadQualityService {
-  static const _key = 'upload_quality';
+  static const _imageKey = 'upload_quality';
+  static const _videoKey = 'video_upload_quality';
 
-  static Future<UploadQuality> getQuality() async {
+  static Future<UploadQuality> getImageQuality() async {
     final prefs = await SharedPreferences.getInstance();
-    final index = prefs.getInt(_key) ?? UploadQuality.medium.index;
+    final index = prefs.getInt(_imageKey) ?? UploadQuality.medium.index;
     return UploadQuality.values[index.clamp(
       0,
       UploadQuality.values.length - 1,
     )];
   }
 
-  static Future<void> setQuality(UploadQuality quality) async {
+  static Future<void> setImageQuality(UploadQuality quality) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setInt(_key, quality.index);
+    await prefs.setInt(_imageKey, quality.index);
   }
+
+  static Future<UploadQuality> getVideoQuality() async {
+    final prefs = await SharedPreferences.getInstance();
+    final index = prefs.getInt(_videoKey) ?? UploadQuality.medium.index;
+    return UploadQuality.values[index.clamp(
+      0,
+      UploadQuality.values.length - 1,
+    )];
+  }
+
+  static Future<void> setVideoQuality(UploadQuality quality) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt(_videoKey, quality.index);
+  }
+
+  // Deprecated / backwards-compatible helpers pointing to image quality
+  static Future<UploadQuality> getQuality() => getImageQuality();
+  static Future<void> setQuality(UploadQuality quality) => setImageQuality(quality);
 
   /// Compress image file based on saved upload quality preference.
   /// Returns the original file if quality = original, or if file is not an image.
@@ -78,7 +110,7 @@ class UploadQualityService {
     final isImage = ['jpg', 'jpeg', 'png', 'webp', 'heic', 'bmp'].contains(ext);
     if (!isImage) return file;
 
-    final quality = await getQuality();
+    final quality = await getImageQuality();
     if (quality == UploadQuality.original) return file;
 
     try {
@@ -114,5 +146,52 @@ class UploadQualityService {
       debugPrint('Image compression failed, using original: $e');
     }
     return file;
+  }
+
+  /// Compress video file based on saved upload quality preference.
+  /// Returns the original file if quality = original, or if compression fails.
+  static Future<File> compressVideoIfNeeded(File file, String fileName) async {
+    final ext = fileName.split('.').last.toLowerCase();
+    final isVideo = ['mp4', 'mov', 'avi', 'mkv', 'webm', '3gp', 'm4v'].contains(ext);
+    if (!isVideo) return file;
+
+    final quality = await getVideoQuality();
+    if (quality == UploadQuality.original) return file;
+
+    try {
+      debugPrint('Compressing video: ${file.path} at quality ${quality.videoQuality}');
+
+      final MediaInfo? info = await VideoCompress.compressVideo(
+        file.path,
+        quality: quality.videoQuality,
+        deleteOrigin: false,
+        includeAudio: true,
+      );
+
+      if (info != null && info.file != null) {
+        final compressedFile = info.file!;
+        final originalSize = await file.length();
+        final newSize = await compressedFile.length();
+
+        debugPrint(
+          'Video compression: ${_formatBytes(originalSize)} → ${_formatBytes(newSize)}',
+        );
+
+        // If compression increased the file size, use the original
+        if (newSize >= originalSize) {
+          return file;
+        }
+
+        return compressedFile;
+      }
+    } catch (e) {
+      debugPrint('Video compression failed, using original: $e');
+    }
+    return file;
+  }
+
+  static String _formatBytes(int bytes) {
+    if (bytes < 1048576) return '${(bytes / 1024).toStringAsFixed(1)} KB';
+    return '${(bytes / 1048576).toStringAsFixed(1)} MB';
   }
 }

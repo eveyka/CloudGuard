@@ -1,4 +1,3 @@
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:cached_network_image/cached_network_image.dart';
@@ -57,8 +56,8 @@ class _CardsWalletScreenState extends State<CardsWalletScreen> {
   Widget build(BuildContext context) {
     final user = _authService.currentUser;
     if (user == null) {
-      return const Scaffold(
-        backgroundColor: Color(0xFF0F0F1A),
+      return Scaffold(
+        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
         body: Center(child: CircularProgressIndicator()),
       );
     }
@@ -66,22 +65,22 @@ class _CardsWalletScreenState extends State<CardsWalletScreen> {
     final accentColor = widget.category.color;
 
     return Scaffold(
-      backgroundColor: const Color(0xFF0F0F1A),
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white),
+          icon: Icon(Icons.arrow_back_ios_new_rounded, color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87)),
           onPressed: () => Navigator.pop(context),
         ),
         title: Text(
           widget.category.title,
-          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+          style: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87), fontWeight: FontWeight.bold),
         ),
         actions: [
           IconButton(
             icon: Container(
-              padding: const EdgeInsets.all(6),
+              padding: EdgeInsets.all(6),
               decoration: BoxDecoration(
                 color: accentColor.withValues(alpha: 0.15),
                 shape: BoxShape.circle,
@@ -91,15 +90,15 @@ class _CardsWalletScreenState extends State<CardsWalletScreen> {
             ),
             onPressed: _manageCards,
           ),
-          const SizedBox(width: 8),
+          SizedBox(width: 8),
         ],
       ),
       body: StreamBuilder<List<FileModel>>(
         stream: _firestoreService.getFiles(user.uid),
         builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(
-              child: CircularProgressIndicator(color: Colors.white70),
+          if (snapshot.connectionState == ConnectionState.waiting && !snapshot.hasData) {
+            return Center(
+              child: CircularProgressIndicator(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white70 : Colors.black54)),
             );
           }
 
@@ -113,15 +112,15 @@ class _CardsWalletScreenState extends State<CardsWalletScreen> {
           }
 
           return CustomScrollView(
-            physics: const BouncingScrollPhysics(),
+            physics: BouncingScrollPhysics(),
             slivers: [
               SliverToBoxAdapter(
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 10, 20, 20),
+                  padding: EdgeInsets.fromLTRB(20, 10, 20, 20),
                   child: Text(
                     'Your Digital Wallet',
                     style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.6),
+                      color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.6),
                       fontSize: 14,
                       letterSpacing: 1.2,
                     ),
@@ -129,7 +128,7 @@ class _CardsWalletScreenState extends State<CardsWalletScreen> {
                 ),
               ),
               SliverPadding(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 100),
+                padding: EdgeInsets.fromLTRB(20, 0, 20, 100),
                 sliver: SliverList(
                   delegate: SliverChildBuilderDelegate(
                     (context, index) {
@@ -149,8 +148,8 @@ class _CardsWalletScreenState extends State<CardsWalletScreen> {
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _manageCards,
         backgroundColor: accentColor,
-        icon: const Icon(Icons.settings_rounded, color: Colors.white),
-        label: const Text('Manage Cards', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+        icon: Icon(Icons.settings_rounded, color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87)),
+        label: Text('Manage Cards', style: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87), fontWeight: FontWeight.bold)),
       ),
     );
   }
@@ -158,17 +157,17 @@ class _CardsWalletScreenState extends State<CardsWalletScreen> {
   Widget _buildWalletCard(FileModel file, List<FileModel> allFiles, int index) {
     // Generate a sleek gradient based on the index to make each card look unique!
     final gradients = [
-      [const Color(0xFF1E3C72), const Color(0xFF2A5298)],
-      [const Color(0xFF2C3E50), const Color(0xFF000000)],
-      [const Color(0xFF0F2027), const Color(0xFF203A43), const Color(0xFF2C5364)],
-      [const Color(0xFF141E30), const Color(0xFF243B55)],
+      [Color(0xFF1E3C72), Color(0xFF2A5298)],
+      [Color(0xFF2C3E50), Color(0xFF000000)],
+      [Color(0xFF0F2027), Color(0xFF203A43), Color(0xFF2C5364)],
+      [Color(0xFF141E30), Color(0xFF243B55)],
     ];
     final gradient = gradients[index % gradients.length];
 
     return GestureDetector(
       onTap: () => _openCard(file, allFiles),
       child: Container(
-        margin: const EdgeInsets.only(bottom: 24),
+        margin: EdgeInsets.only(bottom: 24),
         height: 220, // Typical Card Ratio
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(20),
@@ -181,10 +180,10 @@ class _CardsWalletScreenState extends State<CardsWalletScreen> {
             BoxShadow(
               color: gradient.last.withValues(alpha: 0.5),
               blurRadius: 15,
-              offset: const Offset(0, 8),
+              offset: Offset(0, 8),
             ),
           ],
-          border: Border.all(color: Colors.white.withValues(alpha: 0.15)),
+          border: Border.all(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.15)),
         ),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(20),
@@ -192,7 +191,59 @@ class _CardsWalletScreenState extends State<CardsWalletScreen> {
             fit: StackFit.expand,
             children: [
               // Glassmorphism background texture / image if possible
-              if (file.path.isNotEmpty)
+              if (file.downloadUrl != null && file.downloadUrl!.isNotEmpty)
+                ShaderMask(
+                  shaderCallback: (rect) {
+                    return LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        Colors.black.withValues(alpha: 0.2),
+                        Colors.black.withValues(alpha: 0.8),
+                      ],
+                    ).createShader(rect);
+                  },
+                  blendMode: BlendMode.darken,
+                  child: CachedNetworkImage(
+                    imageUrl: file.downloadUrl!,
+                    cacheKey: file.path.isNotEmpty ? file.path : file.downloadUrl!,
+                    fit: BoxFit.cover,
+                    placeholder: (context, url) => file.localFile != null
+                        ? Image.file(file.localFile!, fit: BoxFit.cover)
+                        : Container(
+                            color: Colors.black38,
+                            child: Center(
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                valueColor: AlwaysStoppedAnimation<Color>((Theme.of(context).brightness == Brightness.dark ? Colors.white24 : Colors.black12)),
+                              ),
+                            ),
+                          ),
+                    errorWidget: (context, url, error) => Container(
+                      color: Colors.black38,
+                      alignment: Alignment.center,
+                      child: Icon(
+                        Icons.broken_image_rounded,
+                        color: (Theme.of(context).brightness == Brightness.dark ? Colors.white24 : Colors.black12),
+                        size: 32,
+                      ),
+                    ),
+                  ),
+                )
+              else if (file.localFile != null)
+                ShaderMask(
+                  shaderCallback: (rect) => LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      Colors.black.withValues(alpha: 0.2),
+                      Colors.black.withValues(alpha: 0.8),
+                    ],
+                  ).createShader(rect),
+                  blendMode: BlendMode.darken,
+                  child: Image.file(file.localFile!, fit: BoxFit.cover),
+                )
+              else if (file.path.isNotEmpty)
                 FutureBuilder<String>(
                   future: _r2Service.getPresignedUrl(file.path),
                   builder: (ctx, snap) {
@@ -213,24 +264,31 @@ class _CardsWalletScreenState extends State<CardsWalletScreen> {
                           imageUrl: snap.data!,
                           cacheKey: file.path,
                           fit: BoxFit.cover,
+                          placeholder: (context, url) => file.localFile != null
+                              ? Image.file(file.localFile!, fit: BoxFit.cover)
+                              : Container(
+                                  color: Colors.black38,
+                                  child: Center(
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      valueColor: AlwaysStoppedAnimation<Color>((Theme.of(context).brightness == Brightness.dark ? Colors.white24 : Colors.black12)),
+                                    ),
+                                  ),
+                                ),
+                          errorWidget: (context, url, error) => Container(
+                            color: Colors.black38,
+                            alignment: Alignment.center,
+                            child: Icon(
+                              Icons.broken_image_rounded,
+                              color: (Theme.of(context).brightness == Brightness.dark ? Colors.white24 : Colors.black12),
+                              size: 32,
+                            ),
+                          ),
                         ),
                       );
                     }
-                    return const SizedBox.shrink();
+                    return SizedBox.shrink();
                   },
-                ),
-              if (file.localFile != null)
-                ShaderMask(
-                  shaderCallback: (rect) => LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      Colors.black.withValues(alpha: 0.2),
-                      Colors.black.withValues(alpha: 0.8),
-                    ],
-                  ).createShader(rect),
-                  blendMode: BlendMode.darken,
-                  child: Image.file(file.localFile!, fit: BoxFit.cover),
                 ),
 
               // Chip icon overlay (like a real credit card)
@@ -238,14 +296,14 @@ class _CardsWalletScreenState extends State<CardsWalletScreen> {
                 top: 20,
                 right: 20,
                 child: Container(
-                  padding: const EdgeInsets.all(8),
+                  padding: EdgeInsets.all(8),
                   decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.15),
+                    color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.15),
                     borderRadius: BorderRadius.circular(12),
                   ),
-                  child: const Icon(
+                  child: Icon(
                     Icons.contactless_rounded,
-                    color: Colors.white70,
+                    color: (Theme.of(context).brightness == Brightness.dark ? Colors.white70 : Colors.black54),
                     size: 24,
                   ),
                 ),
@@ -262,17 +320,17 @@ class _CardsWalletScreenState extends State<CardsWalletScreen> {
                     Text(
                       'ID / RECORD',
                       style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.6),
+                        color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.6),
                         fontSize: 10,
                         letterSpacing: 2,
                         fontWeight: FontWeight.bold,
                       ),
                     ),
-                    const SizedBox(height: 4),
+                    SizedBox(height: 4),
                     Text(
                       file.name,
-                      style: const TextStyle(
-                        color: Colors.white,
+                      style: TextStyle(
+                        color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
                         fontSize: 22,
                         fontWeight: FontWeight.bold,
                         letterSpacing: 1.1,
@@ -280,20 +338,20 @@ class _CardsWalletScreenState extends State<CardsWalletScreen> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
-                    const SizedBox(height: 12),
+                    SizedBox(height: 12),
                     Row(
                       children: [
-                        const Icon(Icons.security_rounded, color: Colors.greenAccent, size: 14),
-                        const SizedBox(width: 4),
+                        Icon(Icons.security_rounded, color: Colors.greenAccent, size: 14),
+                        SizedBox(width: 4),
                         Text(
                           'Encrypted',
-                          style: TextStyle(color: Colors.white.withValues(alpha: 0.5), fontSize: 12),
+                          style: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.5), fontSize: 12),
                         ),
-                        const Spacer(),
+                        Spacer(),
                         Text(
                           '${file.dateAdded.year}/${file.dateAdded.month.toString().padLeft(2, '0')}',
-                          style: const TextStyle(
-                            color: Colors.white70,
+                          style: TextStyle(
+                            color: (Theme.of(context).brightness == Brightness.dark ? Colors.white70 : Colors.black54),
                             fontSize: 14,
                             fontWeight: FontWeight.w600,
                             letterSpacing: 1.5,
@@ -317,28 +375,28 @@ class _CardsWalletScreenState extends State<CardsWalletScreen> {
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Container(
-            padding: const EdgeInsets.all(30),
+            padding: EdgeInsets.all(30),
             decoration: BoxDecoration(
               color: accentColor.withValues(alpha: 0.1),
               shape: BoxShape.circle,
             ),
             child: Icon(Icons.add_card_rounded, color: accentColor, size: 60),
           ),
-          const SizedBox(height: 30),
-          const Text(
+          SizedBox(height: 30),
+          Text(
             'Your Wallet is Empty',
-            style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold),
+            style: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87), fontSize: 22, fontWeight: FontWeight.bold),
           ),
-          const SizedBox(height: 10),
+          SizedBox(height: 10),
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 40),
+            padding: EdgeInsets.symmetric(horizontal: 40),
             child: Text(
               'Add your Pan Card, Aadhar Card, or any other important records here to view them magically.',
               textAlign: TextAlign.center,
-              style: TextStyle(color: Colors.white.withValues(alpha: 0.5), fontSize: 14),
+              style: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.5), fontSize: 14),
             ),
           ),
-          const SizedBox(height: 40),
+          SizedBox(height: 40),
         ],
       ),
     );

@@ -97,9 +97,9 @@ class _AddCategorySheetState extends State<AddCategorySheet> {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(24),
-      decoration: const BoxDecoration(
-        color: Color(0xFF1E1E2E), // Dark theme modal background
+      padding: EdgeInsets.all(24),
+      decoration: BoxDecoration(
+        color: Theme.of(context).cardColor, // Dark theme modal background
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       child: Column(
@@ -111,15 +111,15 @@ class _AddCategorySheetState extends State<AddCategorySheet> {
             children: [
                Text(
                 widget.editingCategory == null ? 'Create New Category' : 'Edit Category',
-                style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Colors.white),
+                style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87)),
               ),
               IconButton(
-                icon: const Icon(Icons.close, color: Colors.white60),
+                icon: Icon(Icons.close, color: (Theme.of(context).brightness == Brightness.dark ? Colors.white60 : Colors.black54)),
                 onPressed: () => Navigator.pop(context),
               ),
             ],
           ),
-          const SizedBox(height: 20),
+          SizedBox(height: 20),
 
           // Name Field
           TextField(
@@ -128,39 +128,39 @@ class _AddCategorySheetState extends State<AddCategorySheet> {
               labelText: 'Category Name',
               hintText: 'e.g., Vacation 2024',
               filled: true,
-              fillColor: Colors.white.withOpacity(0.05),
+              fillColor: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withOpacity(0.05),
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
-                borderSide: const BorderSide(color: Colors.white12),
+                borderSide: BorderSide(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white12 : Colors.black12)),
               ),
               enabledBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
-                borderSide: const BorderSide(color: Colors.white12),
+                borderSide: BorderSide(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white12 : Colors.black12)),
               ),
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
-                borderSide: const BorderSide(color: Color(0xFF6C63FF)),
+                borderSide: BorderSide(color: Color(0xFF6C63FF)),
               ),
-              prefixIcon: const Icon(Icons.edit, color: Colors.white54),
-              hintStyle: const TextStyle(color: Colors.white30),
-              labelStyle: const TextStyle(color: Colors.white70),
+              prefixIcon: Icon(Icons.edit, color: (Theme.of(context).brightness == Brightness.dark ? Colors.white54 : Colors.black45)),
+              hintStyle: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white30 : Colors.black26)),
+              labelStyle: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white70 : Colors.black54)),
             ),
-            style: const TextStyle(color: Colors.white),
+            style: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87)),
             textCapitalization: TextCapitalization.words,
           ),
 
-          const SizedBox(height: 20),
+          SizedBox(height: 20),
 
           // Type Selector
-          const Text(
+          Text(
             'Content Type',
             style: TextStyle(
               fontSize: 14,
               fontWeight: FontWeight.w600,
-              color: Colors.white54,
+              color: (Theme.of(context).brightness == Brightness.dark ? Colors.white54 : Colors.black45),
             ),
           ),
-          const SizedBox(height: 10),
+          SizedBox(height: 10),
           Row(
             children: [
               Expanded(
@@ -170,40 +170,48 @@ class _AddCategorySheetState extends State<AddCategorySheet> {
                   Icons.image_outlined,
                 ),
               ),
-              const SizedBox(width: 12),
+              SizedBox(width: 10),
+              Expanded(
+                child: _buildTypeOption(
+                  CategoryType.video,
+                  'Videos',
+                  Icons.videocam_outlined,
+                ),
+              ),
+              SizedBox(width: 10),
               Expanded(
                 child: _buildTypeOption(
                   CategoryType.document,
-                  'Documents',
+                  'Docs',
                   Icons.description_outlined,
                 ),
               ),
             ],
           ),
 
-          const SizedBox(height: 24),
+          SizedBox(height: 24),
 
           // Icon Selector
-          const Text(
+          Text(
             'Select Icon',
             style: TextStyle(
               fontSize: 14,
               fontWeight: FontWeight.w600,
-              color: Colors.white54,
+              color: (Theme.of(context).brightness == Brightness.dark ? Colors.white54 : Colors.black45),
             ),
           ),
-          const SizedBox(height: 10),
+          SizedBox(height: 10),
           SizedBox(
             height: 200, // Fixed height for scrollable grid
             child: Container(
               decoration: BoxDecoration(
-                color: Colors.white.withOpacity(0.05),
+                color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withOpacity(0.05),
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: Colors.white12),
+                border: Border.all(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white12 : Colors.black12)),
               ),
               child: GridView.builder(
-                padding: const EdgeInsets.all(12),
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                padding: EdgeInsets.all(12),
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                   crossAxisCount: 6,
                   crossAxisSpacing: 10,
                   mainAxisSpacing: 10,
@@ -222,17 +230,17 @@ class _AddCategorySheetState extends State<AddCategorySheet> {
                     child: Container(
                       decoration: BoxDecoration(
                         color: isSelected
-                            ? const Color(0xFF6C63FF)
+                            ? Color(0xFF6C63FF)
                             : Colors.transparent,
                         borderRadius: BorderRadius.circular(8),
                         border: isSelected
                             ? null
-                            : Border.all(color: Colors.white30!),
+                            : Border.all(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white30 : Colors.black26)),
                       ),
                       child: Icon(
                         icon,
                         size: 20,
-                        color: isSelected ? Colors.white : Colors.white60,
+                        color: isSelected ? (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87) : (Theme.of(context).brightness == Brightness.dark ? Colors.white60 : Colors.black54),
                       ),
                     ),
                   );
@@ -241,7 +249,7 @@ class _AddCategorySheetState extends State<AddCategorySheet> {
             ),
           ),
 
-          const SizedBox(height: 24),
+          SizedBox(height: 24),
 
           FilledButton(
             onPressed: () {
@@ -268,30 +276,35 @@ class _AddCategorySheetState extends State<AddCategorySheet> {
                 );
               } else {
                 Navigator.pop(
-                  context,
-                  CategoryModel(
-                    title: _nameController.text.trim(),
-                    iconName: selectedIconName,
-                    color: _selectedType == CategoryType.image
-                        ? Colors.blue
-                        : Colors.teal,
-                    subtitle:
-                        '0 ${_selectedType == CategoryType.image ? 'images' : 'files'}',
-                    type: _selectedType,
-                  ),
-                );
+                context,
+                CategoryModel(
+                  title: _nameController.text.trim(),
+                  iconName: selectedIconName,
+                  color: _selectedType == CategoryType.image
+                      ? Colors.blue
+                      : _selectedType == CategoryType.video
+                      ? Color(0xFF1976D2)
+                      : Colors.teal,
+                  subtitle: _selectedType == CategoryType.image
+                      ? '0 images'
+                      : _selectedType == CategoryType.video
+                      ? '0 videos'
+                      : '0 files',
+                  type: _selectedType,
+                ),
+              );
               }
             },
             style: FilledButton.styleFrom(
-              padding: const EdgeInsets.symmetric(vertical: 16),
-              backgroundColor: const Color(0xFF6C63FF),
+              padding: EdgeInsets.symmetric(vertical: 16),
+              backgroundColor: Color(0xFF6C63FF),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(12),
               ),
             ),
             child: Text(
               widget.editingCategory == null ? 'Create Category' : 'Save Changes',
-              style: const TextStyle(fontSize: 16, color: Colors.white, fontWeight: FontWeight.bold),
+              style: TextStyle(fontSize: 16, color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87), fontWeight: FontWeight.bold),
             ),
           ),
           // Add extra padding for bottom safe area
@@ -307,14 +320,14 @@ class _AddCategorySheetState extends State<AddCategorySheet> {
       onTap: () => setState(() => _selectedType = type),
       borderRadius: BorderRadius.circular(12),
       child: Container(
-        padding: const EdgeInsets.all(12),
+        padding: EdgeInsets.all(12),
         decoration: BoxDecoration(
           color: isSelected
-              ? const Color(0xFF6C63FF).withOpacity(0.15)
-              : Colors.white.withOpacity(0.05),
+              ? Color(0xFF6C63FF).withOpacity(0.15)
+              : (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withOpacity(0.05),
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
-            color: isSelected ? const Color(0xFF6C63FF) : Colors.white12,
+            color: isSelected ? Color(0xFF6C63FF) : (Theme.of(context).brightness == Brightness.dark ? Colors.white12 : Colors.black12),
             width: isSelected ? 2 : 1,
           ),
         ),
@@ -323,14 +336,14 @@ class _AddCategorySheetState extends State<AddCategorySheet> {
           children: [
             Icon(
               icon,
-              color: isSelected ? const Color(0xFF6C63FF) : Colors.white60,
+              color: isSelected ? Color(0xFF6C63FF) : (Theme.of(context).brightness == Brightness.dark ? Colors.white60 : Colors.black54),
               size: 20,
             ),
-            const SizedBox(width: 8),
+            SizedBox(width: 8),
             Text(
               label,
               style: TextStyle(
-                color: isSelected ? const Color(0xFF6C63FF) : Colors.white70,
+                color: isSelected ? Color(0xFF6C63FF) : (Theme.of(context).brightness == Brightness.dark ? Colors.white70 : Colors.black54),
                 fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
               ),
             ),
