@@ -3147,7 +3147,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final isSelected = _currentTab == index;
 
-    Widget iconWidget = isSelected
+    final Widget baseIconWidget = isSelected
         ? ShaderMask(
             shaderCallback: (bounds) => const LinearGradient(
               colors: [Color(0xFF38BDF8), Color(0xFF007DFF)],
@@ -3164,6 +3164,8 @@ class _HomeScreenState extends State<HomeScreen> {
             size: 22,
           );
 
+    Widget iconWidget = baseIconWidget;
+
     // Add notification red dot for Alerts (index == 2) only when there are unread notifications
     if (index == 2) {
       iconWidget = StreamBuilder<List<NotificationModel>>(
@@ -3171,10 +3173,10 @@ class _HomeScreenState extends State<HomeScreen> {
         builder: (context, notifSnap) {
           final hasUnread = notifSnap.hasData &&
               notifSnap.data!.any((n) => !n.isRead);
-          if (!hasUnread) return iconWidget;
+          if (!hasUnread) return baseIconWidget;
           return Stack(
             children: [
-              iconWidget,
+              baseIconWidget,
               Positioned(
                 right: 0,
                 top: 0,
