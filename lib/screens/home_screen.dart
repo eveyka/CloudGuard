@@ -155,17 +155,6 @@ class _HomeScreenState extends State<HomeScreen> {
             _needsSetup = !hasUid || !hasPwd;
             _setupBannerDismissed = hasDismissed;
           });
-
-          if (_needsSetup) {
-            if (!hasDismissed && !_hasAutoPrompted) {
-              _hasAutoPrompted = true;
-              Future.delayed(Duration(milliseconds: 800), () {
-                if (mounted) {
-                  _triggerSetupDialog();
-                }
-              });
-            }
-          }
         }
       } catch (e) {
         debugPrint('Error checking user setup status: $e');

@@ -819,6 +819,8 @@ class _GeneralSettingsScreenState extends State<GeneralSettingsScreen> {
   UploadQuality _videoQuality = UploadQuality.medium;
   bool _settingsLoaded = false;
   bool _hasPassword = true;
+  bool _needsPassword = false;
+  bool _needsSetup = false;
   String _cacheSizeStr = '0.0 MB';
 
   @override
@@ -884,11 +886,15 @@ class _GeneralSettingsScreenState extends State<GeneralSettingsScreen> {
 
     // Check if Firestore user document indicates they have set a password
     bool dbHasPass = false;
+    bool hasUid = false;
     final user = _authService.currentUser;
     if (user != null) {
       try {
         final userData = await FirestoreService().getUserData(user.uid);
         dbHasPass = userData?['hasPassword'] == true;
+        hasUid = userData != null &&
+            userData.containsKey('uniqueId') &&
+            (userData['uniqueId'] as String).isNotEmpty;
       } catch (_) {}
     }
 
@@ -898,6 +904,8 @@ class _GeneralSettingsScreenState extends State<GeneralSettingsScreen> {
       _imageQuality = imgQuality;
       _videoQuality = vidQuality;
       _hasPassword = hasPass || dbHasPass;
+      _needsPassword = !(hasPass || dbHasPass);
+      _needsSetup = !hasUid || _needsPassword;
       _settingsLoaded = true;
     });
   }
@@ -1319,6 +1327,7 @@ class _GeneralSettingsScreenState extends State<GeneralSettingsScreen> {
   Widget _buildAccountCard() {
     final user = _authService.currentUser;
     final email = user?.email ?? 'Unknown Email';
+    final isGoogleUser = user?.providerData.any((info) => info.providerId == 'google.com') ?? false;
 
     return Container(
       decoration: BoxDecoration(
@@ -1338,7 +1347,16 @@ class _GeneralSettingsScreenState extends State<GeneralSettingsScreen> {
             subtitle: email,
             trailing: const SizedBox.shrink(),
           ),
-          if (!_hasPassword)
+          if (isGoogleUser && _needsSetup)
+            _buildSettingsTile(
+              icon: Icons.link_rounded,
+              iconColor: const Color(0xFF007DFF),
+              title: 'Connect Email & Password',
+              subtitle: 'Set up Unique ID and password for direct login',
+              onTap: _showDirectLoginSetup,
+              isLast: true,
+            )
+          else if (!_hasPassword)
             _buildSettingsTile(
               icon: Icons.password_rounded,
               iconColor: const Color(0xFFF59E0B), // Orange
@@ -1837,6 +1855,20 @@ class _GeneralSettingsScreenState extends State<GeneralSettingsScreen> {
     );
     if (confirm == true) {
       await _authService.signOut();
+    }
+  }
+
+  Future<void> _showDirectLoginSetup() async {
+    final success = await EnhancedDialog.showSetupUniqueIdAndPasswordDialog(
+      context: context,
+      requirePassword: _needsPassword,
+    );
+    if (success == true) {
+      EnhancedDialog.showSuccessSnackbar(
+        context,
+        'Direct login connected successfully!',
+      );
+      await _loadSettings();
     }
   }
 
