@@ -1160,7 +1160,7 @@ class _GeneralSettingsScreenState extends State<GeneralSettingsScreen> {
                           const SizedBox(height: 12),
                           _buildAboutCard(),
 
-                          const SizedBox(height: 40),
+                          const SizedBox(height: 180),
                         ],
                       ),
                     ),

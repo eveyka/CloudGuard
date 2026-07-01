@@ -170,7 +170,12 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                     color: const Color(0xFF007DFF),
                     backgroundColor: isDark ? const Color(0xFF0C1020) : Colors.white,
                     child: ListView.builder(
-                      padding: const EdgeInsets.symmetric(horizontal: 20),
+                      padding: const EdgeInsets.only(
+                        left: 20,
+                        right: 20,
+                        top: 0,
+                        bottom: 180,
+                      ),
                       itemCount: grouped.keys.length,
                       itemBuilder: (context, groupIdx) {
                         final groupTitle = grouped.keys.elementAt(groupIdx);

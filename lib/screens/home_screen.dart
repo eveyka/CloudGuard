@@ -2088,7 +2088,7 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ),
           ),
-          SliverToBoxAdapter(child: SizedBox(height: 100)),
+          SliverToBoxAdapter(child: SizedBox(height: 180)),
         ],
       ),
     );
@@ -2381,7 +2381,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 color: Color(0xFF0EA5E9),
                 children: contacts.map((c) => _buildContactResultTile(c)).toList(),
               ),
-            SizedBox(height: 80), // bottom safe padding
+            SizedBox(height: 180), // bottom safe padding
           ],
         );
       },
@@ -3443,17 +3443,21 @@ class _HomeScreenState extends State<HomeScreen> {
         body = _buildHomeBody(user);
     }
 
+    final isKeyboardVisible = MediaQuery.of(context).viewInsets.bottom > 0;
+
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       extendBody: true,
       body: body,
-      bottomNavigationBar: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          MiniPlayer(),
-          _buildBottomNavigationBar(),
-        ],
-      ),
+      bottomNavigationBar: isKeyboardVisible
+          ? const SizedBox.shrink()
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                MiniPlayer(),
+                _buildBottomNavigationBar(),
+              ],
+            ),
     );
   }
 
