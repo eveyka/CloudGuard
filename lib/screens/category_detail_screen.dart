@@ -268,6 +268,7 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
         }
       }
 
+      if (!mounted) return;
       if (file == null) return; // User canceled
 
       // Ask for custom name (Optional)
@@ -737,7 +738,7 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
     }
 
     if (downloadUrl == null) {
-      if (mounted) {
+      if (context.mounted) {
         EnhancedDialog.showErrorSnackbar(context, 'File URL not found');
       }
       return;
@@ -775,6 +776,7 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
         maxProgress: 100,
       );
 
+      if (!mounted) return;
       EnhancedDialog.showNotification(
         context,
         'Downloading ${file.name}...',
@@ -857,7 +859,7 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
         isSuccess: true,
       );
 
-      if (mounted) {
+      if (context.mounted) {
         EnhancedDialog.dismissNotification();
         EnhancedDialog.showSuccessSnackbar(
           context,
@@ -871,11 +873,11 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
         body: file.name,
         isSuccess: false,
       );
-      if (mounted) {
+      if (context.mounted) {
         EnhancedDialog.dismissNotification();
         EnhancedDialog.showErrorSnackbar(context, 'Download failed: $e');
       }
-      print('Download Error: $e');
+      debugPrint('Download Error: $e');
     }
   }
 
@@ -1096,7 +1098,7 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
 
     return PopScope(
       canPop: _selectedSection == null,
-      onPopInvoked: (didPop) {
+      onPopInvokedWithResult: (didPop, result) {
         if (didPop) return;
         setState(() {
           _selectedSection = null;

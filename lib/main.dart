@@ -10,7 +10,6 @@ import 'package:personalcloud/services/auth_service.dart';
 import 'package:personalcloud/services/notification_service.dart';
 import 'package:personalcloud/screens/lock_screen.dart';
 import 'package:personalcloud/services/lock_service.dart';
-import 'package:personalcloud/services/firestore_service.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -48,7 +47,7 @@ class MyApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return ValueListenableBuilder<ThemeMode>(
       valueListenable: themeNotifier,
-      builder: (_, ThemeMode currentMode, __) {
+      builder: (context, ThemeMode currentMode, child) {
         return MaterialApp(
           debugShowCheckedModeBanner: false,
           title: 'CloudGuard',
@@ -134,7 +133,6 @@ class AuthWrapper extends StatefulWidget {
 
 class _AuthWrapperState extends State<AuthWrapper> {
   bool? _onboardingDone;
-  final FirestoreService _firestoreService = FirestoreService();
 
   @override
   void initState() {

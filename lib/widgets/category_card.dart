@@ -146,12 +146,12 @@ class CategoryCard extends StatelessWidget {
           color: isDark ? const Color(0xFF0C1020) : Colors.white,
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
-            color: isDark ? Colors.white.withOpacity(0.04) : Colors.black.withOpacity(0.06),
+            color: isDark ? Colors.white.withValues(alpha: 0.04) : Colors.black.withValues(alpha: 0.06),
             width: 1,
           ),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withOpacity(isDark ? 0.35 : 0.06),
+              color: Colors.black.withValues(alpha: isDark ? 0.35 : 0.06),
               blurRadius: 10,
               offset: const Offset(0, 4),
             ),
@@ -172,7 +172,7 @@ class CategoryCard extends StatelessWidget {
                 ),
                 boxShadow: [
                   BoxShadow(
-                    color: p.glow.withOpacity(0.2),
+                    color: p.glow.withValues(alpha: 0.2),
                     blurRadius: 8,
                     offset: const Offset(0, 2),
                   ),
@@ -237,7 +237,7 @@ class CategoryCard extends StatelessWidget {
               height: 24,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: isDark ? Colors.white.withOpacity(0.04) : Colors.black.withOpacity(0.04),
+                color: isDark ? Colors.white.withValues(alpha: 0.04) : Colors.black.withValues(alpha: 0.04),
               ),
               child: Icon(
                 Icons.chevron_right_rounded,

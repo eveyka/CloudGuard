@@ -5,6 +5,7 @@ import 'package:minio/minio.dart';
 import 'package:path/path.dart' as path;
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 
 class R2UploadResult {
@@ -24,65 +25,78 @@ class CloudflareR2Service {
   Future<void> _ensureInitialized() async {
     if (_minio != null) return;
 
-    String accessKey = '';
-    String secretKey = '';
-    String endpoint = '';
-    _bucketName = '';
+    const secureStorage = FlutterSecureStorage();
+    final prefs = await SharedPreferences.getInstance();
 
-    // Try fetching from Firestore with retry and backoff
-    int retries = 3;
-    Duration delay = const Duration(seconds: 1);
-    bool fetchSuccess = false;
+    String accessKey = await secureStorage.read(key: 'r2_access_key') ?? '';
+    String secretKey = await secureStorage.read(key: 'r2_secret_key') ?? '';
+    String endpoint = prefs.getString('r2_endpoint') ?? '';
+    _bucketName = prefs.getString('r2_bucket_name') ?? '';
 
-    for (int i = 0; i < retries; i++) {
-      try {
-        final doc = await FirebaseFirestore.instance
-            .collection('settings')
-            .doc('app_config')
-            .get();
-
-        if (doc.exists && doc.data() != null) {
-          final data = doc.data()!;
-          accessKey = data['r2_access_key'] as String? ?? '';
-          secretKey = data['r2_secret_key'] as String? ?? '';
-          endpoint = data['r2_endpoint'] as String? ?? '';
-          _bucketName = data['r2_bucket_name'] as String? ?? '';
-          fetchSuccess = true;
-        }
-        break; // Success, break retry loop
-      } catch (e) {
-        debugPrint('R2 config fetch attempt ${i + 1} failed: $e');
-        if (i == retries - 1) {
-          // On last retry, don't rethrow yet, we will try SharedPreferences fallback
-          break;
-        }
-        await Future.delayed(delay);
-        delay = delay * 2;
-      }
+    // Migration from old plaintext SharedPreferences if present
+    final oldAccessKey = prefs.getString('r2_access_key');
+    final oldSecretKey = prefs.getString('r2_secret_key');
+    if (oldAccessKey != null && oldAccessKey.isNotEmpty && accessKey.isEmpty) {
+      accessKey = oldAccessKey;
+      await secureStorage.write(key: 'r2_access_key', value: accessKey);
+      await prefs.remove('r2_access_key');
+    }
+    if (oldSecretKey != null && oldSecretKey.isNotEmpty && secretKey.isEmpty) {
+      secretKey = oldSecretKey;
+      await secureStorage.write(key: 'r2_secret_key', value: secretKey);
+      await prefs.remove('r2_secret_key');
     }
 
-    // If Firestore fetch succeeded, save to cache
-    if (fetchSuccess && accessKey.isNotEmpty) {
-      try {
-        final prefs = await SharedPreferences.getInstance();
-        await prefs.setString('r2_access_key', accessKey);
-        await prefs.setString('r2_secret_key', secretKey);
-        await prefs.setString('r2_endpoint', endpoint);
-        await prefs.setString('r2_bucket_name', _bucketName!);
-      } catch (e) {
-        debugPrint('Error caching R2 config to SharedPreferences: $e');
+    if (accessKey.isEmpty ||
+        secretKey.isEmpty ||
+        endpoint.isEmpty ||
+        _bucketName == null ||
+        _bucketName!.isEmpty) {
+      // Try fetching from Firestore with retry and backoff
+      int retries = 3;
+      Duration delay = const Duration(seconds: 1);
+      bool fetchSuccess = false;
+
+      for (int i = 0; i < retries; i++) {
+        try {
+          final doc = await FirebaseFirestore.instance
+              .collection('settings')
+              .doc('app_config')
+              .get();
+
+          if (doc.exists && doc.data() != null) {
+            final data = doc.data()!;
+            accessKey = data['r2_access_key'] as String? ?? '';
+            secretKey = data['r2_secret_key'] as String? ?? '';
+            endpoint = data['r2_endpoint'] as String? ?? '';
+            _bucketName = data['r2_bucket_name'] as String? ?? '';
+            fetchSuccess = true;
+          }
+          break; // Success, break retry loop
+        } catch (e) {
+          debugPrint('R2 config fetch attempt ${i + 1} failed: $e');
+          if (i == retries - 1) {
+            break;
+          }
+          await Future.delayed(delay);
+          delay = delay * 2;
+        }
       }
-    } else {
-      // Fallback to SharedPreferences if Firestore failed
-      try {
-        final prefs = await SharedPreferences.getInstance();
-        accessKey = prefs.getString('r2_access_key') ?? '';
-        secretKey = prefs.getString('r2_secret_key') ?? '';
-        endpoint = prefs.getString('r2_endpoint') ?? '';
-        _bucketName = prefs.getString('r2_bucket_name') ?? '';
-        debugPrint('R2 config loaded from SharedPreferences fallback cache');
-      } catch (e) {
-        debugPrint('Error reading R2 config from SharedPreferences: $e');
+
+      // If Firestore fetch succeeded, save to cache
+      if (fetchSuccess && accessKey.isNotEmpty) {
+        try {
+          await secureStorage.write(key: 'r2_access_key', value: accessKey);
+          await secureStorage.write(key: 'r2_secret_key', value: secretKey);
+          await prefs.setString('r2_endpoint', endpoint);
+          await prefs.setString('r2_bucket_name', _bucketName!);
+          
+          // Ensure old insecure keys are deleted if we successfully retrieved new ones
+          await prefs.remove('r2_access_key');
+          await prefs.remove('r2_secret_key');
+        } catch (e) {
+          debugPrint('Error caching R2 config securely: $e');
+        }
       }
     }
 

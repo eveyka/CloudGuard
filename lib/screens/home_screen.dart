@@ -803,6 +803,8 @@ class _HomeScreenState extends State<HomeScreen> {
       correctPin: category.hiddenFolderPassword,
     );
 
+    if (!context.mounted) return;
+
     if (pin != null) {
       if (pin == category.hiddenFolderPassword) {
         // Navigate to dedicated hidden folder screen
@@ -819,6 +821,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _handleForgotPin(CategoryModel category) {
+    if (!mounted) return;
     Navigator.push(
       context,
       MaterialPageRoute(
@@ -840,9 +843,13 @@ class _HomeScreenState extends State<HomeScreen> {
 
     if (pin == null) return; // User cancelled
     if (pin != category.hiddenFolderPassword) {
-      if (mounted) EnhancedDialog.showErrorSnackbar(context, 'Incorrect PIN');
+      if (context.mounted) {
+        EnhancedDialog.showErrorSnackbar(context, 'Incorrect PIN');
+      }
       return;
     }
+
+    if (!context.mounted) return;
 
     // 2. Confirm Deletion
     final confirmed = await EnhancedDialog.showDeleteConfirmation(
@@ -854,11 +861,13 @@ class _HomeScreenState extends State<HomeScreen> {
       cancelText: 'Cancel',
     );
 
+    if (!context.mounted) return;
+
     if (confirmed == true) {
       final user = _authService.currentUser;
       if (user == null) return;
 
-      if (mounted) {
+      if (context.mounted) {
         EnhancedDialog.showNotification(
           context,
           'Deleting hidden files... please wait',
@@ -2151,16 +2160,18 @@ class _HomeScreenState extends State<HomeScreen> {
               .toList();
           final initialIndex = musicFiles.indexWhere((f) => f.id == file.id);
 
-          Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (context) => MusicPlayerScreen(
-                file: file,
-                playlist: musicFiles,
-                initialIndex: initialIndex >= 0 ? initialIndex : 0,
+          if (context.mounted) {
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (context) => MusicPlayerScreen(
+                  file: file,
+                  playlist: musicFiles,
+                  initialIndex: initialIndex >= 0 ? initialIndex : 0,
+                ),
               ),
-            ),
-          );
+            );
+          }
         });
       }
     } else {
