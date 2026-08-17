@@ -1,7 +1,6 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:personalcloud/widgets/enhanced_dialogs.dart';
-import 'package:intl/intl.dart';
 import 'package:personalcloud/models/category_model.dart';
 import 'package:personalcloud/models/file_model.dart';
 import 'package:personalcloud/services/auth_service.dart';
@@ -35,6 +34,19 @@ class _TrashScreenState extends State<TrashScreen>
   final CloudflareR2Service _r2Service = CloudflareR2Service();
 
   final Map<String, String> _urlCache = {};
+
+  @override
+  void initState() {
+    super.initState();
+    _purgeExpired();
+  }
+
+  void _purgeExpired() async {
+    final user = _authService.currentUser;
+    if (user != null) {
+      await _firestoreService.purgeExpiredTrashFiles(user.uid);
+    }
+  }
 
   Future<String> _getCachedUrl(String path) async {
     if (_urlCache.containsKey(path)) return _urlCache[path]!;
@@ -482,176 +494,167 @@ class _TrashScreenState extends State<TrashScreen>
       return Scaffold(body: Center(child: CircularProgressIndicator()));
     }
 
-    return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      body: StreamBuilder<List<FileModel>>(
-        stream: _firestoreService.getFiles(user.uid),
-        builder: (context, snapshot) {
-          final deletedFiles = (snapshot.data ?? []).where((file) {
-            if (!file.isDeleted) return false;
-            // Hidden-only trash: only show hidden files for this category
-            if (widget.hiddenOnly) {
-              return file.isHidden &&
-                  (widget.categoryId == null ||
-                      file.categoryId == widget.categoryId);
-            }
-            // Normal category trash: only non-hidden files
-            if (widget.categoryId != null &&
-                file.categoryId == widget.categoryId) {
-              return !file.isHidden;
-            }
-            if (file.categoryId == null && widget.categoryType != null) {
-              return !file.isHidden &&
-                  file.type ==
-                      _mapCategoryTypeToFileType(widget.categoryType!);
-            }
-            if (widget.categoryId == null && widget.categoryType == null) {
-              return false;
-            }
+    return StreamBuilder<List<FileModel>>(
+      stream: _firestoreService.getFiles(user.uid),
+      builder: (context, snapshot) {
+        final deletedFiles = (snapshot.data ?? []).where((file) {
+          if (!file.isDeleted) return false;
+          // Hidden-only trash: only show hidden files for this category
+          if (widget.hiddenOnly) {
+            return file.isHidden &&
+                (widget.categoryId == null ||
+                    file.categoryId == widget.categoryId);
+          }
+          // Normal category trash: only non-hidden files
+          if (widget.categoryId != null &&
+              file.categoryId == widget.categoryId) {
+            return !file.isHidden;
+          }
+          if (file.categoryId == null && widget.categoryType != null) {
+            return !file.isHidden &&
+                file.type ==
+                    _mapCategoryTypeToFileType(widget.categoryType!);
+          }
+          if (widget.categoryId == null && widget.categoryType == null) {
             return false;
-          }).toList();
+          }
+          return false;
+        }).toList();
 
-          return CustomScrollView(
-            slivers: [
-              // ── SliverAppBar ──
-              SliverAppBar(
-                pinned: true,
-                expandedHeight: 120,
-                backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-                surfaceTintColor: Colors.transparent,
-                leading: GestureDetector(
-                  onTap: () => Navigator.pop(context),
-                  child: Container(
-                    margin: EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: (Theme.of(context).brightness == Brightness.dark ? Colors.white10 : Colors.black12),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Icon(
-                      Icons.arrow_back_ios_new_rounded,
-                      color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
-                      size: 18,
-                    ),
-                  ),
+        return Scaffold(
+          backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+          appBar: AppBar(
+            backgroundColor: Colors.transparent,
+            elevation: 0,
+            surfaceTintColor: Colors.transparent,
+            leading: GestureDetector(
+              onTap: () => Navigator.pop(context),
+              child: Container(
+                margin: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: (Theme.of(context).brightness == Brightness.dark
+                      ? Colors.white10
+                      : Colors.black12),
+                  borderRadius: BorderRadius.circular(12),
                 ),
-                actions: [
-                  if (deletedFiles.isNotEmpty)
-                    GestureDetector(
-                      onTap: () => _emptyTrash(deletedFiles),
-                      child: Container(
-                        margin: EdgeInsets.only(
-                          right: 16,
-                          top: 10,
-                          bottom: 10,
-                        ),
-                        padding: EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 8,
-                        ),
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            colors: [Colors.red.shade500, Colors.red.shade700],
-                          ),
-                          borderRadius: BorderRadius.circular(12),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.red.withValues(alpha: 0.35),
-                              blurRadius: 10,
-                              offset: Offset(0, 4),
-                            ),
-                          ],
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              Icons.delete_forever_rounded,
-                              color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
-                              size: 16,
-                            ),
-                            SizedBox(width: 6),
-                            Text(
-                              'Empty',
-                              style: TextStyle(
-                                color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
-                                fontWeight: FontWeight.bold,
-                                fontSize: 13,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                ],
-                flexibleSpace: FlexibleSpaceBar(
-                  titlePadding: EdgeInsets.only(left: 60, bottom: 16),
-                  title: Column(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        widget.hiddenOnly
-                            ? '🔐 Hidden Trash'
-                            : (widget.categoryName != null
-                                ? '${widget.categoryName} Trash'
-                                : 'Trash'),
-                        style: TextStyle(
-                          color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
-                          fontWeight: FontWeight.bold,
-                          fontSize: 18,
-                        ),
-                      ),
-                      if (deletedFiles.isNotEmpty)
-                        Text(
-                          '${deletedFiles.length} item${deletedFiles.length == 1 ? '' : 's'}',
-                          style: TextStyle(
-                            color: (Theme.of(context).brightness == Brightness.dark ? Colors.white54 : Colors.black45),
-                            fontSize: 11,
-                          ),
-                        ),
-                    ],
-                  ),
+                child: Icon(
+                  Icons.arrow_back_ios_new_rounded,
+                  color: (Theme.of(context).brightness == Brightness.dark
+                      ? Colors.white
+                      : Colors.black87),
+                  size: 18,
                 ),
               ),
-
-              // ── Loading state ──
-              if (snapshot.connectionState == ConnectionState.waiting && !snapshot.hasData)
-                SliverFillRemaining(
-                  child: Center(
-                    child: CircularProgressIndicator(
-                      color: Colors.redAccent,
-                      strokeWidth: 2,
+            ),
+            title: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  widget.hiddenOnly
+                      ? '🔐 Hidden Trash'
+                      : (widget.categoryName != null
+                          ? '${widget.categoryName} Trash'
+                          : 'Trash'),
+                  style: TextStyle(
+                    color: (Theme.of(context).brightness == Brightness.dark
+                        ? Colors.white
+                        : Colors.black87),
+                    fontWeight: FontWeight.bold,
+                    fontSize: 18,
+                  ),
+                ),
+                if (deletedFiles.isNotEmpty)
+                  Text(
+                    '${deletedFiles.length} item${deletedFiles.length == 1 ? '' : 's'}',
+                    style: TextStyle(
+                      color: (Theme.of(context).brightness == Brightness.dark
+                          ? Colors.white54
+                          : Colors.black45),
+                      fontSize: 11,
                     ),
+                  ),
+              ],
+            ),
+            actions: [
+              if (deletedFiles.isNotEmpty)
+                GestureDetector(
+                  onTap: () => _emptyTrash(deletedFiles),
+                  child: Container(
+                    margin: const EdgeInsets.only(
+                      right: 16,
+                      top: 10,
+                      bottom: 10,
+                    ),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: [Colors.red.shade500, Colors.red.shade700],
+                      ),
+                      borderRadius: BorderRadius.circular(12),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.red.withValues(alpha: 0.35),
+                          blurRadius: 10,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.delete_forever_rounded,
+                          color: (Theme.of(context).brightness == Brightness.dark
+                              ? Colors.white
+                              : Colors.black87),
+                          size: 16,
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          'Empty',
+                          style: TextStyle(
+                            color: (Theme.of(context).brightness == Brightness.dark
+                                ? Colors.white
+                                : Colors.black87),
+                            fontWeight: FontWeight.bold,
+                            fontSize: 13,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          body: snapshot.connectionState == ConnectionState.waiting &&
+                  !snapshot.hasData
+              ? Center(
+                  child: CircularProgressIndicator(
+                    color: Colors.redAccent,
+                    strokeWidth: 2,
                   ),
                 )
-              // ── Empty state ──
-              else if (deletedFiles.isEmpty)
-                SliverFillRemaining(child: _buildEmptyState())
-              // ── File list ──
-              else ...[
-                SliverPadding(
-                  padding: EdgeInsets.fromLTRB(16, 8, 16, 8),
-                  sliver: SliverToBoxAdapter(
-                    child: _buildSummaryCard(deletedFiles),
-                  ),
-                ),
-                SliverPadding(
-                  padding: EdgeInsets.fromLTRB(16, 0, 16, 24),
-                  sliver: SliverList(
-                    delegate: SliverChildBuilderDelegate(
-                      (ctx, i) => Padding(
-                        padding: EdgeInsets.only(bottom: 12),
-                        child: _buildFileCard(deletedFiles[i]),
-                      ),
-                      childCount: deletedFiles.length,
+              : deletedFiles.isEmpty
+                  ? _buildEmptyState()
+                  : ListView(
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+                      children: [
+                        _buildSummaryCard(deletedFiles),
+                        const SizedBox(height: 12),
+                        ...deletedFiles.map(
+                          (file) => Padding(
+                            padding: const EdgeInsets.only(bottom: 12),
+                            child: _buildFileCard(file),
+                          ),
+                        ),
+                      ],
                     ),
-                  ),
-                ),
-              ],
-            ],
-          );
-        },
-      ),
+        );
+      },
     );
   }
 
@@ -734,8 +737,10 @@ class _TrashScreenState extends State<TrashScreen>
 
   // ── File card ─────────────────────────────────────────
   Widget _buildFileCard(FileModel file) {
-    final dateStr = DateFormat('MMM dd, yyyy').format(file.dateAdded);
     final isImage = file.type == FileType.image;
+    final deletedDate = file.deletedAt ?? file.dateAdded;
+    final daysInTrash = DateTime.now().difference(deletedDate).inDays;
+    final daysLeft = (30 - daysInTrash).clamp(0, 30);
 
     return Container(
       decoration: BoxDecoration(
@@ -771,6 +776,7 @@ class _TrashScreenState extends State<TrashScreen>
                                 imageUrl: snap.data!,
                                 cacheKey: file.path,
                                 fit: BoxFit.cover,
+                                memCacheWidth: 200,
                                 errorWidget: (_, _, _) =>
                                     _fileIconPlaceholder(file.type),
                               );
@@ -806,34 +812,55 @@ class _TrashScreenState extends State<TrashScreen>
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
-                    SizedBox(height: 5),
-                    Row(
+                    const SizedBox(height: 5),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        Icon(
-                          Icons.data_usage_rounded,
-                          color: (Theme.of(context).brightness == Brightness.dark ? Colors.white38 : Colors.black38),
-                          size: 12,
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.data_usage_rounded,
+                              color: (Theme.of(context).brightness == Brightness.dark ? Colors.white38 : Colors.black38),
+                              size: 12,
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              file.size,
+                              style: TextStyle(
+                                color: (Theme.of(context).brightness == Brightness.dark ? Colors.white38 : Colors.black38),
+                                fontSize: 11,
+                              ),
+                            ),
+                          ],
                         ),
-                        SizedBox(width: 4),
-                        Text(
-                          file.size,
-                          style: TextStyle(
-                            color: (Theme.of(context).brightness == Brightness.dark ? Colors.white38 : Colors.black38),
-                            fontSize: 11,
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: Colors.red.withOpacity(0.12),
+                            borderRadius: BorderRadius.circular(6),
+                            border: Border.all(color: Colors.red.withOpacity(0.25)),
                           ),
-                        ),
-                        SizedBox(width: 10),
-                        Icon(
-                          Icons.calendar_today_outlined,
-                          color: (Theme.of(context).brightness == Brightness.dark ? Colors.white38 : Colors.black38),
-                          size: 12,
-                        ),
-                        SizedBox(width: 4),
-                        Text(
-                          dateStr,
-                          style: TextStyle(
-                            color: (Theme.of(context).brightness == Brightness.dark ? Colors.white38 : Colors.black38),
-                            fontSize: 11,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                Icons.timer_outlined,
+                                color: Colors.redAccent,
+                                size: 10,
+                              ),
+                              const SizedBox(width: 3),
+                              Text(
+                                '$daysLeft d left',
+                                style: const TextStyle(
+                                  color: Colors.redAccent,
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ],

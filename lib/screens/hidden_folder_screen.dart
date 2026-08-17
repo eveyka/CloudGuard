@@ -802,6 +802,7 @@ class _HiddenFolderScreenState extends State<HiddenFolderScreen> {
                               imageUrl: file.downloadUrl ?? file.path,
                               cacheKey: file.path,
                               fit: BoxFit.cover,
+                              memCacheWidth: 350,
                               placeholder: (context, url) => Container(
                                 color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withOpacity(0.05),
                                 child: Center(

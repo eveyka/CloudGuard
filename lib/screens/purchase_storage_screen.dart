@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:personalcloud/utils/app_theme.dart';
 import 'package:personalcloud/widgets/enhanced_dialogs.dart';
 import 'package:razorpay_flutter/razorpay_flutter.dart';
 import 'package:personalcloud/services/firestore_service.dart';
 import 'package:personalcloud/services/auth_service.dart';
-import 'package:flutter_animate/flutter_animate.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:personalcloud/widgets/scale_tap.dart';
+import 'package:personalcloud/models/user_storage_model.dart';
 
 class PurchaseStorageScreen extends StatefulWidget {
   const PurchaseStorageScreen({super.key});
@@ -122,14 +123,24 @@ class _PurchaseStorageScreenState extends State<PurchaseStorageScreen> {
     final user = _authService.currentUser;
     if (user != null && _selectedPlan != null) {
       final gb = (_selectedPlan!['storageGB'] ?? 0) as int;
-      final additionalBytes = gb * 1024 * 1024 * 1024;
-      await _firestoreService.upgradeStorage(user.uid, additionalBytes);
+      final planName = _selectedPlan!['name'] ?? '$gb GB Plan';
+      final planId = _selectedPlan!['_id'] ?? '';
+
+      await _firestoreService.activateSubscriptionPlan(
+        userId: user.uid,
+        planId: planId,
+        planName: planName,
+        storageGB: gb,
+        billingCycle: _isMonthly ? 'Monthly' : 'Yearly',
+        price: _totalPrice,
+        paymentId: response.paymentId ?? '',
+      );
 
       if (mounted) {
         setState(() => _isProcessing = false);
         EnhancedDialog.showSuccessSnackbar(
           context,
-          'Storage upgraded by $gb GB successfully!',
+          'Storage upgraded to $planName successfully!',
         );
         Navigator.pop(context);
       }
@@ -149,31 +160,23 @@ class _PurchaseStorageScreenState extends State<PurchaseStorageScreen> {
   void _handleExternalWallet(ExternalWalletResponse response) {}
 
   void _startPayment() {
-    if (_selectedPlan == null) {
-      EnhancedDialog.showErrorSnackbar(
-        context,
-        'Please select a storage plan first',
-      );
-      return;
-    }
+    if (_selectedPlan == null) return;
     setState(() => _isProcessing = true);
-    final amountPaise = (_totalPrice * 100).toInt();
-    final gb = _selectedPlan!['storageGB'] ?? 0;
 
-    var options = {
-      'key': 'rzp_live_Rp8IAc2CPYiUvo',
-      'amount': amountPaise,
-      'name': 'CloudGuard Storage',
-      'description':
-          '$gb GB – ${_selectedPlan!['name'] ?? ''} (${_isMonthly ? 'Monthly' : 'Yearly'})',
-      'retry': {'enabled': true, 'max_count': 1},
-      'send_sms_hash': true,
+    final user = _authService.currentUser;
+    final int amountInPaise = (_totalPrice * 100).toInt();
+
+    final options = {
+      'key': 'rzp_test_YourKeyHere', // Replace with dynamic razorpay key if needed
+      'amount': amountInPaise,
+      'name': 'CloudGuard Vault',
+      'description': 'Upgrade Storage - ${_selectedPlan!['storageGB']} GB Plan',
       'prefill': {
         'contact': '',
-        'email': _authService.currentUser?.email ?? '',
+        'email': user?.email ?? '',
       },
-      'external': {
-        'wallets': ['paytm'],
+      'theme': {
+        'color': '#007DFF',
       },
     };
 
@@ -187,9 +190,11 @@ class _PurchaseStorageScreenState extends State<PurchaseStorageScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final primaryColor = Theme.of(context).colorScheme.primary;
+    final user = _authService.currentUser;
+
     return Scaffold(
-      backgroundColor: isDark ? const Color(0xFF020617) : Theme.of(context).scaffoldBackgroundColor,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: SafeArea(
         top: false,
         child: Column(
@@ -201,15 +206,25 @@ class _PurchaseStorageScreenState extends State<PurchaseStorageScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    if (user != null)
+                      StreamBuilder<UserStorageInfo>(
+                        stream: _firestoreService.getUserStorageDetailsStream(user.uid),
+                        builder: (context, snapshot) {
+                          if (!snapshot.hasData) return const SizedBox.shrink();
+                          final storage = snapshot.data!;
+                          return _buildCurrentPlanStatusCard(storage);
+                        },
+                      ),
+
                     // Storage Plans Section
-                    _sectionTitle('Choose a Plan', Icons.storage_rounded, const Color(0xFF007DFF)),
+                    _sectionTitle('Choose a Plan', Icons.storage_rounded, primaryColor),
                     const SizedBox(height: 12),
                     _buildPlansList(),
 
                     const SizedBox(height: 28),
 
                     // Billing Toggle
-                    _sectionTitle('Billing Cycle', Icons.calendar_month_rounded, const Color(0xFF007DFF)),
+                    _sectionTitle('Billing Cycle', Icons.calendar_month_rounded, primaryColor),
                     const SizedBox(height: 12),
                     _buildBillingToggle(),
 
@@ -240,15 +255,168 @@ class _PurchaseStorageScreenState extends State<PurchaseStorageScreen> {
     );
   }
 
+  Widget _buildCurrentPlanStatusCard(UserStorageInfo storage) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final isExpired = storage.isExpired;
+    final inGrace = storage.isInGracePeriod;
+
+    if (isExpired) {
+      return Container(
+        margin: const EdgeInsets.only(bottom: 24),
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: Colors.red.withOpacity(isDark ? 0.15 : 0.08),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: Colors.redAccent.withOpacity(0.6),
+            width: 1.5,
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.red.withOpacity(0.12),
+              blurRadius: 16,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: Colors.red.withOpacity(0.2),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(
+                    Icons.warning_amber_rounded,
+                    color: Colors.redAccent,
+                    size: 22,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Plan Expired - Action Required',
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.redAccent,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        inGrace
+                            ? '${storage.gracePeriodDaysRemaining} days left in 1-month grace period'
+                            : 'Grace period has ended',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color: isDark ? Colors.white70 : Colors.black87,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Text(
+              'Your storage plan has expired. Please update payment or renew your plan immediately. If not updated within 1 month, all extra storage files exceeding the free quota will be permanently deleted.',
+              style: TextStyle(
+                fontSize: 12.5,
+                height: 1.35,
+                color: isDark ? Colors.white60 : Colors.black87,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    if (storage.planExpiresAt != null) {
+      final days = storage.planDaysRemaining;
+      return Container(
+        margin: const EdgeInsets.only(bottom: 24),
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: Theme.of(context).cardColor,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: Theme.of(context).colorScheme.primary.withOpacity(0.2),
+            width: 1.2,
+          ),
+        ),
+        child: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.primary.withOpacity(0.12),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                Icons.verified_rounded,
+                color: Theme.of(context).colorScheme.primary,
+                size: 20,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Current Plan: ${storage.planName}',
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.bold,
+                      color: isDark ? Colors.white : Colors.black87,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    'Active · $days days remaining',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: Colors.green.shade400,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return const SizedBox.shrink();
+  }
+
   Widget _buildHeader() {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final primaryColor = Theme.of(context).colorScheme.primary;
+    final secondaryColor = Theme.of(context).colorScheme.secondary;
+
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [
-            Color(0xFF030712),
-            Color(0xFF0B1534),
-          ],
+        gradient: LinearGradient(
+          colors: isDark
+              ? [
+                  Theme.of(context).scaffoldBackgroundColor,
+                  Theme.of(context).cardColor,
+                ]
+              : [
+                  primaryColor,
+                  secondaryColor,
+                ],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
@@ -256,7 +424,7 @@ class _PurchaseStorageScreenState extends State<PurchaseStorageScreen> {
           bottom: Radius.circular(32),
         ),
         border: Border.all(
-          color: Colors.white.withOpacity(0.04),
+          color: isDark ? Colors.white.withOpacity(0.04) : Colors.black.withOpacity(0.04),
           width: 1,
         ),
       ),
@@ -462,18 +630,18 @@ class _PurchaseStorageScreenState extends State<PurchaseStorageScreen> {
                     margin: const EdgeInsets.only(bottom: 12),
                     padding: const EdgeInsets.all(18),
                     decoration: BoxDecoration(
-                      color: isDark ? const Color(0xFF090E20).withOpacity(0.6) : Colors.white,
+                      color: Theme.of(context).cardColor,
                       borderRadius: BorderRadius.circular(18),
                       border: Border.all(
                         color: isSelected
-                            ? const Color(0xFF007DFF)
+                            ? Theme.of(context).colorScheme.primary
                             : (isDark ? Colors.white10 : Colors.black12),
                         width: isSelected ? 1.8 : 1,
                       ),
                       boxShadow: isSelected
                           ? [
                               BoxShadow(
-                                color: const Color(0xFF007DFF).withOpacity(0.18),
+                                color: Theme.of(context).colorScheme.primary.withOpacity(0.18),
                                 blurRadius: 16,
                                 offset: const Offset(0, 6),
                               ),
@@ -552,9 +720,9 @@ class _PurchaseStorageScreenState extends State<PurchaseStorageScreen> {
                       right: -6,
                       child: Container(
                         padding: const EdgeInsets.all(4),
-                        decoration: const BoxDecoration(
+                        decoration: BoxDecoration(
                           shape: BoxShape.circle,
-                          color: Color(0xFF007DFF),
+                          color: Theme.of(context).colorScheme.primary,
                         ),
                         child: const Icon(
                           Icons.check,
@@ -577,13 +745,13 @@ class _PurchaseStorageScreenState extends State<PurchaseStorageScreen> {
     return Container(
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF090E20).withOpacity(0.6) : Colors.black.withOpacity(0.04),
+        color: Theme.of(context).cardColor,
         borderRadius: BorderRadius.circular(18),
         border: Border.all(color: isDark ? Colors.white10 : Colors.black12),
       ),
       child: Column(
         children: [
-          Icon(Icons.storage_rounded, color: Colors.blue.shade100, size: 52),
+          Icon(Icons.storage_rounded, color: Theme.of(context).colorScheme.primary.withOpacity(0.5), size: 52),
           const SizedBox(height: 12),
           Text(
             'No Plans Available',
@@ -606,13 +774,15 @@ class _PurchaseStorageScreenState extends State<PurchaseStorageScreen> {
 
   Widget _buildBillingToggle() {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final primaryColor = Theme.of(context).colorScheme.primary;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Container(
           padding: const EdgeInsets.all(4),
           decoration: BoxDecoration(
-            color: isDark ? const Color(0xFF090E20).withOpacity(0.6) : Colors.black.withOpacity(0.04),
+            color: Theme.of(context).cardColor,
             borderRadius: BorderRadius.circular(20),
             border: Border.all(
               color: isDark ? Colors.white.withOpacity(0.05) : Colors.black.withOpacity(0.05),
@@ -633,26 +803,26 @@ class _PurchaseStorageScreenState extends State<PurchaseStorageScreen> {
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             decoration: BoxDecoration(
-              color: const Color(0xFF007DFF).withOpacity(0.06),
+              color: primaryColor.withOpacity(0.08),
               border: Border.all(
-                color: const Color(0xFF007DFF).withOpacity(0.12),
+                color: primaryColor.withOpacity(0.18),
                 width: 1.2,
               ),
               borderRadius: BorderRadius.circular(20),
             ),
-            child: const Row(
+            child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 Icon(
                   Icons.local_offer_rounded,
-                  color: Color(0xFF007DFF),
+                  color: primaryColor,
                   size: 14,
                 ),
-                SizedBox(width: 8),
+                const SizedBox(width: 8),
                 Text(
                   'Save more with yearly billing',
                   style: TextStyle(
-                    color: Color(0xFF007DFF),
+                    color: primaryColor,
                     fontWeight: FontWeight.w600,
                     fontSize: 12,
                   ),
@@ -667,6 +837,11 @@ class _PurchaseStorageScreenState extends State<PurchaseStorageScreen> {
 
   Widget _buildToggleItem(String label, bool isSelected) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final primaryColor = Theme.of(context).colorScheme.primary;
+    final secondaryColor = Theme.of(context).colorScheme.secondary;
+    final isCute = AppTheme.isCuteTheme(AppTheme.themeNotifier.value);
+    final selectedTextColor = isCute ? const Color(0xFF13151B) : Colors.white;
+
     return Expanded(
       child: GestureDetector(
         onTap: () {
@@ -682,15 +857,15 @@ class _PurchaseStorageScreenState extends State<PurchaseStorageScreen> {
           padding: const EdgeInsets.symmetric(vertical: 12),
           decoration: BoxDecoration(
             gradient: isSelected
-                ? const LinearGradient(
-                    colors: [Color(0xFF0052FF), Color(0xFF008CFF)],
+                ? LinearGradient(
+                    colors: [primaryColor, secondaryColor],
                   )
                 : null,
             borderRadius: BorderRadius.circular(16),
             boxShadow: isSelected
                 ? [
                     BoxShadow(
-                      color: const Color(0xFF0052FF).withOpacity(0.3),
+                      color: primaryColor.withOpacity(0.3),
                       blurRadius: 10,
                       offset: const Offset(0, 4),
                     ),
@@ -704,7 +879,7 @@ class _PurchaseStorageScreenState extends State<PurchaseStorageScreen> {
                 fontWeight: FontWeight.bold,
                 fontSize: 13,
                 color: isSelected
-                    ? Colors.white
+                    ? selectedTextColor
                     : (isDark ? Colors.white60 : Colors.black54),
               ),
             ),
@@ -914,14 +1089,19 @@ class _PurchaseStorageScreenState extends State<PurchaseStorageScreen> {
   Widget _buildPurchaseButton() {
     final isReady = _selectedPlan != null && !_isProcessing;
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final primaryColor = Theme.of(context).colorScheme.primary;
+    final secondaryColor = Theme.of(context).colorScheme.secondary;
+    final isCute = AppTheme.isCuteTheme(AppTheme.themeNotifier.value);
+    final buttonTextColor = isCute ? const Color(0xFF13151B) : Colors.white;
+
     return ScaleTap(
       onTap: isReady ? _startPayment : null,
       child: Container(
         height: 58,
         decoration: BoxDecoration(
           gradient: isReady
-              ? const LinearGradient(
-                  colors: [Color(0xFF0052FF), Color(0xFF008CFF)],
+              ? LinearGradient(
+                  colors: [primaryColor, secondaryColor],
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                 )
@@ -935,7 +1115,7 @@ class _PurchaseStorageScreenState extends State<PurchaseStorageScreen> {
           boxShadow: isReady
               ? [
                   BoxShadow(
-                    color: const Color(0xFF0052FF).withOpacity(0.3),
+                    color: primaryColor.withOpacity(0.3),
                     blurRadius: 16,
                     offset: const Offset(0, 6),
                   ),
@@ -949,7 +1129,7 @@ class _PurchaseStorageScreenState extends State<PurchaseStorageScreen> {
                   width: 22,
                   child: CircularProgressIndicator(
                     strokeWidth: 2.2,
-                    color: isDark ? Colors.white : Colors.black87,
+                    color: buttonTextColor,
                   ),
                 )
               : Row(
@@ -958,7 +1138,7 @@ class _PurchaseStorageScreenState extends State<PurchaseStorageScreen> {
                     Icon(
                       Icons.lock_outline_rounded,
                       color: isReady
-                          ? Colors.white
+                          ? buttonTextColor
                           : (isDark ? Colors.white30 : Colors.black26),
                       size: 20,
                     ),
@@ -971,7 +1151,7 @@ class _PurchaseStorageScreenState extends State<PurchaseStorageScreen> {
                         fontSize: 16,
                         fontWeight: FontWeight.bold,
                         color: isReady
-                            ? Colors.white
+                            ? buttonTextColor
                             : (isDark ? Colors.white30 : Colors.black26),
                       ),
                     ),

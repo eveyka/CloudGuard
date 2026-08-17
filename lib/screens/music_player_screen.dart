@@ -7,6 +7,7 @@ import 'package:audio_session/audio_session.dart';
 import 'package:audio_service/audio_service.dart';
 import 'package:personalcloud/services/audio_handler_service.dart';
 import 'package:personalcloud/services/audio_handler_manager.dart';
+import 'package:personalcloud/services/r2_service.dart';
 import 'package:personalcloud/widgets/enhanced_dialogs.dart';
 
 class MusicPlayerScreen extends StatefulWidget {
@@ -150,7 +151,17 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen>
 
   Future<void> _loadAndPlay() async {
     final currentFile = _getCurrentFile();
-    if (currentFile.downloadUrl == null) {
+    String? mediaUrl;
+    if (currentFile.path.isNotEmpty && !currentFile.path.startsWith('http')) {
+      try {
+        mediaUrl = await CloudflareR2Service().getPresignedUrl(currentFile.path);
+      } catch (e) {
+        debugPrint('Failed to get fresh presigned URL for audio: $e');
+      }
+    }
+    mediaUrl ??= currentFile.downloadUrl;
+
+    if (mediaUrl == null || mediaUrl.isEmpty) {
       if (mounted) {
         EnhancedDialog.showErrorSnackbar(context, 'No download URL available');
       }
@@ -165,7 +176,7 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen>
         '',
       );
       await _audioHandler?.playFromUrl(
-        currentFile.downloadUrl!,
+        mediaUrl,
         fileName,
         artist: 'Personal Cloud',
         file: currentFile,
@@ -248,7 +259,7 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen>
         ),
       ),
       child: Center(
-        child: Icon(Icons.music_note_rounded, size: 100, color: Color(0xFF2196F3)),
+        child: Icon(Icons.music_note_rounded, size: 100, color: Theme.of(context).colorScheme.primary),
       ),
     );
   }
@@ -313,7 +324,7 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen>
                               shape: BoxShape.circle,
                               boxShadow: [
                                 BoxShadow(
-                                  color: Color(0xFF2196F3).withValues(alpha: 0.25),
+                                  color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.25),
                                   blurRadius: 28,
                                   spreadRadius: 2,
                                 ),
@@ -406,10 +417,10 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen>
                                 overlayShape: RoundSliderOverlayShape(
                                   overlayRadius: 16,
                                 ),
-                                activeTrackColor: Color(0xFF2196F3),
+                                activeTrackColor: Theme.of(context).colorScheme.primary,
                                 inactiveTrackColor: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.15),
                                 thumbColor: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
-                                overlayColor: Color(0xFF2196F3).withValues(alpha: 0.15),
+                                overlayColor: Theme.of(context).colorScheme.primary.withValues(alpha: 0.15),
                               ),
                               child: Slider(
                                 value: _position.inSeconds.toDouble(),
@@ -476,13 +487,13 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen>
                                 shape: BoxShape.circle,
                                 gradient: LinearGradient(
                                   colors: [
-                                    Color(0xFF2196F3),
-                                    Color(0xFF1976D2),
+                                    Theme.of(context).colorScheme.primary,
+                                    Theme.of(context).colorScheme.secondary,
                                   ],
                                 ),
                                 boxShadow: [
                                   BoxShadow(
-                                    color: Color(0xFF2196F3).withValues(alpha: 0.3),
+                                    color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.3),
                                     blurRadius: 20,
                                     spreadRadius: 2,
                                   ),

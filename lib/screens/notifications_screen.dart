@@ -1,9 +1,8 @@
-import 'dart:ui';
 import 'package:flutter/material.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:intl/intl.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter_animate/flutter_animate.dart';
+import 'package:personalcloud/utils/app_theme.dart';
 import '../widgets/scale_tap.dart';
 import '../models/notification_model.dart';
 import '../services/firestore_service.dart';
@@ -26,6 +25,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   Widget build(BuildContext context) {
     final user = _authService.currentUser;
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final primaryColor = Theme.of(context).colorScheme.primary;
+    final secondaryColor = Theme.of(context).colorScheme.secondary;
 
     if (user == null) {
       return const Scaffold(
@@ -34,7 +35,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     }
 
     return Scaffold(
-      backgroundColor: isDark ? const Color(0xFF020813) : const Color(0xFFF3F4F6),
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: SafeArea(
         child: Column(
           children: [
@@ -49,7 +50,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                       child: Container(
                         padding: const EdgeInsets.all(10),
                         decoration: BoxDecoration(
-                          color: isDark ? const Color(0xFF0C1020) : Colors.white,
+                          color: Theme.of(context).cardColor,
                           shape: BoxShape.circle,
                           border: Border.all(
                             color: isDark ? Colors.white10 : Colors.black12,
@@ -88,26 +89,26 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                       ],
                     ),
                   ),
-                  // User Profile Avatar with Cyber Blue Outline
+                  // User Profile Avatar with Cyber / Theme Outline
                   Container(
                     padding: const EdgeInsets.all(2),
-                    decoration: const BoxDecoration(
+                    decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       gradient: LinearGradient(
-                        colors: [Color(0xFF007DFF), Color(0xFF0055FF)],
+                        colors: [primaryColor, secondaryColor],
                       ),
                     ),
                     child: CircleAvatar(
                       radius: 20,
-                      backgroundColor: isDark ? const Color(0xFF020813) : Colors.white,
+                      backgroundColor: Theme.of(context).cardColor,
                       backgroundImage: user.photoURL != null
                           ? CachedNetworkImageProvider(user.photoURL!)
                           : null,
                       child: user.photoURL == null
                           ? Text(
                               user.displayName?.substring(0, 1).toUpperCase() ?? 'J',
-                              style: const TextStyle(
-                                color: Color(0xFF007DFF),
+                              style: TextStyle(
+                                color: primaryColor,
                                 fontWeight: FontWeight.bold,
                               ),
                             )
@@ -167,8 +168,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                     onRefresh: () async {
                       setState(() {});
                     },
-                    color: const Color(0xFF007DFF),
-                    backgroundColor: isDark ? const Color(0xFF0C1020) : Colors.white,
+                    color: primaryColor,
+                    backgroundColor: Theme.of(context).cardColor,
                     child: ListView.builder(
                       padding: const EdgeInsets.only(
                         left: 20,
@@ -225,6 +226,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   Widget _buildFilterChip(String label, IconData icon) {
     final isSelected = _selectedFilter == label;
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final primaryColor = Theme.of(context).colorScheme.primary;
+    final isCute = AppTheme.isCuteTheme(AppTheme.themeNotifier.value);
+    final selectedTextColor = isCute ? const Color(0xFF13151B) : Colors.white;
 
     return ScaleTap(
       onTap: () {
@@ -237,8 +241,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
         decoration: BoxDecoration(
           color: isSelected
-              ? const Color(0xFF007DFF)
-              : (isDark ? const Color(0xFF0C1020) : Colors.white),
+              ? primaryColor
+              : Theme.of(context).cardColor,
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
             color: isSelected
@@ -249,7 +253,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           boxShadow: isSelected
               ? [
                   BoxShadow(
-                    color: const Color(0xFF007DFF).withOpacity(0.4),
+                    color: primaryColor.withOpacity(0.35),
                     blurRadius: 10,
                     offset: const Offset(0, 4),
                   )
@@ -261,7 +265,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
             Icon(
               icon,
               size: 16,
-              color: isSelected ? Colors.white : (isDark ? Colors.white70 : Colors.black87),
+              color: isSelected ? selectedTextColor : (isDark ? Colors.white70 : Colors.black87),
             ),
             const SizedBox(width: 8),
             Text(
@@ -269,7 +273,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
               style: TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.bold,
-                color: isSelected ? Colors.white : (isDark ? Colors.white70 : Colors.black87),
+                color: isSelected ? selectedTextColor : (isDark ? Colors.white70 : Colors.black87),
               ),
             ),
           ],
@@ -283,6 +287,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     final IconData iconData = style['icon'];
     final List<Color> gradientColors = style['gradient'];
     final Color iconColor = style['color'];
+    final primaryColor = Theme.of(context).colorScheme.primary;
 
     return Dismissible(
       key: Key(notif.id),
@@ -312,10 +317,10 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           margin: const EdgeInsets.only(bottom: 12),
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            color: isDark ? const Color(0xFF0C1020) : Colors.white,
+            color: Theme.of(context).cardColor,
             borderRadius: BorderRadius.circular(16),
             border: Border.all(
-              color: isDark ? const Color(0xFF007DFF).withOpacity(0.08) : Colors.black.withOpacity(0.04),
+              color: isDark ? primaryColor.withOpacity(0.08) : Colors.black.withOpacity(0.04),
               width: 1.2,
             ),
           ),
@@ -386,8 +391,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                     Container(
                       width: 8,
                       height: 8,
-                      decoration: const BoxDecoration(
-                        color: Color(0xFF007DFF),
+                      decoration: BoxDecoration(
+                        color: primaryColor,
                         shape: BoxShape.circle,
                       ),
                     ),

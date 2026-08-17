@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:personalcloud/widgets/enhanced_dialogs.dart';
+import 'package:personalcloud/main.dart';
 import '../services/auth_service.dart';
 import 'forgot_password_screen.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter_animate/flutter_animate.dart';
+import 'package:personalcloud/utils/app_theme.dart';
+
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -12,8 +16,7 @@ class LoginScreen extends StatefulWidget {
   State<LoginScreen> createState() => _LoginScreenState();
 }
 
-class _LoginScreenState extends State<LoginScreen>
-    with SingleTickerProviderStateMixin {
+class _LoginScreenState extends State<LoginScreen> {
   final _emailController = TextEditingController();
   final _uniqueIdController = TextEditingController();
   final _passwordController = TextEditingController();
@@ -22,28 +25,13 @@ class _LoginScreenState extends State<LoginScreen>
   bool _isLoading = false;
   bool _obscurePassword = true;
 
-  late AnimationController _animController;
-  late Animation<double> _fadeAnim;
-  late Animation<Offset> _slideAnim;
-
   @override
   void initState() {
     super.initState();
-    _animController = AnimationController(
-      vsync: this,
-      duration: Duration(milliseconds: 900),
-    );
-    _fadeAnim = CurvedAnimation(parent: _animController, curve: Curves.easeOut);
-    _slideAnim = Tween<Offset>(begin: Offset(0, 0.15), end: Offset.zero)
-        .animate(
-          CurvedAnimation(parent: _animController, curve: Curves.easeOutCubic),
-        );
-    _animController.forward();
   }
 
   @override
   void dispose() {
-    _animController.dispose();
     _emailController.dispose();
     _uniqueIdController.dispose();
     _passwordController.dispose();
@@ -55,6 +43,62 @@ class _LoginScreenState extends State<LoginScreen>
     EnhancedDialog.showErrorSnackbar(context, message);
   }
 
+  String _getReadableAuthErrorMessage(dynamic error, String input) {
+    if (error is FirebaseAuthException) {
+      switch (error.code) {
+        case 'user-not-found':
+          return input.contains('@')
+              ? 'No account found with this email. Please create an account first.'
+              : 'No account found with this Unique ID / Username. Please create an account first.';
+        case 'username-not-found':
+          return 'No account found with this Unique ID / Username. Please create an account first.';
+        case 'wrong-password':
+        case 'invalid-password':
+          return 'Incorrect password. Please try again.';
+        case 'invalid-credential':
+          return 'Incorrect email or password. If you do not have an account, please create one first.';
+        case 'invalid-email':
+          return 'Please enter a valid email address format.';
+        case 'email-already-in-use':
+          return 'An account with this email already exists. Please log in instead.';
+        case 'username-already-in-use':
+          return 'This Unique ID is already taken. Please choose a different one.';
+        case 'weak-password':
+          return 'Password is too weak. Please enter at least 6 characters.';
+        case 'user-disabled':
+          return 'This account has been disabled. Please contact support.';
+        case 'too-many-requests':
+          return 'Too many failed login attempts. Please try again in a few minutes or reset your password.';
+        case 'network-request-failed':
+          return 'Network error. Please check your internet connection.';
+        default:
+          if (error.message != null && error.message!.isNotEmpty) {
+            return error.message!;
+          }
+          return 'Authentication failed. Please try again.';
+      }
+    }
+
+    final str = error.toString();
+    final lower = str.toLowerCase();
+    if (lower.contains('user-not-found') || lower.contains('no user found') || lower.contains('no account found')) {
+      return input.contains('@')
+          ? 'No account found with this email. Please create an account first.'
+          : 'No account found with this Unique ID / Username. Please create an account first.';
+    }
+    if (lower.contains('wrong-password') || lower.contains('incorrect password') || lower.contains('invalid password')) {
+      return 'Incorrect password. Please try again.';
+    }
+    if (lower.contains('invalid-credential')) {
+      return 'Incorrect login credentials. Please check your details or create an account first.';
+    }
+    if (lower.contains('network')) {
+      return 'Network connection error. Please check your internet.';
+    }
+
+    return str.replaceFirst(RegExp(r'^Exception:\s*'), '').replaceFirst(RegExp(r'^\[.*?\]\s*'), '');
+  }
+
   void _submit() async {
     final emailOrId = _emailController.text.trim();
     final password = _passwordController.text.trim();
@@ -62,12 +106,12 @@ class _LoginScreenState extends State<LoginScreen>
 
     if (_isLogin) {
       if (emailOrId.isEmpty || password.isEmpty) {
-        _showErrorSnackBar('Please fill all fields');
+        _showErrorSnackBar('Please fill in all fields');
         return;
       }
     } else {
       if (emailOrId.isEmpty || password.isEmpty || uniqueId.isEmpty) {
-        _showErrorSnackBar('Please fill all fields');
+        _showErrorSnackBar('Please fill in all fields');
         return;
       }
 
@@ -90,9 +134,15 @@ class _LoginScreenState extends State<LoginScreen>
       } else {
         await _authService.signUpWithEmail(emailOrId, password, uniqueId);
       }
+      if (mounted) {
+        Navigator.of(context).pushAndRemoveUntil(
+          MaterialPageRoute(builder: (_) => const AuthWrapper()),
+          (route) => false,
+        );
+      }
     } catch (e) {
       if (mounted) {
-        _showErrorSnackBar(e.toString());
+        _showErrorSnackBar(_getReadableAuthErrorMessage(e, emailOrId));
       }
     } finally {
       if (mounted) setState(() => _isLoading = false);
@@ -102,10 +152,16 @@ class _LoginScreenState extends State<LoginScreen>
   void _googleSignIn() async {
     setState(() => _isLoading = true);
     try {
-      await _authService.signInWithGoogle();
+      final cred = await _authService.signInWithGoogle();
+      if (cred != null && mounted) {
+        Navigator.of(context).pushAndRemoveUntil(
+          MaterialPageRoute(builder: (_) => const AuthWrapper()),
+          (route) => false,
+        );
+      }
     } catch (e) {
       if (mounted) {
-        _showErrorSnackBar('Google Sign In Error: ${e.toString()}');
+        _showErrorSnackBar(_getReadableAuthErrorMessage(e, ''));
       }
     } finally {
       if (mounted) setState(() => _isLoading = false);
@@ -114,20 +170,34 @@ class _LoginScreenState extends State<LoginScreen>
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final primaryColor = Theme.of(context).colorScheme.primary;
+    final secondaryColor = Theme.of(context).colorScheme.secondary;
+
     return Scaffold(
-      backgroundColor: Color(0xFF05050A),
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: Container(
         decoration: BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: [Color(0xFF05050A), Color(0xFF080816), Color(0xFF120822)],
+            colors: isDark
+                ? [
+                    Theme.of(context).scaffoldBackgroundColor,
+                    Theme.of(context).cardColor,
+                    Theme.of(context).scaffoldBackgroundColor,
+                  ]
+                : [
+                    Theme.of(context).scaffoldBackgroundColor,
+                    AppTheme.cuteCreamAccent.withOpacity(0.5),
+                    Theme.of(context).scaffoldBackgroundColor,
+                  ],
           ),
         ),
         child: SafeArea(
           child: Stack(
             children: [
-              // Decorative futuristic neon blobs
+              // Decorative blobs
               Positioned(
                 top: -80,
                 right: -60,
@@ -138,7 +208,7 @@ class _LoginScreenState extends State<LoginScreen>
                     shape: BoxShape.circle,
                     gradient: RadialGradient(
                       colors: [
-                        Color(0xFF1976D2).withValues(alpha: 0.25),
+                        primaryColor.withValues(alpha: isDark ? 0.22 : 0.15),
                         Colors.transparent,
                       ],
                     ),
@@ -155,7 +225,7 @@ class _LoginScreenState extends State<LoginScreen>
                     shape: BoxShape.circle,
                     gradient: RadialGradient(
                       colors: [
-                        Color(0xFF2196F3).withValues(alpha: 0.15),
+                        secondaryColor.withValues(alpha: isDark ? 0.18 : 0.12),
                         Colors.transparent,
                       ],
                     ),
@@ -251,12 +321,11 @@ class _LoginScreenState extends State<LoginScreen>
                                 _uniqueIdController.clear();
                                 _passwordController.clear();
                               });
-                              _animController.forward(from: 0.4);
                             },
                             child: Text(
                               _isLogin ? 'Sign Up' : 'Login',
                               style: TextStyle(
-                                color: Color(0xFF2196F3),
+                                color: Theme.of(context).colorScheme.primary,
                                 fontWeight: FontWeight.bold,
                                 fontSize: 14,
                               ),
@@ -264,7 +333,7 @@ class _LoginScreenState extends State<LoginScreen>
                           ),
                         ],
                       ).animate().fadeIn(duration: 400.ms, delay: 400.ms),
-                      SizedBox(height: 20),
+                      const SizedBox(height: 20),
                     ],
                   ),
                 ),
@@ -277,49 +346,72 @@ class _LoginScreenState extends State<LoginScreen>
   }
 
   Widget _buildHeader() {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final primaryColor = Theme.of(context).colorScheme.primary;
+    final secondaryColor = Theme.of(context).colorScheme.secondary;
+
     return Column(
       children: [
-        // Logo container
+        // Cute Penguin Logo Container
         Container(
-          width: 88,
-          height: 88,
+          width: 96,
+          height: 96,
+          padding: const EdgeInsets.all(4),
           decoration: BoxDecoration(
             shape: BoxShape.circle,
             gradient: LinearGradient(
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
-              colors: [Color(0xFF2196F3), Color(0xFF1976D2)],
+              colors: [primaryColor, secondaryColor],
             ),
             boxShadow: [
               BoxShadow(
-                color: Color(0xFF2196F3).withValues(alpha: 0.35),
-                blurRadius: 24,
-                offset: Offset(0, 8),
+                color: primaryColor.withValues(alpha: 0.40),
+                blurRadius: 28,
+                spreadRadius: 2,
+                offset: const Offset(0, 8),
               ),
             ],
           ),
-          child: Icon(Icons.cloud_rounded, color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87), size: 44),
+          child: Container(
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: isDark ? const Color(0xFF13151B) : Colors.white,
+            ),
+            padding: const EdgeInsets.all(2),
+            child: ClipOval(
+              child: Image.asset(
+                'assets/icon/icon.png',
+                fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) => Icon(
+                  Icons.cloud_rounded,
+                  color: primaryColor,
+                  size: 44,
+                ),
+              ),
+            ),
+          ),
         ),
-        SizedBox(height: 20),
+        const SizedBox(height: 20),
         Text(
-          _isLogin ? 'Welcome Back' : 'Create Account',
+          _isLogin ? 'Welcome Back ✨' : 'Join CloudGuard 🐧',
           textAlign: TextAlign.center,
           style: TextStyle(
-            fontSize: 30,
+            fontSize: 28,
             fontWeight: FontWeight.bold,
             color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
             letterSpacing: -0.5,
           ),
         ),
-        SizedBox(height: 8),
+        const SizedBox(height: 8),
         Text(
           _isLogin
-              ? 'Sign in to access your personal cloud'
-              : 'Sign up to start storing your files',
+              ? 'Sign in to access your secure cute vault'
+              : 'Sign up to keep your memories safe & sound',
           textAlign: TextAlign.center,
           style: TextStyle(
-            fontSize: 15,
-            color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.5),
+            fontSize: 14,
+            color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.55),
             height: 1.4,
           ),
         ),
@@ -335,13 +427,13 @@ class _LoginScreenState extends State<LoginScreen>
         border: Border.all(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.08), width: 1.2),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.3),
+            color: Colors.black.withValues(alpha: Theme.of(context).brightness == Brightness.dark ? 0.3 : 0.08),
             blurRadius: 32,
-            offset: Offset(0, 12),
+            offset: const Offset(0, 12),
           ),
         ],
       ),
-      padding: EdgeInsets.all(24),
+      padding: const EdgeInsets.all(24),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -353,7 +445,7 @@ class _LoginScreenState extends State<LoginScreen>
             icon: _isLogin ? Icons.alternate_email_rounded : Icons.email_outlined,
             keyboardType: _isLogin ? TextInputType.text : TextInputType.emailAddress,
           ),
-          SizedBox(height: 16),
+          const SizedBox(height: 16),
 
           // Unique ID field (only shown on Sign Up / Registration)
           if (!_isLogin) ...[
@@ -364,7 +456,7 @@ class _LoginScreenState extends State<LoginScreen>
               icon: Icons.assignment_ind_outlined,
               keyboardType: TextInputType.text,
             ),
-            SizedBox(height: 16),
+            const SizedBox(height: 16),
           ],
 
           // Password field
@@ -379,25 +471,25 @@ class _LoginScreenState extends State<LoginScreen>
                   Navigator.push(
                     context,
                     MaterialPageRoute(
-                      builder: (_) => ForgotPasswordScreen(),
+                      builder: (_) => const ForgotPasswordScreen(),
                     ),
                   );
                 },
                 style: TextButton.styleFrom(
-                  foregroundColor: Color(0xFF2196F3),
-                  padding: EdgeInsets.symmetric(
+                  foregroundColor: Theme.of(context).colorScheme.primary,
+                  padding: const EdgeInsets.symmetric(
                     horizontal: 4,
                     vertical: 8,
                   ),
                 ),
-                child: Text(
+                child: const Text(
                   'Forgot Password?',
                   style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
                 ),
               ),
             ),
 
-          SizedBox(height: 8),
+          const SizedBox(height: 8),
 
           // Main button
           _buildMainButton(),
@@ -425,7 +517,7 @@ class _LoginScreenState extends State<LoginScreen>
             letterSpacing: 0.3,
           ),
         ),
-        SizedBox(height: 8),
+        const SizedBox(height: 8),
         TextField(
           controller: controller,
           keyboardType: keyboardType,
@@ -434,12 +526,12 @@ class _LoginScreenState extends State<LoginScreen>
             hintText: hint,
             hintStyle: TextStyle(
               color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.3),
-              fontSize: 15,
+              fontSize: 14,
             ),
-            prefixIcon: Icon(icon, color: Color(0xFF2196F3), size: 20),
+            prefixIcon: Icon(icon, color: Theme.of(context).colorScheme.primary, size: 20),
             filled: true,
             fillColor: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.03),
-            contentPadding: EdgeInsets.symmetric(
+            contentPadding: const EdgeInsets.symmetric(
               horizontal: 16,
               vertical: 16,
             ),
@@ -454,7 +546,7 @@ class _LoginScreenState extends State<LoginScreen>
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(14),
               borderSide: BorderSide(
-                color: Color(0xFF2196F3),
+                color: Theme.of(context).colorScheme.primary,
                 width: 1.5,
               ),
             ),
@@ -477,7 +569,7 @@ class _LoginScreenState extends State<LoginScreen>
             letterSpacing: 0.3,
           ),
         ),
-        SizedBox(height: 8),
+        const SizedBox(height: 8),
         TextField(
           controller: _passwordController,
           obscureText: _obscurePassword,
@@ -490,7 +582,7 @@ class _LoginScreenState extends State<LoginScreen>
             ),
             prefixIcon: Icon(
               Icons.lock_outline,
-              color: Color(0xFF2196F3),
+              color: Theme.of(context).colorScheme.primary,
               size: 20,
             ),
             suffixIcon: IconButton(
@@ -506,7 +598,7 @@ class _LoginScreenState extends State<LoginScreen>
             ),
             filled: true,
             fillColor: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.03),
-            contentPadding: EdgeInsets.symmetric(
+            contentPadding: const EdgeInsets.symmetric(
               horizontal: 16,
               vertical: 16,
             ),
@@ -521,7 +613,7 @@ class _LoginScreenState extends State<LoginScreen>
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(14),
               borderSide: BorderSide(
-                color: Color(0xFF2196F3),
+                color: Theme.of(context).colorScheme.primary,
                 width: 1.5,
               ),
             ),
@@ -532,18 +624,25 @@ class _LoginScreenState extends State<LoginScreen>
   }
 
   Widget _buildMainButton() {
+    final primaryColor = Theme.of(context).colorScheme.primary;
+    final secondaryColor = Theme.of(context).colorScheme.secondary;
+    final isCute = AppTheme.isCuteTheme(AppTheme.themeNotifier.value);
+    final buttonTextColor = isCute ? const Color(0xFF13151B) : Colors.white;
+
     return Container(
       height: 54,
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(16),
         gradient: LinearGradient(
-          colors: [Color(0xFF2196F3), Color(0xFF1976D2)],
+          colors: [primaryColor, secondaryColor],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
         ),
         boxShadow: [
           BoxShadow(
-            color: Color(0xFF1976D2).withValues(alpha: 0.35),
-            blurRadius: 16,
-            offset: Offset(0, 6),
+            color: primaryColor.withValues(alpha: 0.40),
+            blurRadius: 18,
+            offset: const Offset(0, 6),
           ),
         ],
       ),
@@ -553,7 +652,7 @@ class _LoginScreenState extends State<LoginScreen>
           backgroundColor: Colors.transparent,
           shadowColor: Colors.transparent,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(16),
           ),
         ),
         child: _isLoading
@@ -562,15 +661,15 @@ class _LoginScreenState extends State<LoginScreen>
                 width: 22,
                 child: CircularProgressIndicator(
                   strokeWidth: 2.5,
-                  color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
+                  color: buttonTextColor,
                 ),
               )
             : Text(
-                _isLogin ? 'Sign In' : 'Create Account',
+                _isLogin ? 'Sign In ✨' : 'Create Account 🐧',
                 style: TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.bold,
-                  color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
+                  color: buttonTextColor,
                   letterSpacing: 0.5,
                 ),
               ),

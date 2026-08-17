@@ -1184,11 +1184,20 @@ class _NotesTab extends StatefulWidget {
 class _NotesTabState extends State<_NotesTab>
     with AutomaticKeepAliveClientMixin {
   late Stream<List<NoteModel>> _notesStream;
+  String _searchQuery = '';
+  String? _selectedTag;
+  final TextEditingController _searchController = TextEditingController();
 
   @override
   void initState() {
     super.initState();
     _notesStream = widget.firestoreService.getNotes(widget.userId, isArchived: false);
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
   }
 
   @override
@@ -1294,6 +1303,28 @@ class _NotesTabState extends State<_NotesTab>
             SizedBox(height: 24),
             ListTile(
               leading: Icon(
+                note.isPinned ? Icons.push_pin_outlined : Icons.push_pin_rounded,
+                color: Colors.amber,
+              ),
+              title: Text(note.isPinned ? 'Unpin Note' : 'Pin Note to Top'),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+              onTap: () {
+                widget.firestoreService.toggleNotePin(
+                  userId,
+                  note.id,
+                  note.isPinned,
+                );
+                Navigator.pop(context);
+                EnhancedDialog.showSuccessSnackbar(
+                  context,
+                  note.isPinned ? 'Note unpinned' : 'Note pinned to top',
+                );
+              },
+            ),
+            ListTile(
+              leading: Icon(
                 note.isArchived ? Icons.unarchive_outlined : Icons.archive_outlined,
                 color: Colors.blueAccent,
               ),
@@ -1361,10 +1392,12 @@ class _NotesTabState extends State<_NotesTab>
         decoration: BoxDecoration(
           color: isArtTheme ? Colors.transparent : cardBg,
           borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: borderColor, width: 1),
+          border: Border.all(color: note.isPinned ? Colors.amber.withValues(alpha: 0.6) : borderColor, width: note.isPinned ? 1.5 : 1),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withValues(alpha: dark ? 0.18 : 0.07),
+              color: note.isPinned
+                  ? Colors.amber.withValues(alpha: 0.15)
+                  : Colors.black.withValues(alpha: dark ? 0.18 : 0.07),
               blurRadius: 12,
               offset: Offset(0, 4),
             ),
@@ -1401,6 +1434,21 @@ class _NotesTabState extends State<_NotesTab>
                     ),
                   ),
                 ),
+              // Pinned indicator badge
+              if (note.isPinned)
+                Positioned(
+                  top: 8,
+                  right: 8,
+                  child: Container(
+                    padding: const EdgeInsets.all(4),
+                    decoration: BoxDecoration(
+                      color: Colors.amber.withValues(alpha: 0.25),
+                      shape: BoxShape.circle,
+                      border: Border.all(color: Colors.amber.withValues(alpha: 0.6), width: 1),
+                    ),
+                    child: const Icon(Icons.push_pin_rounded, size: 12, color: Colors.amberAccent),
+                  ),
+                ),
               // Content
               Padding(
                 padding: EdgeInsets.all(16),
@@ -1409,7 +1457,7 @@ class _NotesTabState extends State<_NotesTab>
                   children: [
                     if (note.title.isNotEmpty)
                       Padding(
-                        padding: EdgeInsets.only(bottom: 8),
+                        padding: EdgeInsets.only(bottom: 8, right: note.isPinned ? 20 : 0),
                         child: Text(
                           note.title,
                           style: TextStyle(
@@ -1431,6 +1479,29 @@ class _NotesTabState extends State<_NotesTab>
                         ),
                         maxLines: 9,
                         overflow: TextOverflow.ellipsis,
+                      ),
+                    if (note.tags.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: Wrap(
+                          spacing: 4,
+                          runSpacing: 4,
+                          children: note.tags.map((tag) => Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: textColor.withValues(alpha: 0.1),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Text(
+                              tag.startsWith('#') ? tag : '#$tag',
+                              style: TextStyle(
+                                fontSize: 9.5,
+                                color: subTextColor,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          )).toList(),
+                        ),
                       ),
                     SizedBox(height: 14),
                     Row(
@@ -1524,31 +1595,142 @@ class _NotesTabState extends State<_NotesTab>
           );
         }
 
-        final notes = snapshot.data!;
-        return SingleChildScrollView(
-          padding: EdgeInsets.all(8),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Column(
+        final allNotes = snapshot.data!;
+
+        // Collect all unique tags for filter chips
+        final Set<String> allTagsSet = {};
+        for (final n in allNotes) {
+          allTagsSet.addAll(n.tags);
+        }
+        final List<String> availableTags = allTagsSet.toList();
+
+        // Apply search & tag filter
+        final filteredNotes = allNotes.where((n) {
+          if (_selectedTag != null && !n.tags.contains(_selectedTag)) {
+            return false;
+          }
+          if (_searchQuery.isNotEmpty) {
+            final q = _searchQuery.toLowerCase();
+            final matchTitle = n.title.toLowerCase().contains(q);
+            final matchContent = n.content.toLowerCase().contains(q);
+            final matchTags = n.tags.any((t) => t.toLowerCase().contains(q));
+            return matchTitle || matchContent || matchTags;
+          }
+          return true;
+        }).toList();
+
+        return Column(
+          children: [
+            // Search Bar & Tag Filters Header
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+              child: Container(
+                decoration: BoxDecoration(
+                  color: Theme.of(context).cardColor,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(
+                    color: (Theme.of(context).brightness == Brightness.dark ? Colors.white10 : Colors.black12),
+                  ),
+                ),
+                child: TextField(
+                  controller: _searchController,
+                  onChanged: (val) => setState(() => _searchQuery = val.trim()),
+                  style: const TextStyle(fontSize: 14),
+                  decoration: InputDecoration(
+                    hintText: 'Search notes & tags...',
+                    hintStyle: TextStyle(
+                      fontSize: 13,
+                      color: (Theme.of(context).brightness == Brightness.dark ? Colors.white38 : Colors.black38),
+                    ),
+                    prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                    suffixIcon: _searchQuery.isNotEmpty
+                        ? IconButton(
+                            icon: const Icon(Icons.clear_rounded, size: 18),
+                            onPressed: () {
+                              _searchController.clear();
+                              setState(() => _searchQuery = '');
+                            },
+                          )
+                        : null,
+                    border: InputBorder.none,
+                    contentPadding: const EdgeInsets.symmetric(vertical: 12),
+                  ),
+                ),
+              ),
+            ),
+            if (availableTags.isNotEmpty)
+              SizedBox(
+                height: 42,
+                child: ListView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
                   children: [
-                    for (int i = 0; i < notes.length; i += 2)
-                      _buildNoteCard(context, widget.userId, notes[i]),
+                    FilterChip(
+                      selected: _selectedTag == null,
+                      label: const Text('All'),
+                      labelStyle: TextStyle(
+                        fontSize: 12,
+                        color: _selectedTag == null ? Colors.white : Colors.white70,
+                      ),
+                      backgroundColor: Colors.transparent,
+                      selectedColor: Colors.blueAccent.withValues(alpha: 0.6),
+                      onSelected: (_) => setState(() => _selectedTag = null),
+                    ),
+                    const SizedBox(width: 6),
+                    ...availableTags.map((tag) => Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child: FilterChip(
+                        selected: _selectedTag == tag,
+                        label: Text(tag.startsWith('#') ? tag : '#$tag'),
+                        labelStyle: TextStyle(
+                          fontSize: 12,
+                          color: _selectedTag == tag ? Colors.white : Colors.white70,
+                        ),
+                        backgroundColor: Colors.transparent,
+                        selectedColor: Colors.blueAccent.withValues(alpha: 0.6),
+                        onSelected: (sel) => setState(() => _selectedTag = sel ? tag : null),
+                      ),
+                    )),
                   ],
                 ),
               ),
-              SizedBox(width: 8),
-              Expanded(
-                child: Column(
-                  children: [
-                    for (int i = 1; i < notes.length; i += 2)
-                      _buildNoteCard(context, widget.userId, notes[i]),
-                  ],
-                ),
-              ),
-            ],
-          ),
+            Expanded(
+              child: filteredNotes.isEmpty
+                  ? Center(
+                      child: Text(
+                        'No matching notes found',
+                        style: TextStyle(
+                          color: (Theme.of(context).brightness == Brightness.dark ? Colors.white54 : Colors.black45),
+                        ),
+                      ),
+                    )
+                  : SingleChildScrollView(
+                      padding: const EdgeInsets.all(8),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: Column(
+                              children: [
+                                for (int i = 0; i < filteredNotes.length; i += 2)
+                                  _buildNoteCard(context, widget.userId, filteredNotes[i]),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Column(
+                              children: [
+                                for (int i = 1; i < filteredNotes.length; i += 2)
+                                  _buildNoteCard(context, widget.userId, filteredNotes[i]),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+            ),
+          ],
         );
       },
     );
@@ -1782,6 +1964,8 @@ class _NoteEditorState extends State<_NoteEditor>
   late TextEditingController _contentController;
   late int _selectedColor;
   late int _selectedPattern;
+  late bool _isPinned;
+  late List<String> _tags;
   String? _currentNoteId;
   DateTime? _dateAdded;
   bool _isSaving = false;
@@ -1849,6 +2033,8 @@ class _NoteEditorState extends State<_NoteEditor>
         TextEditingController(text: widget.noteToEdit?.content ?? '');
     _selectedColor = widget.noteToEdit?.color ?? 0xFF1C1C2E;
     _selectedPattern = widget.noteToEdit?.pattern ?? 0;
+    _isPinned = widget.noteToEdit?.isPinned ?? false;
+    _tags = List<String>.from(widget.noteToEdit?.tags ?? []);
     _currentNoteId = widget.noteToEdit?.id;
     _dateAdded = widget.noteToEdit?.dateAdded;
     _selectedTheme = widget.noteToEdit?.theme ?? '';
@@ -1871,6 +2057,78 @@ class _NoteEditorState extends State<_NoteEditor>
     _titleController.dispose();
     _contentController.dispose();
     super.dispose();
+  }
+
+  void _insertChecklist() {
+    final text = _contentController.text;
+    final selection = _contentController.selection;
+    final start = selection.start >= 0 ? selection.start : text.length;
+    const prefix = '- [ ] ';
+    final newText = text.replaceRange(start, start, prefix);
+    _contentController.value = TextEditingValue(
+      text: newText,
+      selection: TextSelection.collapsed(offset: start + prefix.length),
+    );
+    _onChanged();
+  }
+
+  void _showAddTagDialog() {
+    final tagCtrl = TextEditingController();
+    final List<String> presetTags = ['Work', 'Personal', 'Ideas', 'Vault', 'Important', 'Todo'];
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Text('Add Tag'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            TextField(
+              controller: tagCtrl,
+              decoration: const InputDecoration(
+                hintText: 'e.g. #Work or #Recipes',
+                prefixText: '#',
+              ),
+              autofocus: true,
+            ),
+            const SizedBox(height: 12),
+            const Text('Preset Tags:', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 6,
+              children: presetTags.map((p) => ActionChip(
+                label: Text('#$p'),
+                onPressed: () {
+                  if (!_tags.contains(p)) {
+                    setState(() => _tags.add(p));
+                    _onChanged();
+                  }
+                  Navigator.pop(ctx);
+                },
+              )).toList(),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              final val = tagCtrl.text.trim().replaceAll('#', '');
+              if (val.isNotEmpty && !_tags.contains(val)) {
+                setState(() => _tags.add(val));
+                _onChanged();
+              }
+              Navigator.pop(ctx);
+            },
+            child: const Text('Add'),
+          ),
+        ],
+      ),
+    );
   }
 
   void _saveToUndoHistory() {
@@ -2009,6 +2267,8 @@ class _NoteEditorState extends State<_NoteEditor>
       content: _contentController.text.trim(),
       dateAdded: _dateAdded ?? DateTime.now(),
       color: _selectedColor,
+      isPinned: _isPinned,
+      tags: _tags,
       pattern: _selectedPattern,
       drawingData: serializeStrokes(_strokes),
       theme: _selectedTheme,
@@ -2262,6 +2522,39 @@ class _NoteEditorState extends State<_NoteEditor>
           const Spacer(),
           IconButton(
             icon: Icon(
+              _isPinned ? Icons.push_pin_rounded : Icons.push_pin_outlined,
+              color: _isPinned ? Colors.amberAccent : onBg,
+              size: 22,
+            ),
+            onPressed: () {
+              setState(() {
+                _isPinned = !_isPinned;
+              });
+              _onChanged();
+              EnhancedDialog.showSuccessSnackbar(
+                context,
+                _isPinned ? 'Note pinned to top' : 'Note unpinned',
+              );
+            },
+          ),
+          IconButton(
+            icon: Icon(
+              Icons.checklist_rounded,
+              color: onBg,
+              size: 22,
+            ),
+            onPressed: _insertChecklist,
+          ),
+          IconButton(
+            icon: Icon(
+              Icons.label_outlined,
+              color: onBg,
+              size: 22,
+            ),
+            onPressed: _showAddTagDialog,
+          ),
+          IconButton(
+            icon: Icon(
               _isDrawingMode ? Icons.keyboard_rounded : Icons.gesture_rounded,
               color: onBg,
               size: 24,
@@ -2281,10 +2574,10 @@ class _NoteEditorState extends State<_NoteEditor>
           const SizedBox(width: 8),
           // Save status indicator
           AnimatedSwitcher(
-            duration: Duration(milliseconds: 300),
+            duration: const Duration(milliseconds: 300),
             child: _isSaving
                 ? Row(
-                    key: ValueKey('saving'),
+                    key: const ValueKey('saving'),
                     children: [
                       SizedBox(
                         width: 12,
@@ -2294,7 +2587,7 @@ class _NoteEditorState extends State<_NoteEditor>
                           color: onBgFaded,
                         ),
                       ),
-                      SizedBox(width: 6),
+                      const SizedBox(width: 6),
                       Text('Saving',
                           style: TextStyle(
                               fontSize: 12, color: onBgFaded)),
@@ -2302,19 +2595,19 @@ class _NoteEditorState extends State<_NoteEditor>
                   )
                 : _justSaved
                     ? Row(
-                        key: ValueKey('saved'),
+                        key: const ValueKey('saved'),
                         children: [
                           Icon(Icons.cloud_done_outlined,
                               size: 14, color: onBgFaded),
-                          SizedBox(width: 4),
+                          const SizedBox(width: 4),
                           Text('Saved',
                               style: TextStyle(
                                   fontSize: 12, color: onBgFaded)),
                         ],
                       )
-                    : SizedBox.shrink(key: ValueKey('idle')),
+                    : const SizedBox.shrink(key: ValueKey('idle')),
           ),
-          SizedBox(width: 8),
+          const SizedBox(width: 8),
         ],
       ),
     );
@@ -2322,23 +2615,63 @@ class _NoteEditorState extends State<_NoteEditor>
 
   // ── Metadata HUD ─────────────────────────────────────────────────────────
   Widget _buildMetaHud(Color onBgFaded) {
-    return ValueListenableBuilder(
-      valueListenable: _contentController,
-      builder: (context, value, child) {
-        if (_wordCount == 0) return SizedBox.shrink();
-        return Padding(
-          padding: EdgeInsets.only(top: 2, bottom: 4),
-          child: Row(
-            children: [
-              _metaChip('$_wordCount words', onBgFaded),
-              SizedBox(width: 8),
-              _metaChip('$_charCount chars', onBgFaded),
-              SizedBox(width: 8),
-              _metaChip(_readTime, onBgFaded),
-            ],
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ValueListenableBuilder(
+          valueListenable: _contentController,
+          builder: (context, value, child) {
+            if (_wordCount == 0 && _tags.isEmpty) return const SizedBox.shrink();
+            return Padding(
+              padding: const EdgeInsets.only(top: 2, bottom: 4),
+              child: Row(
+                children: [
+                  if (_wordCount > 0) ...[
+                    _metaChip('$_wordCount words', onBgFaded),
+                    const SizedBox(width: 8),
+                    _metaChip('$_charCount chars', onBgFaded),
+                    const SizedBox(width: 8),
+                    _metaChip(_readTime, onBgFaded),
+                  ],
+                ],
+              ),
+            );
+          },
+        ),
+        if (_tags.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 4, bottom: 4),
+            child: Wrap(
+              spacing: 6,
+              runSpacing: 4,
+              children: _tags.map((tag) => Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: onBgFaded.withValues(alpha: 0.15),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: onBgFaded.withValues(alpha: 0.25), width: 0.8),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      tag.startsWith('#') ? tag : '#$tag',
+                      style: TextStyle(fontSize: 11, color: onBgFaded, fontWeight: FontWeight.w600),
+                    ),
+                    const SizedBox(width: 4),
+                    GestureDetector(
+                      onTap: () {
+                        setState(() => _tags.remove(tag));
+                        _onChanged();
+                      },
+                      child: Icon(Icons.close, size: 12, color: onBgFaded),
+                    ),
+                  ],
+                ),
+              )).toList(),
+            ),
           ),
-        );
-      },
+      ],
     );
   }
 

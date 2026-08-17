@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -9,118 +8,55 @@ import 'package:personalcloud/screens/onboarding_screen.dart';
 import 'package:personalcloud/services/auth_service.dart';
 import 'package:personalcloud/services/notification_service.dart';
 import 'package:personalcloud/screens/lock_screen.dart';
+import 'package:personalcloud/screens/splash_screen.dart';
 import 'package:personalcloud/services/lock_service.dart';
+
+import 'package:personalcloud/utils/app_theme.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await Firebase.initializeApp();
 
-  // Initialize Services
-  await LockService().init();
+  // Fast parallel initialization of core services
+  await Future.wait([
+    Firebase.initializeApp(),
+    LockService().init(),
+    AppTheme.init(),
+  ]);
 
-  final notificationService = NotificationService();
-  await notificationService.init();
-  await notificationService.requestPermissions();
+  // Initialize notifications asynchronously in background without blocking startup UI
+  NotificationService().init().then((_) {
+    NotificationService().requestPermissions();
+  }).catchError((_) {});
 
-  // Load saved theme
-  final prefs = await SharedPreferences.getInstance();
-  final isDark = prefs.getBool('is_dark_mode') ?? true; // default to true (dark theme)
-  MyApp.themeNotifier.value = isDark ? ThemeMode.dark : ThemeMode.light;
-
-  SystemChrome.setSystemUIOverlayStyle(
-    const SystemUiOverlayStyle(
-      statusBarColor: Colors.transparent,
-      statusBarIconBrightness: Brightness.light,
-      systemNavigationBarColor: Color(0xFF121212),
-      systemNavigationBarIconBrightness: Brightness.light,
-    ),
-  );
   runApp(const MyApp());
 }
 
 class MyApp extends StatelessWidget {
-  static final ValueNotifier<ThemeMode> themeNotifier = ValueNotifier(ThemeMode.dark);
+  static ValueNotifier<ThemeMode> get themeNotifier =>
+      ValueNotifier(AppTheme.isDarkTheme(AppTheme.themeNotifier.value)
+          ? ThemeMode.dark
+          : ThemeMode.light);
 
   const MyApp({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<ThemeMode>(
-      valueListenable: themeNotifier,
-      builder: (context, ThemeMode currentMode, child) {
+    return ValueListenableBuilder<AppThemeType>(
+      valueListenable: AppTheme.themeNotifier,
+      builder: (context, AppThemeType currentThemeType, child) {
+        final currentTheme = AppTheme.getThemeData(currentThemeType);
         return MaterialApp(
           debugShowCheckedModeBanner: false,
           title: 'CloudGuard',
-          themeMode: currentMode,
-      theme: ThemeData(
-        useMaterial3: true,
-        brightness: Brightness.light,
-        scaffoldBackgroundColor: const Color(0xFFF5F7FA),
-        cardColor: Colors.white,
-        dividerColor: Colors.black12,
-        colorScheme: const ColorScheme.light(
-          primary: Color(0xFF2196F3),
-          secondary: Color(0xFF1976D2),
-          surface: Colors.white,
-          onSurface: Colors.black87,
-          error: Colors.redAccent,
-        ),
-        fontFamily: 'Roboto',
-        appBarTheme: const AppBarTheme(
-          elevation: 0,
-          backgroundColor: Colors.transparent,
-          systemOverlayStyle: SystemUiOverlayStyle.dark,
-          iconTheme: IconThemeData(color: Colors.black87),
-          titleTextStyle: TextStyle(
-            color: Colors.black87,
-            fontSize: 20,
-            fontWeight: FontWeight.bold,
-            letterSpacing: 0.5,
-          ),
-        ),
-        pageTransitionsTheme: const PageTransitionsTheme(
-          builders: {
-            TargetPlatform.android: CupertinoPageTransitionsBuilder(),
-            TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
-          },
-        ),
-      ),
-      darkTheme: ThemeData(
-        useMaterial3: true,
-        brightness: Brightness.dark,
-        scaffoldBackgroundColor: const Color(0xFF020813),
-        cardColor: const Color(0xFF0C1020),
-        dividerColor: Colors.white12,
-        colorScheme: const ColorScheme.dark(
-          primary: Color(0xFF007DFF),
-          secondary: Color(0xFF0055FF),
-          surface: Color(0xFF0C1020),
-          onSurface: Colors.white,
-          error: Colors.redAccent,
-        ),
-        fontFamily: 'Roboto',
-        appBarTheme: const AppBarTheme(
-          elevation: 0,
-          backgroundColor: Colors.transparent,
-          systemOverlayStyle: SystemUiOverlayStyle.light,
-          iconTheme: IconThemeData(color: Colors.white),
-          titleTextStyle: TextStyle(
-            color: Colors.white,
-            fontSize: 20,
-            fontWeight: FontWeight.bold,
-            letterSpacing: 0.5,
-          ),
-        ),
-        pageTransitionsTheme: const PageTransitionsTheme(
-          builders: {
-            TargetPlatform.android: CupertinoPageTransitionsBuilder(),
-            TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
-          },
-        ),
-      ),
-      home: const AuthWrapper(),
+          theme: currentTheme,
+          darkTheme: currentTheme,
+          themeMode: AppTheme.isDarkTheme(currentThemeType)
+              ? ThemeMode.dark
+              : ThemeMode.light,
+          home: const SplashScreen(),
+        );
+      },
     );
-    });
   }
 }
 
@@ -151,10 +87,12 @@ class _AuthWrapperState extends State<AuthWrapper> {
   Widget build(BuildContext context) {
     // Still loading prefs
     if (_onboardingDone == null) {
-      return const Scaffold(
-        backgroundColor: Color(0xFF121212),
+      return Scaffold(
+        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
         body: Center(
-          child: CircularProgressIndicator(color: Color(0xFF1976D2)),
+          child: CircularProgressIndicator(
+            color: Theme.of(context).colorScheme.primary,
+          ),
         ),
       );
     }
@@ -177,11 +115,15 @@ class _AuthWrapperState extends State<AuthWrapper> {
           );
         }
 
-        if (snapshot.hasData) {
-          return LockWrapper(child: HomeScreen());
+        final user = snapshot.data;
+        if (user != null) {
+          return LockWrapper(
+            key: ValueKey('lock_${user.uid}'),
+            child: HomeScreen(key: ValueKey('home_${user.uid}')),
+          );
         }
 
-        return LoginScreen();
+        return const LoginScreen(key: ValueKey('login_screen'));
       },
     );
   }
@@ -198,21 +140,11 @@ class LockWrapper extends StatefulWidget {
 
 class _LockWrapperState extends State<LockWrapper> {
   final LockService _lockService = LockService();
-  bool _isLocked = true; // Default to locked, will resolve quickly
+  late bool _isLocked = _lockService.isLockEnabled;
 
   @override
   void initState() {
     super.initState();
-    _checkLock();
-  }
-
-  void _checkLock() {
-    // If lock is not enabled, unlock immediately
-    if (!_lockService.isLockEnabled) {
-      setState(() {
-        _isLocked = false;
-      });
-    }
   }
 
   void _onAuthenticated() {

@@ -48,40 +48,6 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     EnhancedDialog.showNotification(context, message, isError: isError);
   }
 
-  void _showProgressDialog(String message) {
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => Dialog(
-        backgroundColor: Colors.transparent,
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(20),
-          child: Container(
-            padding: const EdgeInsets.all(24),
-            decoration: BoxDecoration(
-              color: Colors.black.withValues(alpha: 0.75),
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: Colors.white12),
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const CircularProgressIndicator(
-                  color: Colors.lightBlueAccent,
-                ),
-                const SizedBox(height: 16),
-                Text(
-                  message,
-                  style: const TextStyle(color: Colors.white, fontSize: 14),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
   Future<void> _downloadVideo() async {
     if (_isSaving) return;
     _userInteraction();
@@ -103,18 +69,12 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
       }
 
       setState(() => _isSaving = true);
-      _showProgressDialog('Saving to Gallery…');
 
       String? videoPath;
       if (widget.file.localFile != null) {
         videoPath = widget.file.localFile!.path;
       } else {
-        String? url = widget.file.downloadUrl;
-        if (url == null || url.isEmpty) {
-          if (widget.file.path.isNotEmpty) {
-            url = await CloudflareR2Service().getPresignedUrl(widget.file.path);
-          }
-        }
+        String? url = await _resolveVideoUrl();
 
         if (url == null || url.isEmpty) {
           throw Exception("No valid download URL found");
@@ -152,8 +112,8 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
 
         await NotificationService().showFinishedNotification(
           id: notificationId,
-          title: 'Download Successful ✓',
-          body: widget.file.name,
+          title: 'Download Complete',
+          body: '${widget.file.name} downloaded successfully',
           isSuccess: true,
         );
       }
@@ -161,7 +121,6 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
       await Gal.putVideo(videoPath);
 
       if (mounted) {
-        Navigator.pop(context); // Dismiss progress dialog
         _showSnackBar('Saved to Gallery ✓');
       }
     } catch (e) {
@@ -172,7 +131,6 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
         isSuccess: false,
       );
       if (mounted) {
-        Navigator.pop(context); // Dismiss progress dialog
         _showSnackBar('Save failed: $e', isError: true);
       }
     } finally {
@@ -188,18 +146,38 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     _initializePlayer();
   }
 
+  Future<String?> _resolveVideoUrl() async {
+    // 1. If path exists and is an R2 object path (not direct http URL), generate a FRESH presigned URL
+    // to ensure old expired URLs (older than 7 days) are refreshed automatically.
+    if (widget.file.path.isNotEmpty && !widget.file.path.startsWith('http')) {
+      try {
+        final r2Service = CloudflareR2Service();
+        final freshUrl = await r2Service.getPresignedUrl(widget.file.path);
+        if (freshUrl.isNotEmpty) return freshUrl;
+      } catch (e) {
+        debugPrint('Error getting fresh presigned URL for video path (${widget.file.path}): $e');
+      }
+    }
+
+    // 2. Fallback to downloadUrl if stored in Firestore
+    if (widget.file.downloadUrl != null && widget.file.downloadUrl!.isNotEmpty) {
+      return widget.file.downloadUrl;
+    }
+
+    // 3. Fallback to path if it's an HTTP URL
+    if (widget.file.path.startsWith('http')) {
+      return widget.file.path;
+    }
+
+    return null;
+  }
+
   Future<void> _initializePlayer() async {
     try {
       if (widget.file.localFile != null) {
         _controller = VideoPlayerController.file(widget.file.localFile!);
       } else {
-        String? url = widget.file.downloadUrl;
-        if (url == null || url.isEmpty) {
-          if (widget.file.path.isNotEmpty) {
-            final r2Service = CloudflareR2Service();
-            url = await r2Service.getPresignedUrl(widget.file.path);
-          }
-        }
+        String? url = await _resolveVideoUrl();
 
         if (url == null || url.isEmpty) {
           throw Exception("No valid video source URL or path found.");
@@ -359,7 +337,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final primaryColor = Theme.of(context).colorScheme.primary;
     
     return Scaffold(
       backgroundColor: Colors.black,
@@ -412,29 +390,29 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                       child: Container(
                         padding: const EdgeInsets.all(20),
                         decoration: BoxDecoration(
-                          color: const Color(0xFF00E5FF).withOpacity(0.12),
+                          color: primaryColor.withOpacity(0.12),
                           shape: BoxShape.circle,
                           border: Border.all(
-                            color: const Color(0xFF00E5FF).withOpacity(0.35),
+                            color: primaryColor.withOpacity(0.35),
                             width: 1.5,
                           ),
                           boxShadow: [
                             BoxShadow(
-                              color: const Color(0xFF00E5FF).withOpacity(0.15),
+                              color: primaryColor.withOpacity(0.15),
                               blurRadius: 16,
                               spreadRadius: 2,
                             ),
                           ],
                         ),
-                        child: const Column(
+                        child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Icon(Icons.fast_rewind_rounded, color: Color(0xFF00E5FF), size: 42),
-                            SizedBox(height: 6),
+                            Icon(Icons.fast_rewind_rounded, color: primaryColor, size: 42),
+                            const SizedBox(height: 6),
                             Text(
                               "-10s",
                               style: TextStyle(
-                                color: Color(0xFF00E5FF),
+                                color: primaryColor,
                                 fontSize: 13,
                                 fontWeight: FontWeight.w800,
                                 letterSpacing: 0.5,
@@ -458,29 +436,29 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                       child: Container(
                         padding: const EdgeInsets.all(20),
                         decoration: BoxDecoration(
-                          color: const Color(0xFF00E5FF).withOpacity(0.12),
+                          color: primaryColor.withOpacity(0.12),
                           shape: BoxShape.circle,
                           border: Border.all(
-                            color: const Color(0xFF00E5FF).withOpacity(0.35),
+                            color: primaryColor.withOpacity(0.35),
                             width: 1.5,
                           ),
                           boxShadow: [
                             BoxShadow(
-                              color: const Color(0xFF00E5FF).withOpacity(0.15),
+                              color: primaryColor.withOpacity(0.15),
                               blurRadius: 16,
                               spreadRadius: 2,
                             ),
                           ],
                         ),
-                        child: const Column(
+                        child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Icon(Icons.fast_forward_rounded, color: Color(0xFF00E5FF), size: 42),
-                            SizedBox(height: 6),
+                            Icon(Icons.fast_forward_rounded, color: primaryColor, size: 42),
+                            const SizedBox(height: 6),
                             Text(
                               "+10s",
                               style: TextStyle(
-                                color: Color(0xFF00E5FF),
+                                color: primaryColor,
                                 fontSize: 13,
                                 fontWeight: FontWeight.w800,
                                 letterSpacing: 0.5,
@@ -506,17 +484,17 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                       height: 76,
                       child: CircularProgressIndicator(
                         valueColor: AlwaysStoppedAnimation<Color>(
-                          const Color(0xFF00E5FF).withOpacity(0.2),
+                          primaryColor.withOpacity(0.2),
                         ),
                         strokeWidth: 2,
                       ),
                     ),
                     // Inner glowing buffering spinner
-                    const SizedBox(
+                    SizedBox(
                       width: 56,
                       height: 56,
                       child: CircularProgressIndicator(
-                        color: Color(0xFF00E5FF),
+                        color: primaryColor,
                         strokeWidth: 3,
                       ),
                     ),
@@ -699,16 +677,16 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                               child: Container(
                                 padding: const EdgeInsets.all(10),
                                 decoration: BoxDecoration(
-                                  color: const Color(0xFF00E5FF).withOpacity(0.1),
+                                  color: primaryColor.withOpacity(0.1),
                                   shape: BoxShape.circle,
                                   border: Border.all(
-                                    color: const Color(0xFF00E5FF).withOpacity(0.35),
+                                    color: primaryColor.withOpacity(0.35),
                                     width: 1,
                                   ),
                                 ),
-                                child: const Icon(
+                                child: Icon(
                                   Icons.download_rounded,
-                                  color: Color(0xFF00E5FF),
+                                  color: primaryColor,
                                   size: 16,
                                 ),
                               ),
@@ -772,12 +750,12 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                               shape: BoxShape.circle,
                               color: Colors.black.withOpacity(0.55),
                               border: Border.all(
-                                color: const Color(0xFF00E5FF),
+                                color: primaryColor,
                                 width: 2,
                               ),
                               boxShadow: [
                                 BoxShadow(
-                                  color: const Color(0xFF00E5FF).withOpacity(0.4),
+                                  color: primaryColor.withOpacity(0.4),
                                   blurRadius: 20,
                                   spreadRadius: 2,
                                 ),
@@ -791,7 +769,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                                     _controller!.value.isPlaying
                                         ? Icons.pause_rounded
                                         : Icons.play_arrow_rounded,
-                                    color: const Color(0xFF00E5FF),
+                                    color: primaryColor,
                                     size: 46,
                                   ),
                                 ),
@@ -869,10 +847,10 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                                     enabledThumbRadius: 6,
                                   ),
                                   overlayShape: const RoundSliderOverlayShape(overlayRadius: 16),
-                                  activeTrackColor: const Color(0xFF00E5FF),
+                                  activeTrackColor: primaryColor,
                                   inactiveTrackColor: Colors.white.withOpacity(0.15),
                                   thumbColor: Colors.white,
-                                  overlayColor: const Color(0xFF00E5FF).withOpacity(0.2),
+                                  overlayColor: primaryColor.withOpacity(0.2),
                                   trackShape: const RoundedRectSliderTrackShape(),
                                 ),
                                 child: Slider(
@@ -924,12 +902,12 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                                           padding: const EdgeInsets.all(8),
                                           decoration: BoxDecoration(
                                             color: _isMuted 
-                                                ? const Color(0xFF00E5FF).withOpacity(0.1) 
+                                                ? primaryColor.withOpacity(0.1) 
                                                 : Colors.white.withOpacity(0.04),
                                             shape: BoxShape.circle,
                                             border: Border.all(
                                               color: _isMuted 
-                                                  ? const Color(0xFF00E5FF).withOpacity(0.3) 
+                                                  ? primaryColor.withOpacity(0.3) 
                                                   : Colors.white.withOpacity(0.08),
                                             ),
                                           ),
@@ -937,7 +915,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                                             _isMuted
                                                 ? Icons.volume_off_rounded
                                                 : Icons.volume_up_rounded,
-                                            color: _isMuted ? const Color(0xFF00E5FF) : Colors.white,
+                                            color: _isMuted ? primaryColor : Colors.white,
                                             size: 18,
                                           ),
                                         ),

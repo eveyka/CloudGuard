@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import '../services/auth_service.dart';
+import 'package:personalcloud/utils/app_theme.dart';
 import 'package:personalcloud/widgets/enhanced_dialogs.dart';
 
 class ForgotPasswordScreen extends StatefulWidget {
@@ -40,7 +41,13 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
       }
     } catch (e) {
       if (mounted) {
-        EnhancedDialog.showErrorSnackbar(context, 'Error: ${e.toString()}');
+        String msg = 'Failed to send reset email. Please try again.';
+        if (e.toString().contains('user-not-found')) {
+          msg = 'No account found with this email. Please create an account first.';
+        } else if (e.toString().contains('invalid-email')) {
+          msg = 'Please enter a valid email address.';
+        }
+        EnhancedDialog.showErrorSnackbar(context, msg);
       }
     } finally {
       if (mounted) {
@@ -51,13 +58,19 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final primaryColor = Theme.of(context).colorScheme.primary;
+    final secondaryColor = Theme.of(context).colorScheme.secondary;
+    final isCute = AppTheme.isCuteTheme(AppTheme.themeNotifier.value);
+    final buttonTextColor = isCute ? const Color(0xFF13151B) : Colors.white;
+
     return Scaffold(
-      backgroundColor: Color(0xFF05050A),
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
         leading: IconButton(
-          icon: Icon(Icons.arrow_back_ios_new_rounded, color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87)),
+          icon: Icon(Icons.arrow_back_ios_new_rounded, color: (isDark ? Colors.white : Colors.black87)),
           onPressed: () => Navigator.pop(context),
         ),
       ),
@@ -66,13 +79,23 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: [Color(0xFF05050A), Color(0xFF080816), Color(0xFF120822)],
+            colors: isDark
+                ? [
+                    Theme.of(context).scaffoldBackgroundColor,
+                    Theme.of(context).cardColor,
+                    Theme.of(context).scaffoldBackgroundColor,
+                  ]
+                : [
+                    Theme.of(context).scaffoldBackgroundColor,
+                    AppTheme.cuteCreamAccent.withOpacity(0.4),
+                    Theme.of(context).scaffoldBackgroundColor,
+                  ],
           ),
         ),
         child: SafeArea(
           child: Stack(
             children: [
-              // Decorative futuristic neon blobs
+              // Decorative blobs
               Positioned(
                 top: -80,
                 right: -60,
@@ -83,7 +106,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                     shape: BoxShape.circle,
                     gradient: RadialGradient(
                       colors: [
-                        Color(0xFF1976D2).withValues(alpha: 0.25),
+                        primaryColor.withValues(alpha: isDark ? 0.22 : 0.12),
                         Colors.transparent,
                       ],
                     ),
@@ -100,7 +123,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                     shape: BoxShape.circle,
                     gradient: RadialGradient(
                       colors: [
-                        Color(0xFF2196F3).withValues(alpha: 0.15),
+                        secondaryColor.withValues(alpha: isDark ? 0.18 : 0.10),
                         Colors.transparent,
                       ],
                     ),
@@ -111,7 +134,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
               // Main content
               Center(
                 child: SingleChildScrollView(
-                  padding: EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+                  padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
@@ -125,19 +148,19 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                             gradient: LinearGradient(
                               begin: Alignment.topLeft,
                               end: Alignment.bottomRight,
-                              colors: [Color(0xFF2196F3), Color(0xFF1976D2)],
+                              colors: [primaryColor, secondaryColor],
                             ),
                             boxShadow: [
                               BoxShadow(
-                                color: Color(0xFF2196F3).withValues(alpha: 0.35),
+                                color: primaryColor.withValues(alpha: 0.35),
                                 blurRadius: 24,
-                                offset: Offset(0, 8),
+                                offset: const Offset(0, 8),
                               ),
                             ],
                           ),
                           child: Icon(
                             Icons.lock_reset_rounded,
-                            color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
+                            color: buttonTextColor,
                             size: 44,
                           ),
                         ),
@@ -145,11 +168,11 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                           .animate()
                           .fadeIn(duration: 500.ms)
                           .scale(
-                            begin: Offset(0.9, 0.9),
-                            end: Offset(1, 1),
+                            begin: const Offset(0.9, 0.9),
+                            end: const Offset(1, 1),
                             curve: Curves.easeOutBack,
                           ),
-                      SizedBox(height: 24),
+                      const SizedBox(height: 24),
 
                       // Titles
                       Text(
@@ -158,21 +181,21 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                         style: TextStyle(
                           fontSize: 30,
                           fontWeight: FontWeight.bold,
-                          color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
+                          color: (isDark ? Colors.white : Colors.black87),
                           letterSpacing: -0.5,
                         ),
                       ).animate().fadeIn(duration: 500.ms, delay: 100.ms),
-                      SizedBox(height: 8),
+                      const SizedBox(height: 8),
                       Text(
                         'Enter your email address and we will send you a link to reset your password.',
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           fontSize: 15,
-                          color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.5),
+                          color: (isDark ? Colors.white : Colors.black87).withValues(alpha: 0.5),
                           height: 1.4,
                         ),
                       ).animate().fadeIn(duration: 500.ms, delay: 150.ms),
-                      SizedBox(height: 32),
+                      const SizedBox(height: 32),
 
                       // Glass Card Container
                       Container(
@@ -180,18 +203,18 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                           borderRadius: BorderRadius.circular(28),
                           color: Theme.of(context).cardColor.withValues(alpha: 0.6),
                           border: Border.all(
-                            color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.08),
+                            color: (isDark ? Colors.white : Colors.black87).withValues(alpha: 0.08),
                             width: 1.2,
                           ),
                           boxShadow: [
                             BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.3),
+                              color: Colors.black.withValues(alpha: isDark ? 0.3 : 0.08),
                               blurRadius: 32,
-                              offset: Offset(0, 12),
+                              offset: const Offset(0, 12),
                             ),
                           ],
                         ),
-                        padding: EdgeInsets.all(24),
+                        padding: const EdgeInsets.all(24),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
@@ -202,34 +225,34 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                                 Text(
                                   'Email Address',
                                   style: TextStyle(
-                                    color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.65),
+                                    color: (isDark ? Colors.white : Colors.black87).withValues(alpha: 0.65),
                                     fontSize: 13,
                                     fontWeight: FontWeight.w600,
                                     letterSpacing: 0.3,
                                   ),
                                 ),
-                                SizedBox(height: 8),
+                                const SizedBox(height: 8),
                                 TextField(
                                   controller: _emailController,
                                   keyboardType: TextInputType.emailAddress,
                                   style: TextStyle(
-                                    color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
+                                    color: (isDark ? Colors.white : Colors.black87),
                                     fontSize: 15,
                                   ),
                                   decoration: InputDecoration(
                                     hintText: 'you@example.com',
                                     hintStyle: TextStyle(
-                                      color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.3),
+                                      color: (isDark ? Colors.white : Colors.black87).withValues(alpha: 0.3),
                                       fontSize: 15,
                                     ),
                                     prefixIcon: Icon(
                                       Icons.alternate_email_rounded,
-                                      color: Color(0xFF2196F3),
+                                      color: primaryColor,
                                       size: 20,
                                     ),
                                     filled: true,
-                                    fillColor: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.03),
-                                    contentPadding: EdgeInsets.symmetric(
+                                    fillColor: (isDark ? Colors.white : Colors.black87).withValues(alpha: 0.03),
+                                    contentPadding: const EdgeInsets.symmetric(
                                       horizontal: 16,
                                       vertical: 16,
                                     ),
@@ -240,13 +263,13 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                                     enabledBorder: OutlineInputBorder(
                                       borderRadius: BorderRadius.circular(14),
                                       borderSide: BorderSide(
-                                        color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.08),
+                                        color: (isDark ? Colors.white : Colors.black87).withValues(alpha: 0.08),
                                       ),
                                     ),
                                     focusedBorder: OutlineInputBorder(
                                       borderRadius: BorderRadius.circular(14),
                                       borderSide: BorderSide(
-                                        color: Color(0xFF2196F3),
+                                        color: primaryColor,
                                         width: 1.5,
                                       ),
                                     ),
@@ -254,7 +277,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                                 ),
                               ],
                             ),
-                            SizedBox(height: 24),
+                            const SizedBox(height: 24),
 
                             // Submit Button
                             Container(
@@ -262,13 +285,13 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                               decoration: BoxDecoration(
                                 borderRadius: BorderRadius.circular(14),
                                 gradient: LinearGradient(
-                                  colors: [Color(0xFF2196F3), Color(0xFF1976D2)],
+                                  colors: [primaryColor, secondaryColor],
                                 ),
                                 boxShadow: [
                                   BoxShadow(
-                                    color: Color(0xFF1976D2).withValues(alpha: 0.35),
+                                    color: primaryColor.withValues(alpha: 0.35),
                                     blurRadius: 16,
-                                    offset: Offset(0, 6),
+                                    offset: const Offset(0, 6),
                                   ),
                                 ],
                               ),
@@ -287,7 +310,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                                         width: 22,
                                         child: CircularProgressIndicator(
                                           strokeWidth: 2.5,
-                                          color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
+                                          color: buttonTextColor,
                                         ),
                                       )
                                     : Text(
@@ -295,7 +318,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                                         style: TextStyle(
                                           fontSize: 16,
                                           fontWeight: FontWeight.bold,
-                                          color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
+                                          color: buttonTextColor,
                                           letterSpacing: 0.5,
                                         ),
                                       ),

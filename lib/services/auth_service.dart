@@ -16,19 +16,22 @@ class AuthService {
 
   // Sign in with Email and Password
   Future<UserCredential> signInWithEmail(String emailOrId, String password) async {
-    try {
-      String email = emailOrId.trim();
-      if (!email.contains('@')) {
-        final retrievedEmail = await _firestoreService.getEmailByUniqueId(email);
-        if (retrievedEmail == null) {
-          throw FirebaseAuthException(
-            code: 'user-not-found',
-            message: 'No user found for this Unique ID.',
-          );
-        }
-        email = retrievedEmail;
-      }
+    final input = emailOrId.trim();
+    final isEmail = input.contains('@');
+    String email = input;
 
+    if (!isEmail) {
+      final retrievedEmail = await _firestoreService.getEmailByUniqueId(input);
+      if (retrievedEmail == null) {
+        throw FirebaseAuthException(
+          code: 'username-not-found',
+          message: 'No account found with this Unique ID / Username. Please create an account first.',
+        );
+      }
+      email = retrievedEmail;
+    }
+
+    try {
       UserCredential result = await _auth.signInWithEmailAndPassword(
         email: email,
         password: password,
@@ -37,7 +40,23 @@ class AuthService {
         await _firestoreService.saveUser(result.user!);
       }
       return result;
-    } catch (e) {
+    } on FirebaseAuthException catch (e) {
+      if (e.code == 'invalid-credential' || e.code == 'user-not-found' || e.code == 'wrong-password') {
+        final emailExists = await _firestoreService.checkIfEmailExists(email);
+        if (!emailExists) {
+          throw FirebaseAuthException(
+            code: 'user-not-found',
+            message: isEmail
+                ? 'No account found with this email. Please create an account first.'
+                : 'No account found with this Unique ID / Username. Please create an account first.',
+          );
+        } else {
+          throw FirebaseAuthException(
+            code: 'wrong-password',
+            message: 'Incorrect password. Please try again.',
+          );
+        }
+      }
       rethrow;
     }
   }
@@ -104,6 +123,7 @@ class AuthService {
     User? user = _auth.currentUser;
     if (user != null) {
       await user.updatePassword(password);
+      await _firestoreService.saveUser(user, hasPassword: true);
     }
   }
 
@@ -112,12 +132,14 @@ class AuthService {
     User? user = _auth.currentUser;
     if (user == null) throw Exception("No user logged in");
 
+    final cleanId = uniqueId.trim().toLowerCase();
+
     // Check unique ID availability first (only if it is new/changing)
     final userData = await _firestoreService.getUserData(user.uid);
     final currentUniqueId = userData?['uniqueId'] as String?;
 
-    if (currentUniqueId == null || currentUniqueId != uniqueId.trim().toLowerCase()) {
-      final isAvailable = await _firestoreService.isUniqueIdAvailable(uniqueId);
+    if (currentUniqueId == null || currentUniqueId != cleanId) {
+      final isAvailable = await _firestoreService.isUniqueIdAvailable(cleanId);
       if (!isAvailable) {
         throw FirebaseAuthException(
           code: 'username-already-in-use',
@@ -126,24 +148,49 @@ class AuthService {
       }
     }
 
+    bool hasPasswordNow = (password != null && password.isNotEmpty) ||
+        hasPasswordProvider() ||
+        (userData != null && userData['hasPassword'] == true);
+
     // Link/update password if provided
     if (password != null && password.isNotEmpty) {
       if (hasPasswordProvider()) {
         await user.updatePassword(password);
       } else {
-        AuthCredential credential = EmailAuthProvider.credential(
-          email: user.email!,
-          password: password,
-        );
-        await user.linkWithCredential(credential);
+        try {
+          AuthCredential credential = EmailAuthProvider.credential(
+            email: user.email!,
+            password: password,
+          );
+          await user.linkWithCredential(credential);
+        } on FirebaseAuthException catch (e) {
+          if (e.code == 'provider-already-linked' ||
+              e.code == 'credential-already-in-use' ||
+              e.code == 'email-already-in-use') {
+            try {
+              await user.updatePassword(password);
+            } catch (_) {}
+          } else {
+            try {
+              await user.updatePassword(password);
+            } catch (_) {}
+          }
+        } catch (_) {
+          try {
+            await user.updatePassword(password);
+          } catch (_) {}
+        }
       }
+      hasPasswordNow = true;
     }
 
-    // Save/update Unique ID in Firestore
+    // Save/update Unique ID in Firestore and mark setup completed & dismissed
     await _firestoreService.saveUser(
       user,
-      uniqueId: uniqueId,
-      hasPassword: (password != null && password.isNotEmpty) || hasPasswordProvider(),
+      uniqueId: cleanId,
+      hasPassword: hasPasswordNow,
+      setupCompleted: true,
+      setupDismissed: true,
     );
   }
 

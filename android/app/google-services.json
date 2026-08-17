@@ -14,14 +14,6 @@
       },
       "oauth_client": [
         {
-          "client_id": "232010207388-g8vmhasuf3qr5dujb8mm1voc93tuk701.apps.googleusercontent.com",
-          "client_type": 1,
-          "android_info": {
-            "package_name": "admin.cloud.guard",
-            "certificate_hash": "4b3e0e46d61b57d3a0e645cebc086227df318b36"
-          }
-        },
-        {
           "client_id": "232010207388-kcve15epk4nnph033gdlesuj68e0t239.apps.googleusercontent.com",
           "client_type": 3
         }
@@ -51,11 +43,19 @@
       },
       "oauth_client": [
         {
-          "client_id": "232010207388-5b418hfmsnjsfcmgn9jidnt3u4lrhd3o.apps.googleusercontent.com",
+          "client_id": "232010207388-8abgrsecir6j1nd25gt7mck8fqr530dk.apps.googleusercontent.com",
           "client_type": 1,
           "android_info": {
             "package_name": "com.shell.cloud",
-            "certificate_hash": "4b3e0e46d61b57d3a0e645cebc086227df318b36"
+            "certificate_hash": "36ca2581362cce7378ed09bb923d513a34ff5634"
+          }
+        },
+        {
+          "client_id": "232010207388-pdarfgde8sitlm2s7ku4epna4o7s0s8u.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.shell.cloud",
+            "certificate_hash": "45518234d3d02d391eb82f13a78276aa87a1ecf2"
           }
         },
         {

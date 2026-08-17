@@ -12,6 +12,7 @@ class FileModel {
   final bool isImportant;
   final String size;
   final bool isDeleted; // Soft delete flag
+  final DateTime? deletedAt; // Timestamp when file was moved to trash
   final bool isHidden; // Hidden folder flag
   final String? categoryId; // Category this file belongs to
   final String? section; // Sub-section (e.g., 'government_id', 'education')
@@ -27,6 +28,7 @@ class FileModel {
     required this.size,
     String? downloadUrl,
     this.isDeleted = false,
+    this.deletedAt,
     this.isHidden = false,
     this.categoryId,
     this.section,
@@ -51,7 +53,7 @@ class FileModel {
   }
 
   Map<String, dynamic> toMap() {
-    return {
+    final map = <String, dynamic>{
       'name': name,
       'path': path,
       'type': type.toString().split('.').last, // 'image' or 'document'
@@ -64,6 +66,10 @@ class FileModel {
       'categoryId': categoryId,
       'section': section,
     };
+    if (deletedAt != null) {
+      map['deletedAt'] = Timestamp.fromDate(deletedAt!);
+    }
+    return map;
   }
 
   factory FileModel.fromSnapshot(DocumentSnapshot doc) {
@@ -85,6 +91,11 @@ class FileModel {
       } catch (_) {}
     }
 
+    DateTime? deletedAt;
+    if (data['deletedAt'] is Timestamp) {
+      deletedAt = (data['deletedAt'] as Timestamp).toDate();
+    }
+
     return FileModel(
       id: doc.id,
       name: data['name'] ?? '',
@@ -98,6 +109,7 @@ class FileModel {
       size: data['size'] ?? '0 KB',
       downloadUrl: data['downloadUrl'],
       isDeleted: data['isDeleted'] ?? false,
+      deletedAt: deletedAt,
       isHidden: data['isHidden'] ?? false,
       categoryId: data['categoryId'],
       section: data['section'],

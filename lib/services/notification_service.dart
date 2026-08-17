@@ -359,8 +359,13 @@ class NotificationService {
 
   // ─── Progress Notification Methods ──────────────────────────────────────────
   static const String _progressChannelId = 'progress_channel';
+  static const String _completedChannelId = 'completed_channel';
 
-  /// Shows or updates a progress notification in the system shade.
+  final Map<int, int> _lastProgressMap = {};
+  final Map<int, int> _lastProgressTimeMap = {};
+  final Set<int> _finishedNotificationIds = {};
+
+  /// Shows or updates a progress notification in the system shade with throttling.
   Future<void> showProgressNotification({
     required int id,
     required String title,
@@ -369,6 +374,23 @@ class NotificationService {
     required int maxProgress,
     bool indeterminate = false,
   }) async {
+    // If this notification is already completed/finished, ignore any trailing updates
+    if (_finishedNotificationIds.contains(id)) {
+      return;
+    }
+
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final lastTime = _lastProgressTimeMap[id] ?? 0;
+    final lastProgress = _lastProgressMap[id] ?? -1;
+
+    // Throttle progress updates: update at most once every 200ms OR when progress jumped by >= 5%
+    if (progress != 0 && progress != maxProgress && (now - lastTime < 200) && (progress - lastProgress < 5)) {
+      return;
+    }
+
+    _lastProgressTimeMap[id] = now;
+    _lastProgressMap[id] = progress;
+
     final AndroidNotificationDetails androidDetails = AndroidNotificationDetails(
       _progressChannelId,
       'Progress Updates',
@@ -380,7 +402,7 @@ class NotificationService {
       progress: progress,
       indeterminate: indeterminate,
       onlyAlertOnce: true, // Crucial to prevent sound/buzz on every progress tick
-      ongoing: true, // Make it sticky/persistent
+      ongoing: true, // Make it sticky/persistent while downloading
       autoCancel: false,
     );
 
@@ -393,7 +415,9 @@ class NotificationService {
       ),
     );
 
-    await _plugin.show(id, title, body, details);
+    try {
+      await _plugin.show(id, title, body, details);
+    } catch (_) {}
   }
 
   /// Updates the progress notification to a finished/dismissible state (Success/Failure).
@@ -403,22 +427,47 @@ class NotificationService {
     required String body,
     bool isSuccess = true,
   }) async {
+    // 1. Mark as finished so any in-flight progress callbacks cannot overwrite it
+    _finishedNotificationIds.add(id);
+    _lastProgressMap.remove(id);
+    _lastProgressTimeMap.remove(id);
+
+    // 2. Explicitly cancel the ongoing progress notification so Android clears the 100% progress bar
+    try {
+      await _plugin.cancel(id);
+      await Future.delayed(const Duration(milliseconds: 100));
+    } catch (_) {}
+
+    // 3. Post the finished notification with high priority and auto-cancel
     final AndroidNotificationDetails androidDetails = AndroidNotificationDetails(
-      _progressChannelId,
-      'Progress Updates',
-      channelDescription: 'Notifications for upload and download progress',
+      _completedChannelId,
+      'Completed Downloads & Uploads',
+      channelDescription: 'Notifications when downloads and uploads finish',
       importance: Importance.high, // Alert the user that the operation finished
       priority: Priority.high,
       showProgress: false,
       ongoing: false,
       autoCancel: true,
+      playSound: true,
+      enableVibration: true,
     );
 
     final NotificationDetails details = NotificationDetails(
       android: androidDetails,
-      iOS: const DarwinNotificationDetails(),
+      iOS: const DarwinNotificationDetails(
+        presentAlert: true,
+        presentBadge: true,
+        presentSound: true,
+      ),
     );
 
-    await _plugin.show(id, title, body, details);
+    try {
+      await _plugin.show(id, title, body, details);
+    } catch (_) {}
+
+    // Clean up finished ID cache after 15 seconds so ID can be reused if needed
+    Future.delayed(const Duration(seconds: 15), () {
+      _finishedNotificationIds.remove(id);
+    });
   }
 }

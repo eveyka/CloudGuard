@@ -320,23 +320,25 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
       if (user == null) return;
 
       // --- Storage Check ---
-      final storageInfo = await _firestoreService.getUserStorageInfo(user.uid);
-      final used = storageInfo['usedStorage']!;
-      final max = storageInfo['maxStorage']!;
+      final storageDetails = await _firestoreService.getUserStorageDetails(user.uid);
+      final used = storageDetails.usedStorage;
+      final max = storageDetails.maxStorage;
 
       if (used + fileSize > max) {
         if (context.mounted) {
           showDialog(
             context: context,
             builder: (context) => AlertDialog(
-              title: Text('Storage Limit Reached'),
+              title: Text(storageDetails.isExpired ? 'Plan Expired — Storage Full' : 'Storage Limit Reached'),
               content: Text(
-                'You are trying to upload ${_formatBytes(fileSize, 2)}, but you only have ${_formatBytes(max - used, 2)} free. Upgrade your storage to continue.',
+                storageDetails.isExpired
+                    ? 'Your storage plan has expired. Please renew your subscription to upload more files.'
+                    : 'You are trying to upload ${_formatBytes(fileSize, 2)}, but you only have ${_formatBytes(max - used, 2)} free. Upgrade your storage to continue.',
               ),
               actions: [
                 TextButton(
                   onPressed: () => Navigator.pop(context),
-                  child: Text('Cancel'),
+                  child: const Text('Cancel'),
                 ),
                 ElevatedButton(
                   onPressed: () {
@@ -344,11 +346,11 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                     Navigator.push(
                       context,
                       MaterialPageRoute(
-                        builder: (_) => PurchaseStorageScreen(),
+                        builder: (_) => const PurchaseStorageScreen(),
                       ),
                     );
                   },
-                  child: Text('Upgrade Storage'),
+                  child: Text(storageDetails.isExpired ? 'Renew Plan' : 'Upgrade Storage'),
                 ),
               ],
             ),
@@ -402,9 +404,12 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
         },
       );
 
-      // 3. Add metadata to Firestore
+      // 3. Cache download URL immediately in memory
+      _urlCache[uploadResult.objectName] = uploadResult.downloadUrl;
+
+      // 4. Add metadata to Firestore with persistent tempId
       final newFile = FileModel(
-        id: '', // Firestore will generate
+        id: tempId,
         name: fileName,
         path: uploadResult.objectName, // Store R2 Object Name
         type: fileType,
@@ -414,11 +419,22 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
         downloadUrl: uploadResult.downloadUrl,
         categoryId: widget.category.id,
         section: uploadSection,
+        localFile: fileToUpload,
       );
+
+      // Seamlessly update in _uploadingFiles so the UI displays the correct uploaded state
+      if (mounted) {
+        setState(() {
+          final idx = _uploadingFiles.indexWhere((f) => f.id == tempId);
+          if (idx != -1) {
+            _uploadingFiles[idx] = newFile;
+          }
+        });
+      }
 
       await _firestoreService.addFile(user.uid, newFile, customId: tempId);
 
-      // 4. Update storage usage in Firestore (use compressed size)
+      // 5. Update storage usage in Firestore (use compressed size)
       await _firestoreService.updateUsedStorage(user.uid, actualSize);
 
       // Show completed upload notification
@@ -432,8 +448,22 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
       if (context.mounted) {
         EnhancedDialog.showSuccessSnackbar(context, 'Upload Successful!');
       }
+
+      // Allow Firestore stream to sync cleanly before clearing optimistic entry
+      Future.delayed(const Duration(seconds: 2), () {
+        if (mounted && tempId != null) {
+          setState(() {
+            _uploadingFiles.removeWhere((f) => f.id == tempId);
+          });
+        }
+      });
     } catch (e) {
       if (tempId != null) {
+        if (mounted) {
+          setState(() {
+            _uploadingFiles.removeWhere((f) => f.id == tempId);
+          });
+        }
         await NotificationService().showFinishedNotification(
           id: tempId.hashCode,
           title: 'Upload Failed ✗',
@@ -445,14 +475,6 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
         EnhancedDialog.showErrorSnackbar(context, 'Upload Failed: $e');
       }
       print('Upload Error: $e');
-    } finally {
-      if (mounted) {
-        setState(() {
-          if (tempId != null) {
-            _uploadingFiles.removeWhere((f) => f.id == tempId);
-          }
-        });
-      }
     }
   }
 
@@ -776,13 +798,6 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
         maxProgress: 100,
       );
 
-      if (!mounted) return;
-      EnhancedDialog.showNotification(
-        context,
-        'Downloading ${file.name}...',
-        isPersistent: true,
-      );
-
       // 2. Prepare Save Path
       Directory? directory;
       try {
@@ -854,13 +869,12 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
 
       await NotificationService().showFinishedNotification(
         id: notificationId,
-        title: 'Download Successful ✓',
-        body: file.name,
+        title: 'Download Complete',
+        body: '${file.name} downloaded successfully',
         isSuccess: true,
       );
 
       if (context.mounted) {
-        EnhancedDialog.dismissNotification();
         EnhancedDialog.showSuccessSnackbar(
           context,
           'Saved to ${directory.path}',
@@ -874,7 +888,6 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
         isSuccess: false,
       );
       if (context.mounted) {
-        EnhancedDialog.dismissNotification();
         EnhancedDialog.showErrorSnackbar(context, 'Download failed: $e');
       }
       debugPrint('Download Error: $e');
@@ -1154,7 +1167,9 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
 
             final remoteFiles = snapshot.data ?? [];
             final filteredUploading = _uploadingFiles.where((upFile) {
-              final alreadyExists = remoteFiles.any((remFile) => remFile.id == upFile.id);
+              final alreadyExists = remoteFiles.any((remFile) =>
+                  remFile.id == upFile.id ||
+                  (upFile.path.isNotEmpty && remFile.path == upFile.path));
               return !alreadyExists;
             }).toList();
 
@@ -1848,12 +1863,109 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
         }
 
         // ── REAL IMAGE CARD ────────────────────────────────────────────────
-        // Use downloadUrl directly (already stored in Firestore) — avoids any
-        // async FutureBuilder gap that allowed stale widget state to leak through.
-        final String imageUrl =
-            (file.downloadUrl != null && file.downloadUrl!.isNotEmpty)
-                ? file.downloadUrl!
-                : (_urlCache[file.path] ?? '');
+        final Widget imageContent;
+        final effectiveCacheKey = file.path.isNotEmpty ? file.path : file.id;
+
+        if (_urlCache.containsKey(file.path) && _urlCache[file.path]!.isNotEmpty) {
+          imageContent = CachedNetworkImage(
+            key: ValueKey('cni_$effectiveCacheKey'),
+            imageUrl: _urlCache[file.path]!,
+            cacheKey: effectiveCacheKey,
+            fit: BoxFit.cover,
+            memCacheWidth: 350,
+            fadeInDuration: const Duration(milliseconds: 150),
+            placeholder: (_, _) => file.localFile != null
+                ? Image.file(file.localFile!, fit: BoxFit.cover)
+                : Container(color: Theme.of(context).cardColor),
+            errorWidget: (_, _, _) {
+              if (file.path.isNotEmpty) _urlCache.remove(file.path);
+              return Container(
+                color: Theme.of(context).cardColor,
+                child: Icon(
+                  Icons.broken_image_outlined,
+                  color: (Theme.of(context).brightness == Brightness.dark
+                      ? Colors.white24
+                      : Colors.black12),
+                  size: 22,
+                ),
+              );
+            },
+          );
+        } else if (file.downloadUrl != null && file.downloadUrl!.isNotEmpty) {
+          if (file.path.isNotEmpty) {
+            _urlCache[file.path] = file.downloadUrl!;
+          }
+          imageContent = CachedNetworkImage(
+            key: ValueKey('cni_$effectiveCacheKey'),
+            imageUrl: file.downloadUrl!,
+            cacheKey: effectiveCacheKey,
+            fit: BoxFit.cover,
+            memCacheWidth: 350,
+            fadeInDuration: const Duration(milliseconds: 150),
+            placeholder: (_, _) => file.localFile != null
+                ? Image.file(file.localFile!, fit: BoxFit.cover)
+                : Container(color: Theme.of(context).cardColor),
+            errorWidget: (_, _, _) => Container(
+              color: Theme.of(context).cardColor,
+              child: Icon(
+                Icons.broken_image_outlined,
+                color: (Theme.of(context).brightness == Brightness.dark
+                    ? Colors.white24
+                    : Colors.black12),
+                size: 22,
+              ),
+            ),
+          );
+        } else if (file.path.isNotEmpty && !file.path.startsWith('http')) {
+          imageContent = FutureBuilder<String>(
+            key: ValueKey('url_${file.path}'),
+            future: _getCachedUrl(file.path),
+            builder: (context, snapshot) {
+              if (snapshot.hasData && snapshot.data!.isNotEmpty) {
+                return CachedNetworkImage(
+                  key: ValueKey('cni_${file.path}'),
+                  imageUrl: snapshot.data!,
+                  cacheKey: file.path,
+                  fit: BoxFit.cover,
+                  memCacheWidth: 350,
+                  fadeInDuration: const Duration(milliseconds: 150),
+                  placeholder: (_, _) => file.localFile != null
+                      ? Image.file(file.localFile!, fit: BoxFit.cover)
+                      : Container(color: Theme.of(context).cardColor),
+                  errorWidget: (_, _, _) => Container(
+                    color: Theme.of(context).cardColor,
+                    child: Icon(
+                      Icons.broken_image_outlined,
+                      color: (Theme.of(context).brightness == Brightness.dark
+                          ? Colors.white24
+                          : Colors.black12),
+                      size: 22,
+                    ),
+                  ),
+                );
+              }
+              return file.localFile != null
+                  ? Image.file(file.localFile!, fit: BoxFit.cover)
+                  : Container(
+                      color: Theme.of(context).cardColor,
+                      child: Center(
+                        child: SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 1.5,
+                            color: Theme.of(context).colorScheme.primary,
+                          ),
+                        ),
+                      ),
+                    );
+            },
+          );
+        } else if (file.localFile != null) {
+          imageContent = Image.file(file.localFile!, fit: BoxFit.cover);
+        } else {
+          imageContent = Container(color: Theme.of(context).cardColor);
+        }
 
         return GestureDetector(
           key: ValueKey('card_img_${file.id}'),
@@ -1875,67 +1987,7 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
             child: Stack(
               fit: StackFit.expand,
               children: [
-                // Image
-                if (imageUrl.isNotEmpty)
-                  CachedNetworkImage(
-                    imageUrl: imageUrl,
-                    cacheKey: file.path.isNotEmpty ? file.path : imageUrl,
-                    fit: BoxFit.cover,
-                    fadeInDuration: Duration(milliseconds: 200),
-                    placeholder: (_, _) => file.localFile != null
-                        ? Image.file(file.localFile!, fit: BoxFit.cover)
-                        : Container(color: Color(0xFF12121F)),
-                    errorWidget: (_, _, _) => Container(
-                      color: Color(0xFF12121F),
-                      child: Icon(
-                        Icons.broken_image_outlined,
-                        color: (Theme.of(context).brightness ==
-                                Brightness.dark
-                            ? Colors.white24
-                            : Colors.black12),
-                        size: 22,
-                      ),
-                    ),
-                  )
-                else if (file.path.isNotEmpty)
-                  // Legacy file — fetch presigned URL asynchronously
-                  FutureBuilder<String>(
-                    key: ValueKey('url_${file.path}'),
-                    future: _getCachedUrl(file.path),
-                    builder: (context, snapshot) {
-                      if (snapshot.hasData) {
-                        return CachedNetworkImage(
-                          imageUrl: snapshot.data!,
-                          cacheKey: file.path,
-                          fit: BoxFit.cover,
-                          fadeInDuration: Duration(milliseconds: 200),
-                          placeholder: (_, _) => file.localFile != null
-                              ? Image.file(file.localFile!, fit: BoxFit.cover)
-                              : Container(color: Color(0xFF12121F)),
-                          errorWidget: (_, _, _) => Container(
-                            color: Color(0xFF12121F),
-                            child: Icon(Icons.broken_image_outlined,
-                                color: Colors.white24, size: 22),
-                          ),
-                        );
-                      }
-                      return Container(
-                        color: Color(0xFF12121F),
-                        child: Center(
-                          child: SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 1.5,
-                              color: Color(0xFF2196F3),
-                            ),
-                          ),
-                        ),
-                      );
-                    },
-                  )
-                else
-                  Container(color: Color(0xFF12121F)),
+                imageContent,
 
                 // Important star badge
                 if (file.isImportant)
@@ -1963,161 +2015,6 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
     );
   }
 
-
-  Widget _buildUploadingCard(FileModel file) {
-    return ClipRRect(
-      key: ValueKey('up_${file.id}'),
-      borderRadius: BorderRadius.circular(2),
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          Image.file(file.localFile!, fit: BoxFit.cover, key: ValueKey('img_file_${file.id}')),
-          Container(color: Colors.black.withValues(alpha: 0.5)),
-          Center(
-            child: SizedBox(
-              width: 28,
-              height: 28,
-              child: CircularProgressIndicator(
-                strokeWidth: 2.5,
-                color: Color(0xFF2196F3),
-                backgroundColor: (Theme.of(context).brightness == Brightness.dark ? Colors.white24 : Colors.black12),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildImageCard(FileModel file, List<FileModel> files, int index) {
-    // ── Resolve display URL synchronously ─────────────────────────────────
-    // Priority: downloadUrl (stored in Firestore) > _urlCache > async fetch
-    // Using downloadUrl directly avoids the FutureBuilder async gap during
-    // which Flutter reuses the previous slot's CachedNetworkImage state,
-    // causing the wrong image to appear (e.g. C shown in D's slot).
-    final String? syncUrl =
-        (file.downloadUrl != null && file.downloadUrl!.isNotEmpty)
-            ? file.downloadUrl
-            : _urlCache[file.path];
-
-    final Widget imageWidget;
-    if (syncUrl != null) {
-      // Synchronous path — no spinner, no state leak between cards.
-      imageWidget = CachedNetworkImage(
-        key: ValueKey('cni_${file.path.isNotEmpty ? file.path : file.id}'),
-        imageUrl: syncUrl,
-        cacheKey: file.path.isNotEmpty ? file.path : syncUrl,
-        fit: BoxFit.cover,
-        fadeInDuration: Duration(milliseconds: 200),
-        placeholder: (_, _) => file.localFile != null
-            ? Image.file(file.localFile!, fit: BoxFit.cover)
-            : Container(color: Color(0xFF12121F)),
-        errorWidget: (_, _, _) {
-          // URL may have expired — bust cache and let next rebuild refetch.
-          if (file.path.isNotEmpty) _urlCache.remove(file.path);
-          return Container(
-            color: Color(0xFF12121F),
-            child: Icon(
-              Icons.broken_image_outlined,
-              color: (Theme.of(context).brightness == Brightness.dark
-                  ? Colors.white24
-                  : Colors.black12),
-              size: 22,
-            ),
-          );
-        },
-      );
-    } else if (file.path.isNotEmpty) {
-      // Legacy file without downloadUrl — async presigned URL (one-time).
-      imageWidget = FutureBuilder<String>(
-        key: ValueKey('url_${file.path}'),
-        future: _getCachedUrl(file.path),
-        builder: (context, snapshot) {
-          if (snapshot.hasData) {
-            return CachedNetworkImage(
-              key: ValueKey('cni_${file.path}'),
-              imageUrl: snapshot.data!,
-              cacheKey: file.path,
-              fit: BoxFit.cover,
-              fadeInDuration: Duration(milliseconds: 200),
-              placeholder: (_, _) => file.localFile != null
-                  ? Image.file(file.localFile!, fit: BoxFit.cover)
-                  : Container(color: Color(0xFF12121F)),
-              errorWidget: (_, _, _) => Container(
-                color: Color(0xFF12121F),
-                child: Icon(
-                  Icons.broken_image_outlined,
-                  color: (Theme.of(context).brightness == Brightness.dark
-                      ? Colors.white24
-                      : Colors.black12),
-                  size: 22,
-                ),
-              ),
-            );
-          }
-          return Container(
-            color: Color(0xFF12121F),
-            child: Center(
-              child: SizedBox(
-                width: 18,
-                height: 18,
-                child: CircularProgressIndicator(
-                  strokeWidth: 1.5,
-                  color: Color(0xFF2196F3),
-                ),
-              ),
-            ),
-          );
-        },
-      );
-    } else {
-      imageWidget = Container(color: Color(0xFF12121F));
-    }
-
-    return GestureDetector(
-      key: ValueKey('img_${file.id}'),
-      onTap: () => Navigator.push(
-        context,
-        AppRouter.fade(
-          ImageViewerScreen(
-            file: file,
-            allImages: files,
-            initialIndex: index,
-            isFromImportantCategory: _isImportantCategory,
-            isImageCategory: widget.category.type == CategoryType.image,
-          ),
-        ),
-      ),
-      onLongPress: () => _showFileOptionsBottomSheet(context, file),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(2),
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            imageWidget,
-            // Important star badge
-            if (file.isImportant)
-              Positioned(
-                top: 5,
-                right: 5,
-                child: Container(
-                  padding: EdgeInsets.all(3),
-                  decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.55),
-                    borderRadius: BorderRadius.circular(5),
-                  ),
-                  child: Icon(
-                    Icons.star_rounded,
-                    color: Colors.amber,
-                    size: 11,
-                  ),
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
 
   // ─── Video Grid ──────────────────────────────────────────────────────────
 
@@ -2150,14 +2047,13 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
 
   Widget _buildVideoUploadingCard(FileModel file) {
     final localPath = file.localFile?.path;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     
     return Container(
       key: ValueKey('up_vid_${file.id}'),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: const Color(0xFF00E5FF).withOpacity(0.3),
+          color: Theme.of(context).colorScheme.primary.withOpacity(0.3),
           width: 1.5,
         ),
       ),
@@ -2183,10 +2079,12 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                     );
                   }
                   return Container(
-                    color: const Color(0xFF0F172A),
-                    child: const Icon(
+                    color: Theme.of(context).cardColor,
+                    child: Icon(
                       Icons.videocam_rounded,
-                      color: Colors.white24,
+                      color: (Theme.of(context).brightness == Brightness.dark
+                          ? Colors.white24
+                          : Colors.black26),
                       size: 40,
                     ),
                   );
@@ -2194,33 +2092,35 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
               )
             else
               Container(
-                color: const Color(0xFF0F172A),
-                child: const Icon(
+                color: Theme.of(context).cardColor,
+                child: Icon(
                   Icons.videocam_rounded,
-                  color: Colors.white24,
+                  color: (Theme.of(context).brightness == Brightness.dark
+                      ? Colors.white24
+                      : Colors.black26),
                   size: 40,
                 ),
               ),
             Container(color: Colors.black.withOpacity(0.5)),
             
-            // Cybernetic loading grid visual
+            // Loading grid visual
             Center(
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  const SizedBox(
+                  SizedBox(
                     width: 32,
                     height: 32,
                     child: CircularProgressIndicator(
                       strokeWidth: 3,
-                      color: Color(0xFF00E5FF),
+                      color: Theme.of(context).colorScheme.primary,
                     ),
                   ),
                   const SizedBox(height: 10),
                   Text(
                     "UPLOADING...",
                     style: TextStyle(
-                      color: const Color(0xFF00E5FF).withOpacity(0.9),
+                      color: Theme.of(context).colorScheme.primary.withOpacity(0.9),
                       fontSize: 10,
                       fontWeight: FontWeight.bold,
                       letterSpacing: 1.0,
@@ -2254,7 +2154,7 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
   /// Dark placeholder shown while the thumbnail is loading or on failure.
   Widget _videoPlaceholder() {
     return Container(
-      color: Color(0xFF12121F),
+      color: Theme.of(context).cardColor,
       child: Icon(
         Icons.videocam_rounded,
         color: (Theme.of(context).brightness == Brightness.dark ? Colors.white10 : Colors.black12),
@@ -2426,8 +2326,6 @@ class _VideoCardState extends State<_VideoCard> {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    
     return GestureDetector(
       onTap: widget.onTap,
       onLongPress: widget.onLongPress,
@@ -2437,19 +2335,19 @@ class _VideoCardState extends State<_VideoCard> {
           borderRadius: BorderRadius.circular(16),
           gradient: LinearGradient(
             colors: [
-              const Color(0xFF00E5FF).withOpacity(0.35),
-              const Color(0xFF2196F3).withOpacity(0.15),
+              Theme.of(context).colorScheme.primary.withOpacity(0.35),
+              Theme.of(context).colorScheme.secondary.withOpacity(0.15),
             ],
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
           ),
           border: Border.all(
-            color: const Color(0xFF00E5FF).withOpacity(0.25),
+            color: Theme.of(context).colorScheme.primary.withOpacity(0.25),
             width: 1.2,
           ),
           boxShadow: [
             BoxShadow(
-              color: const Color(0xFF00E5FF).withOpacity(0.06),
+              color: Theme.of(context).colorScheme.primary.withOpacity(0.06),
               blurRadius: 10,
               spreadRadius: 1,
               offset: const Offset(0, 4),
@@ -2495,7 +2393,7 @@ class _VideoCardState extends State<_VideoCard> {
                 ),
               ),
 
-              // ── 3. Cybernetic Floating Play Button Overlay ──
+              // ── 3. Floating Play Button Overlay ──
               Center(
                 child: ClipOval(
                   child: BackdropFilter(
@@ -2506,19 +2404,19 @@ class _VideoCardState extends State<_VideoCard> {
                         shape: BoxShape.circle,
                         color: Colors.black.withOpacity(0.4),
                         border: Border.all(
-                          color: const Color(0xFF00E5FF).withOpacity(0.7),
+                          color: Theme.of(context).colorScheme.primary.withOpacity(0.7),
                           width: 1.5,
                         ),
                         boxShadow: [
                           BoxShadow(
-                            color: const Color(0xFF00E5FF).withOpacity(0.2),
+                            color: Theme.of(context).colorScheme.primary.withOpacity(0.2),
                             blurRadius: 12,
                           ),
                         ],
                       ),
-                      child: const Icon(
+                      child: Icon(
                         Icons.play_arrow_rounded,
-                        color: Color(0xFF00E5FF),
+                        color: Theme.of(context).colorScheme.primary,
                         size: 28,
                       ),
                     ),
@@ -2526,7 +2424,7 @@ class _VideoCardState extends State<_VideoCard> {
                 ),
               ),
 
-              // ── 4. Cyber Format Capsule (Top-Left) ──
+              // ── 4. Format Capsule (Top-Left) ──
               Positioned(
                 top: 8,
                 left: 8,
@@ -2540,23 +2438,23 @@ class _VideoCardState extends State<_VideoCard> {
                         color: Colors.black.withOpacity(0.55),
                         borderRadius: BorderRadius.circular(8),
                         border: Border.all(
-                          color: const Color(0xFF00E5FF).withOpacity(0.4),
+                          color: Theme.of(context).colorScheme.primary.withOpacity(0.4),
                           width: 0.8,
                         ),
                       ),
-                      child: const Row(
+                      child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Icon(
                             Icons.videocam_rounded,
-                            color: Color(0xFF00E5FF),
+                            color: Theme.of(context).colorScheme.primary,
                             size: 10,
                           ),
-                          SizedBox(width: 4),
+                          const SizedBox(width: 4),
                           Text(
                             "MP4",
                             style: TextStyle(
-                              color: Color(0xFF00E5FF),
+                              color: Theme.of(context).colorScheme.primary,
                               fontSize: 8.5,
                               fontWeight: FontWeight.w800,
                               letterSpacing: 0.5,
@@ -2617,7 +2515,7 @@ class _VideoCardState extends State<_VideoCard> {
                               ),
                               Icon(
                                 Icons.bolt_rounded,
-                                color: const Color(0xFF00E5FF).withOpacity(0.6),
+                                color: Theme.of(context).colorScheme.primary.withOpacity(0.6),
                                 size: 10,
                               ),
                             ],

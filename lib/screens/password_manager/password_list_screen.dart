@@ -5,6 +5,7 @@ import '../../models/category_model.dart';
 import '../../models/password_model.dart';
 import '../../services/auth_service.dart';
 import '../../services/firestore_service.dart';
+import '../../utils/app_theme.dart';
 import '../../utils/icon_helper.dart';
 import '../../widgets/enhanced_dialogs.dart';
 
@@ -102,14 +103,14 @@ class _PasswordListScreenState extends State<PasswordListScreen> {
               return Container(
                 margin: EdgeInsets.symmetric(horizontal: 24),
                 decoration: BoxDecoration(
-                  color: Color(0xFF15151A).withValues(alpha: 0.9),
+                  color: Theme.of(context).cardColor,
                   borderRadius: BorderRadius.circular(28),
                   border: Border.all(
                     color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.1),
                   ),
                   boxShadow: [
                     BoxShadow(
-                      color: widget.category.color.withValues(alpha: 0.2),
+                      color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.2),
                       blurRadius: 40,
                       spreadRadius: -10,
                     ),
@@ -131,14 +132,14 @@ class _PasswordListScreenState extends State<PasswordListScreen> {
                                 Container(
                                   padding: EdgeInsets.all(12),
                                   decoration: BoxDecoration(
-                                    color: widget.category.color.withValues(
+                                    color: Theme.of(context).colorScheme.primary.withValues(
                                       alpha: 0.15,
                                     ),
                                     borderRadius: BorderRadius.circular(16),
                                   ),
                                   child: Icon(
                                     Icons.vpn_key_rounded,
-                                    color: widget.category.color,
+                                    color: Theme.of(context).colorScheme.primary,
                                   ),
                                 ),
                                 SizedBox(width: 16),
@@ -268,15 +269,13 @@ class _PasswordListScreenState extends State<PasswordListScreen> {
                                         ),
                                         decoration: BoxDecoration(
                                           color: isSelected
-                                              ? widget.category.color
-                                                  .withValues(alpha: 0.25)
-                                              : (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(
-                                                  alpha: 0.05),
+                                              ? Theme.of(context).colorScheme.primary.withValues(alpha: 0.25)
+                                              : (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.05),
                                           borderRadius:
                                               BorderRadius.circular(10),
                                           border: Border.all(
                                             color: isSelected
-                                                ? widget.category.color
+                                                ? Theme.of(context).colorScheme.primary
                                                 : (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87)
                                                     .withValues(alpha: 0.1),
                                           ),
@@ -330,8 +329,8 @@ class _PasswordListScreenState extends State<PasswordListScreen> {
                                 Expanded(
                                   child: ElevatedButton(
                                     style: ElevatedButton.styleFrom(
-                                      backgroundColor: widget.category.color,
-                                      foregroundColor: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
+                                      backgroundColor: Theme.of(context).colorScheme.primary,
+                                      foregroundColor: Theme.of(context).brightness == Brightness.dark ? Colors.black : Colors.white,
                                       padding: EdgeInsets.symmetric(
                                         vertical: 16,
                                       ),
@@ -437,14 +436,14 @@ class _PasswordListScreenState extends State<PasswordListScreen> {
               return Container(
                 margin: EdgeInsets.symmetric(horizontal: 24),
                 decoration: BoxDecoration(
-                  color: Color(0xFF15151A).withValues(alpha: 0.97),
+                  color: Theme.of(context).cardColor,
                   borderRadius: BorderRadius.circular(28),
                   border: Border.all(
-                    color: widget.category.color.withValues(alpha: 0.3),
+                    color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.3),
                   ),
                   boxShadow: [
                     BoxShadow(
-                      color: widget.category.color.withValues(alpha: 0.25),
+                      color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.25),
                       blurRadius: 48,
                       spreadRadius: -8,
                     ),
@@ -466,12 +465,12 @@ class _PasswordListScreenState extends State<PasswordListScreen> {
                                 Container(
                                   padding: EdgeInsets.all(12),
                                   decoration: BoxDecoration(
-                                    color: Colors.orangeAccent.withValues(alpha: 0.15),
+                                    color: Theme.of(context).colorScheme.secondary.withValues(alpha: 0.15),
                                     borderRadius: BorderRadius.circular(16),
                                   ),
                                   child: Icon(
                                     Icons.edit_rounded,
-                                    color: Colors.orangeAccent,
+                                    color: Theme.of(context).colorScheme.secondary,
                                   ),
                                 ),
                                 SizedBox(width: 16),
@@ -584,12 +583,12 @@ class _PasswordListScreenState extends State<PasswordListScreen> {
                                           horizontal: 14, vertical: 8),
                                         decoration: BoxDecoration(
                                           color: isSelected
-                                              ? widget.category.color.withValues(alpha: 0.25)
+                                              ? Theme.of(context).colorScheme.primary.withValues(alpha: 0.25)
                                               : (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.05),
                                           borderRadius: BorderRadius.circular(10),
                                           border: Border.all(
                                             color: isSelected
-                                                ? widget.category.color
+                                                ? Theme.of(context).colorScheme.primary
                                                 : (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.1),
                                           ),
                                         ),
@@ -714,7 +713,7 @@ class _PasswordListScreenState extends State<PasswordListScreen> {
             margin: EdgeInsets.symmetric(horizontal: 32),
             padding: EdgeInsets.all(28),
             decoration: BoxDecoration(
-              color: Color(0xFF15151A),
+              color: Theme.of(context).cardColor,
               borderRadius: BorderRadius.circular(28),
               border: Border.all(
                 color: Colors.redAccent.withValues(alpha: 0.3),
@@ -856,7 +855,7 @@ class _PasswordListScreenState extends State<PasswordListScreen> {
         labelStyle: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.6)),
         prefixIcon: Icon(
           icon,
-          color: widget.category.color.withValues(alpha: 0.8),
+          color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.8),
         ),
         suffixIcon: isPassword
             ? IconButton(
@@ -882,7 +881,7 @@ class _PasswordListScreenState extends State<PasswordListScreen> {
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(16),
           borderSide: BorderSide(
-            color: widget.category.color.withValues(alpha: 0.5),
+            color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.5),
           ),
         ),
       ),
@@ -908,12 +907,12 @@ class _PasswordListScreenState extends State<PasswordListScreen> {
         margin: EdgeInsets.only(right: 12),
         decoration: BoxDecoration(
           color: isSelected
-              ? widget.category.color.withValues(alpha: 0.2)
+              ? Theme.of(context).colorScheme.primary.withValues(alpha: 0.2)
               : (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.05),
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
             color: isSelected
-                ? widget.category.color
+                ? Theme.of(context).colorScheme.primary
                 : (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.1),
           ),
         ),
@@ -934,176 +933,191 @@ class _PasswordListScreenState extends State<PasswordListScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final user = _authService.currentUser;
-    if (user == null) {
-      return Scaffold(
-        backgroundColor: Color(0xFF09090B),
-        body: Center(child: CircularProgressIndicator(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87))),
-      );
-    }
-
-    return Scaffold(
-      backgroundColor: Color(0xFF09090B),
-      body: Stack(
-        children: [
-          // Background ambient glows (Optimized with RadialGradient instead of BackdropFilter)
-          Positioned(
-            top: -150,
-            right: -150,
-            child: Container(
-              width: 400,
-              height: 400,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: RadialGradient(
-                  colors: [
-                    widget.category.color.withValues(alpha: 0.15),
-                    Colors.transparent,
-                  ],
-                  stops: const [0.1, 0.8],
-                ),
+    return ValueListenableBuilder<AppThemeType>(
+      valueListenable: AppTheme.themeNotifier,
+      builder: (context, currentTheme, child) {
+        final user = _authService.currentUser;
+        if (user == null) {
+          return Scaffold(
+            backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+            body: Center(
+              child: CircularProgressIndicator(
+                color: Theme.of(context).colorScheme.primary,
               ),
             ),
-          ),
-          Positioned(
-            bottom: -100,
-            left: -100,
-            child: Container(
-              width: 350,
-              height: 350,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: RadialGradient(
-                  colors: [
-                    Colors.blueAccent.withValues(alpha: 0.1),
-                    Colors.transparent,
-                  ],
-                  stops: const [0.1, 0.8],
-                ),
-              ),
-            ),
-          ),
+          );
+        }
 
-          SafeArea(
-            child: Column(
-              children: [
-                _buildModernAppBar(),
-                _buildSearchBar(),
-                Expanded(
-                  child: StreamBuilder<List<PasswordModel>>(
-                    stream: _passwordsStream,
-                    builder: (context, snapshot) {
-                      if (snapshot.connectionState == ConnectionState.waiting && !snapshot.hasData) {
-                        return Center(
-                          child: CircularProgressIndicator(
-                            color: (Theme.of(context).brightness == Brightness.dark ? Colors.white54 : Colors.black45),
-                          ),
-                        );
-                      }
+        final primaryColor = Theme.of(context).colorScheme.primary;
+        final secondaryColor = Theme.of(context).colorScheme.secondary;
 
-                      if (snapshot.hasError) {
-                        return Center(
-                          child: Text(
-                            'Error: ${snapshot.error}',
-                            style: TextStyle(color: Colors.redAccent),
-                          ),
-                        );
-                      }
-
-                      var passwords = snapshot.data ?? [];
-
-                      // 1. First apply Subcategory Filter
-                      if (widget.subcategoryFilter != null) {
-                        if (widget.subcategoryFilter == 'Other') {
-                          final allKnown = [
-                            ..._builtInSubcats,
-                            ...(widget.category.customSubcategories ?? []),
-                          ];
-                          passwords = passwords.where((p) {
-                            return !allKnown.contains(p.subcategory) ||
-                                p.subcategory.isEmpty;
-                          }).toList();
-                        } else {
-                          passwords = passwords
-                              .where((p) =>
-                                  p.subcategory == widget.subcategoryFilter)
-                              .toList();
-                        }
-                      }
-
-                      // 2. Then apply Search Filter
-                      if (_searchQuery.isNotEmpty) {
-                        passwords = passwords
-                            .where(
-                              (p) =>
-                                  p.name.toLowerCase().contains(
-                                    _searchQuery.toLowerCase(),
-                                  ) ||
-                                  p.username.toLowerCase().contains(
-                                    _searchQuery.toLowerCase(),
-                                  ),
-                            )
-                            .toList();
-                      }
-
-                      if (passwords.isEmpty) {
-                        return _buildEmptyState();
-                      }
-
-                      return ListView.builder(
-                        padding: EdgeInsets.fromLTRB(20, 10, 20, 100),
-                        itemCount: passwords.length,
-                        physics: BouncingScrollPhysics(),
-                        itemBuilder: (context, index) {
-                          return RepaintBoundary(
-                            child: Padding(
-                              padding: EdgeInsets.only(bottom: 16),
-                              child: PasswordCard(
-                                password: passwords[index],
-                                category: widget.category,
-                                onCopy: (val, lab) =>
-                                    _copyToClipboard(val, lab),
-                                onEdit: () => _showEditPasswordDialog(
-                                    passwords[index]),
-                                onDelete: () => _showDeleteConfirmDialog(
-                                    passwords[index]),
-                              ),
-                            ),
-                          );
-                        },
-                      );
-                    },
+        return Scaffold(
+          backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+          body: Stack(
+            children: [
+              // Background ambient glows
+              Positioned(
+                top: -150,
+                right: -150,
+                child: Container(
+                  width: 400,
+                  height: 400,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: RadialGradient(
+                      colors: [
+                        primaryColor.withValues(alpha: 0.15),
+                        Colors.transparent,
+                      ],
+                      stops: const [0.1, 0.8],
+                    ),
                   ),
                 ),
-              ],
-            ),
-          ),
-        ],
-      ),
-      floatingActionButton:
-          FloatingActionButton.extended(
-            onPressed: _showAddPasswordDialog,
-            backgroundColor: widget.category.color,
-            icon: Icon(Icons.add_rounded, color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87)),
-            label: Text(
-              'Add Entry',
-              style: TextStyle(
-                color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
-                fontWeight: FontWeight.bold,
-                letterSpacing: 1,
               ),
-            ),
-            elevation: 8,
-          ).animate().scale(
-            delay: Duration(milliseconds: 300),
-            curve: Curves.easeOutBack,
+              Positioned(
+                bottom: -100,
+                left: -100,
+                child: Container(
+                  width: 350,
+                  height: 350,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: RadialGradient(
+                      colors: [
+                        secondaryColor.withValues(alpha: 0.1),
+                        Colors.transparent,
+                      ],
+                      stops: const [0.1, 0.8],
+                    ),
+                  ),
+                ),
+              ),
+
+              SafeArea(
+                child: Column(
+                  children: [
+                    _buildModernAppBar(primaryColor),
+                    _buildSearchBar(),
+                    Expanded(
+                      child: StreamBuilder<List<PasswordModel>>(
+                        stream: _passwordsStream,
+                        builder: (context, snapshot) {
+                          if (snapshot.connectionState == ConnectionState.waiting && !snapshot.hasData) {
+                            return Center(
+                              child: CircularProgressIndicator(
+                                color: Theme.of(context).colorScheme.primary,
+                              ),
+                            );
+                          }
+
+                          if (snapshot.hasError) {
+                            return Center(
+                              child: Text(
+                                'Error: ${snapshot.error}',
+                                style: const TextStyle(color: Colors.redAccent),
+                              ),
+                            );
+                          }
+
+                          var passwords = snapshot.data ?? [];
+
+                          // 1. First apply Subcategory Filter
+                          if (widget.subcategoryFilter != null) {
+                            if (widget.subcategoryFilter == 'Other') {
+                              final allKnown = [
+                                ..._builtInSubcats,
+                                ...(widget.category.customSubcategories ?? []),
+                              ];
+                              passwords = passwords.where((p) {
+                                return !allKnown.contains(p.subcategory) ||
+                                    p.subcategory.isEmpty;
+                              }).toList();
+                            } else {
+                              passwords = passwords
+                                  .where((p) =>
+                                      p.subcategory == widget.subcategoryFilter)
+                                  .toList();
+                            }
+                          }
+
+                          // 2. Then apply Search Filter
+                          if (_searchQuery.isNotEmpty) {
+                            passwords = passwords
+                                .where(
+                                  (p) =>
+                                      p.name.toLowerCase().contains(
+                                        _searchQuery.toLowerCase(),
+                                      ) ||
+                                      p.username.toLowerCase().contains(
+                                        _searchQuery.toLowerCase(),
+                                      ),
+                                )
+                                .toList();
+                          }
+
+                          if (passwords.isEmpty) {
+                            return _buildEmptyState();
+                          }
+
+                          return ListView.builder(
+                            padding: const EdgeInsets.fromLTRB(20, 10, 20, 100),
+                            itemCount: passwords.length,
+                            physics: const BouncingScrollPhysics(),
+                            itemBuilder: (context, index) {
+                              return RepaintBoundary(
+                                child: Padding(
+                                  padding: const EdgeInsets.only(bottom: 16),
+                                  child: PasswordCard(
+                                    password: passwords[index],
+                                    category: widget.category,
+                                    onCopy: (val, lab) =>
+                                        _copyToClipboard(val, lab),
+                                    onEdit: () => _showEditPasswordDialog(
+                                        passwords[index]),
+                                    onDelete: () => _showDeleteConfirmDialog(
+                                        passwords[index]),
+                                  ),
+                                ),
+                              );
+                            },
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
+          floatingActionButton:
+              FloatingActionButton.extended(
+                onPressed: _showAddPasswordDialog,
+                backgroundColor: primaryColor,
+                icon: Icon(
+                  Icons.add_rounded,
+                  color: Theme.of(context).brightness == Brightness.dark ? Colors.black : Colors.white,
+                ),
+                label: Text(
+                  'Add Entry',
+                  style: TextStyle(
+                    color: Theme.of(context).brightness == Brightness.dark ? Colors.black : Colors.white,
+                    fontWeight: FontWeight.bold,
+                    letterSpacing: 1,
+                  ),
+                ),
+                elevation: 8,
+              ).animate().scale(
+                delay: const Duration(milliseconds: 300),
+                curve: Curves.easeOutBack,
+              ),
+        );
+      },
     );
   }
 
-  Widget _buildModernAppBar() {
+  Widget _buildModernAppBar(Color primaryColor) {
     return Padding(
-      padding: EdgeInsets.fromLTRB(20, 16, 20, 8),
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
@@ -1112,7 +1126,7 @@ class _PasswordListScreenState extends State<PasswordListScreen> {
               GestureDetector(
                 onTap: () => Navigator.pop(context),
                 child: Container(
-                  padding: EdgeInsets.all(12),
+                  padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
                     color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.05),
                     borderRadius: BorderRadius.circular(16),
@@ -1127,7 +1141,7 @@ class _PasswordListScreenState extends State<PasswordListScreen> {
                   ),
                 ),
               ),
-              SizedBox(width: 16),
+              const SizedBox(width: 16),
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -1143,7 +1157,7 @@ class _PasswordListScreenState extends State<PasswordListScreen> {
                   Text(
                     'Vault Manager',
                     style: TextStyle(
-                      color: widget.category.color,
+                      color: primaryColor,
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
                       letterSpacing: 1.2,
@@ -1154,22 +1168,22 @@ class _PasswordListScreenState extends State<PasswordListScreen> {
             ],
           ),
           Container(
-            padding: EdgeInsets.all(12),
+            padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
               gradient: LinearGradient(
                 colors: [
-                  widget.category.color.withValues(alpha: 0.2),
-                  widget.category.color.withValues(alpha: 0.05),
+                  primaryColor.withValues(alpha: 0.2),
+                  primaryColor.withValues(alpha: 0.05),
                 ],
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
               ),
               borderRadius: BorderRadius.circular(16),
               border: Border.all(
-                color: widget.category.color.withValues(alpha: 0.2),
+                color: primaryColor.withValues(alpha: 0.2),
               ),
             ),
-            child: Icon(widget.category.icon, color: widget.category.color),
+            child: Icon(widget.category.icon, color: primaryColor),
           ),
         ],
       ),
@@ -1297,11 +1311,15 @@ class _PasswordCardState extends State<PasswordCard> {
       duration: Duration(milliseconds: 200),
       curve: Curves.easeInOut,
       decoration: BoxDecoration(
-        color: _isExpanded ? Color(0xFF1A1A22) : Color(0xFF121217),
+        color: _isExpanded
+            ? (Theme.of(context).brightness == Brightness.dark
+                ? Theme.of(context).cardColor.withValues(alpha: 0.8)
+                : Theme.of(context).cardColor)
+            : Theme.of(context).cardColor,
         borderRadius: BorderRadius.circular(24),
         border: Border.all(
           color: _isExpanded
-              ? widget.category.color.withValues(alpha: 0.3)
+              ? Theme.of(context).colorScheme.primary.withValues(alpha: 0.3)
               : (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.05),
         ),
       ),
@@ -1332,15 +1350,15 @@ class _PasswordCardState extends State<PasswordCard> {
               decoration: BoxDecoration(
                 gradient: LinearGradient(
                   colors: [
-                    widget.category.color.withValues(alpha: 0.3),
-                    widget.category.color.withValues(alpha: 0.1),
+                    Theme.of(context).colorScheme.primary.withValues(alpha: 0.3),
+                    Theme.of(context).colorScheme.primary.withValues(alpha: 0.1),
                   ],
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                 ),
                 borderRadius: BorderRadius.circular(16),
                 border: Border.all(
-                  color: widget.category.color.withValues(alpha: 0.3),
+                  color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.3),
                 ),
               ),
               child: () {
@@ -1352,7 +1370,7 @@ class _PasswordCardState extends State<PasswordCard> {
                 if (effectiveIconName.isNotEmpty) {
                   return IconHelper.buildIcon(
                     effectiveIconName,
-                    color: widget.category.color.withValues(alpha: 0.9),
+                    color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.9),
                     size: 24,
                   );
                 }
@@ -1362,7 +1380,7 @@ class _PasswordCardState extends State<PasswordCard> {
                       ? widget.password.name[0].toUpperCase()
                       : '?',
                   style: TextStyle(
-                    color: widget.category.color.withValues(alpha: 0.9),
+                    color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.9),
                     fontWeight: FontWeight.bold,
                     fontSize: 20,
                   ),
@@ -1565,13 +1583,13 @@ class _PasswordCardState extends State<PasswordCard> {
             child: Container(
               padding: EdgeInsets.all(8),
               decoration: BoxDecoration(
-                color: widget.category.color.withValues(alpha: 0.2),
+                color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.2),
                 borderRadius: BorderRadius.circular(8),
               ),
               child: Icon(
                 Icons.copy_rounded,
                 size: 18,
-                color: widget.category.color,
+                color: Theme.of(context).colorScheme.primary,
               ),
             ),
           ),

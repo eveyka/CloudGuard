@@ -269,12 +269,14 @@ class _MediaSubcategoryScreenState extends State<MediaSubcategoryScreen> {
 
     if (password != null) {
       if (password == category.password) {
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (_) => CategoryDetailScreen(category: category),
-          ),
-        );
+        if (mounted) {
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => CategoryDetailScreen(category: category),
+            ),
+          );
+        }
       } else {
         if (mounted) EnhancedDialog.showErrorSnackbar(context, 'Incorrect PIN');
       }
@@ -326,7 +328,9 @@ class _MediaSubcategoryScreenState extends State<MediaSubcategoryScreen> {
             ),
             SizedBox(height: 2),
             Text(
-              widget.category.subtitle ?? 'All your photos, organized',
+              widget.category.subtitle.isNotEmpty
+                  ? widget.category.subtitle
+                  : 'All your photos, organized',
               style: TextStyle(
                 color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withOpacity(0.4),
                 fontSize: 12,
@@ -347,7 +351,7 @@ class _MediaSubcategoryScreenState extends State<MediaSubcategoryScreen> {
                   color: Theme.of(context).cardColor.withOpacity(0.5),
                   border: Border.all(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withOpacity(0.08)),
                 ),
-                child: Icon(Icons.add, color: Color(0xFF2196F3), size: 24),
+                child: Icon(Icons.add, color: Theme.of(context).colorScheme.primary, size: 24),
               ),
             ),
           ),
@@ -478,19 +482,13 @@ class _MediaSubcategoryScreenState extends State<MediaSubcategoryScreen> {
     Color accentColor,
     bool isImage,
   ) {
+    final primaryColor = Theme.of(context).colorScheme.primary;
     return Container(
       margin: EdgeInsets.fromLTRB(16, 12, 16, 16),
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [
-            Color(0xFF0B192E),
-            Color(0xFF152945),
-          ],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
+        color: Theme.of(context).cardColor,
         borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: Color(0xFF2196F3).withOpacity(0.15)),
+        border: Border.all(color: primaryColor.withOpacity(0.15)),
       ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(24),
@@ -512,11 +510,11 @@ class _MediaSubcategoryScreenState extends State<MediaSubcategoryScreen> {
                         height: 90,
                         decoration: BoxDecoration(
                           borderRadius: BorderRadius.circular(10),
-                          border: Border.all(color: Color(0xFF2196F3), width: 1.2),
-                          color: Color(0xFF2196F3).withOpacity(0.05),
+                          border: Border.all(color: primaryColor, width: 1.2),
+                          color: primaryColor.withOpacity(0.05),
                         ),
                         child: Center(
-                          child: Icon(Icons.image, color: Color(0xFF2196F3), size: 26),
+                          child: Icon(Icons.image, color: primaryColor, size: 26),
                         ),
                       ),
                       SizedBox(width: 8),
@@ -527,11 +525,11 @@ class _MediaSubcategoryScreenState extends State<MediaSubcategoryScreen> {
                           height: 90,
                           decoration: BoxDecoration(
                             borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: Color(0xFF2196F3), width: 1.2),
-                            color: Color(0xFF2196F3).withOpacity(0.05),
+                            border: Border.all(color: primaryColor, width: 1.2),
+                            color: primaryColor.withOpacity(0.05),
                           ),
                           child: Center(
-                            child: Icon(Icons.image, color: Color(0xFF2196F3), size: 26),
+                            child: Icon(Icons.image, color: primaryColor, size: 26),
                           ),
                         ),
                       ),
@@ -548,10 +546,10 @@ class _MediaSubcategoryScreenState extends State<MediaSubcategoryScreen> {
                   Container(
                     padding: EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: Color(0xFF2196F3).withOpacity(0.15),
+                      color: primaryColor.withOpacity(0.15),
                       shape: BoxShape.circle,
                     ),
-                    child: Icon(Icons.image, color: Color(0xFF2196F3), size: 28),
+                    child: Icon(Icons.image, color: primaryColor, size: 28),
                   ),
                   SizedBox(width: 16),
                   Expanded(
@@ -574,7 +572,7 @@ class _MediaSubcategoryScreenState extends State<MediaSubcategoryScreen> {
                               TextSpan(
                                 text: '${files.length} file${files.length == 1 ? '' : 's'}',
                                 style: TextStyle(
-                                  color: Color(0xFF2196F3),
+                                  color: primaryColor,
                                   fontWeight: FontWeight.w600,
                                   fontSize: 13,
                                 ),
@@ -795,82 +793,57 @@ class _MediaSubcategoryScreenState extends State<MediaSubcategoryScreen> {
       return Image.file(file.localFile!, fit: BoxFit.cover);
     }
 
-    final String? syncUrl = (file.downloadUrl != null && file.downloadUrl!.isNotEmpty)
-        ? file.downloadUrl
-        : null;
-
-    if (syncUrl != null) {
-      return CachedNetworkImage(
-        imageUrl: syncUrl,
-        cacheKey: file.path.isNotEmpty ? file.path : syncUrl,
-        fit: BoxFit.cover,
-        placeholder: (context, url) => file.localFile != null
-            ? Image.file(file.localFile!, fit: BoxFit.cover)
-            : Container(
-                color: Color(0xFF252540),
-                child: Center(
-                  child: SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      valueColor: AlwaysStoppedAnimation<Color>((Theme.of(context).brightness == Brightness.dark ? Colors.white30 : Colors.black26)),
-                    ),
-                  ),
-                ),
-              ),
-        errorWidget: (context, url, error) => Container(
-          color: Color(0xFF252540),
-          alignment: Alignment.center,
-          child: Icon(
-            Icons.broken_image_rounded,
-            color: (Theme.of(context).brightness == Brightness.dark ? Colors.white24 : Colors.black12),
-            size: 24,
-          ),
-        ),
-      );
-    }
-
-    if (file.path.isNotEmpty) {
+    if (file.path.isNotEmpty && !file.path.startsWith('http')) {
       return FutureBuilder<String>(
         future: _r2Service.getPresignedUrl(file.path),
         builder: (ctx, snap) {
-          if (snap.hasData) {
+          if (snap.hasData && snap.data!.isNotEmpty) {
             return CachedNetworkImage(
               imageUrl: snap.data!,
               cacheKey: file.path,
               fit: BoxFit.cover,
-              placeholder: (context, url) => file.localFile != null
-                  ? Image.file(file.localFile!, fit: BoxFit.cover)
-                  : Container(
-                      color: Color(0xFF252540),
-                      child: Center(
-                        child: SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            valueColor: AlwaysStoppedAnimation<Color>((Theme.of(context).brightness == Brightness.dark ? Colors.white30 : Colors.black26)),
-                          ),
-                        ),
-                      ),
-                    ),
-              errorWidget: (context, url, error) => Container(
-                color: Color(0xFF252540),
-                alignment: Alignment.center,
-                child: Icon(
-                  Icons.broken_image_rounded,
-                  color: (Theme.of(context).brightness == Brightness.dark ? Colors.white24 : Colors.black12),
-                  size: 24,
+              memCacheWidth: 350,
+              placeholder: (context, url) => Container(
+                color: Theme.of(context).cardColor,
+                child: const Center(
+                  child: SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
                 ),
+              ),
+              errorWidget: (context, url, error) => Container(
+                color: Theme.of(context).cardColor,
+                alignment: Alignment.center,
+                child: const Icon(Icons.broken_image_rounded, size: 24),
               ),
             );
           }
-          return Container(color: Color(0xFF252540));
+          return Container(
+            color: Theme.of(context).cardColor,
+            child: const Center(
+              child: SizedBox(
+                width: 20,
+                height: 20,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+            ),
+          );
         },
       );
     }
 
-    return Container(color: Color(0xFF252540));
+    if (file.downloadUrl != null && file.downloadUrl!.isNotEmpty) {
+      return CachedNetworkImage(
+        imageUrl: file.downloadUrl!,
+        fit: BoxFit.cover,
+        memCacheWidth: 350,
+        placeholder: (context, url) => Container(color: Theme.of(context).cardColor),
+        errorWidget: (context, url, error) => Container(color: Theme.of(context).cardColor),
+      );
+    }
+
+    return Container(color: Theme.of(context).cardColor);
   }
 }

@@ -4,6 +4,7 @@ import '../../models/category_model.dart';
 import '../../models/password_model.dart';
 import '../../services/auth_service.dart';
 import '../../services/firestore_service.dart';
+import '../../utils/app_theme.dart';
 import '../../widgets/enhanced_dialogs.dart';
 import 'password_list_screen.dart';
 
@@ -170,7 +171,7 @@ class _PasswordSubcategoryScreenState
             margin: EdgeInsets.symmetric(horizontal: 32),
             padding: EdgeInsets.all(28),
             decoration: BoxDecoration(
-              color: Color(0xFF15151A),
+              color: Theme.of(context).cardColor,
               borderRadius: BorderRadius.circular(28),
               border: Border.all(
                 color: Colors.redAccent.withValues(alpha: 0.3),
@@ -320,211 +321,224 @@ class _PasswordSubcategoryScreenState
 
   @override
   Widget build(BuildContext context) {
-    final user = _authService.currentUser;
-    if (user == null) {
-      return Scaffold(
-        backgroundColor: Color(0xFF09090B),
-        body: Center(child: CircularProgressIndicator(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87))),
-      );
-    }
-
-    final accentColor = widget.category.color;
-
-    return Scaffold(
-      backgroundColor: Color(0xFF09090B),
-      body: Stack(
-        children: [
-          // Ambient glow top-right
-          Positioned(
-            top: -150,
-            right: -150,
-            child: Container(
-              width: 400,
-              height: 400,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: RadialGradient(
-                  colors: [
-                    accentColor.withValues(alpha: 0.15),
-                    Colors.transparent,
-                  ],
-                  stops: const [0.1, 0.8],
-                ),
+    return ValueListenableBuilder<AppThemeType>(
+      valueListenable: AppTheme.themeNotifier,
+      builder: (context, currentTheme, child) {
+        final user = _authService.currentUser;
+        if (user == null) {
+          return Scaffold(
+            backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+            body: Center(
+              child: CircularProgressIndicator(
+                color: Theme.of(context).colorScheme.primary,
               ),
             ),
-          ),
-          // Ambient glow bottom-left
-          Positioned(
-            bottom: -100,
-            left: -100,
-            child: Container(
-              width: 350,
-              height: 350,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: RadialGradient(
-                  colors: [
-                    Colors.blueAccent.withValues(alpha: 0.08),
-                    Colors.transparent,
-                  ],
-                  stops: const [0.1, 0.8],
+          );
+        }
+
+        final accentColor = Theme.of(context).colorScheme.primary;
+        final secondaryColor = Theme.of(context).colorScheme.secondary;
+
+        return Scaffold(
+          backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+          body: Stack(
+            children: [
+              // Ambient glow top-right
+              Positioned(
+                top: -150,
+                right: -150,
+                child: Container(
+                  width: 400,
+                  height: 400,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: RadialGradient(
+                      colors: [
+                        accentColor.withValues(alpha: 0.15),
+                        Colors.transparent,
+                      ],
+                      stops: const [0.1, 0.8],
+                    ),
+                  ),
                 ),
               ),
-            ),
-          ),
-
-          SafeArea(
-            child: StreamBuilder<List<PasswordModel>>(
-              stream: _firestoreService.getPasswords(user.uid),
-              builder: (context, snapshot) {
-                final allPasswords = snapshot.data ?? [];
-
-                return CustomScrollView(
-                  physics: BouncingScrollPhysics(),
-                  slivers: [
-                    // App bar
-                    SliverToBoxAdapter(
-                      child: _buildAppBar(accentColor),
+              // Ambient glow bottom-left
+              Positioned(
+                bottom: -100,
+                left: -100,
+                child: Container(
+                  width: 350,
+                  height: 350,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: RadialGradient(
+                      colors: [
+                        secondaryColor.withValues(alpha: 0.08),
+                        Colors.transparent,
+                      ],
+                      stops: const [0.1, 0.8],
                     ),
+                  ),
+                ),
+              ),
 
-                    // Header banner
-                    SliverToBoxAdapter(
-                      child: _buildHeader(accentColor, allPasswords),
-                    ),
+              SafeArea(
+                child: StreamBuilder<List<PasswordModel>>(
+                  stream: _firestoreService.getPasswords(user.uid),
+                  builder: (context, snapshot) {
+                    final allPasswords = snapshot.data ?? [];
 
-                    // Section label
-                    SliverToBoxAdapter(
-                      child: Padding(
-                        padding: EdgeInsets.fromLTRB(20, 8, 20, 12),
-                        child: Text(
-                          'SUBCATEGORIES',
-                          style: TextStyle(
-                            color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.4),
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: 1.5,
-                          ),
+                    return CustomScrollView(
+                      physics: const BouncingScrollPhysics(),
+                      slivers: [
+                        // App bar
+                        SliverToBoxAdapter(
+                          child: _buildAppBar(accentColor),
                         ),
-                      ),
-                    ),
 
-                    // Built-in subcategory cards
-                    SliverPadding(
-                      padding: EdgeInsets.symmetric(horizontal: 20),
-                      sliver: SliverList(
-                        delegate: SliverChildBuilderDelegate(
-                          (context, index) {
-                            final sub = _builtIns[index];
-                            final count = allPasswords
-                                .where((p) => p.subcategory == sub.name)
-                                .length;
-                            return Padding(
-                              padding: EdgeInsets.only(bottom: 12),
-                              child: _buildSubcategoryCard(
-                                name: sub.name,
-                                icon: sub.icon,
-                                color: sub.color,
-                                count: count,
-                                isBuiltIn: true,
-                                index: index,
+                        // Header banner
+                        SliverToBoxAdapter(
+                          child: _buildHeader(accentColor, allPasswords),
+                        ),
+
+                        // Section label
+                        SliverToBoxAdapter(
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+                            child: Text(
+                              'SUBCATEGORIES',
+                              style: TextStyle(
+                                color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.4),
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: 1.5,
                               ),
-                            );
-                          },
-                          childCount: _builtIns.length,
-                        ),
-                      ),
-                    ),
-
-                    // Custom subcategory cards
-                    if (_customSubcategories.isNotEmpty) ...[
-                      SliverToBoxAdapter(
-                        child: Padding(
-                          padding: EdgeInsets.fromLTRB(20, 8, 20, 12),
-                          child: Text(
-                            'CUSTOM',
-                            style: TextStyle(
-                              color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.4),
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: 1.5,
                             ),
                           ),
                         ),
-                      ),
-                      SliverPadding(
-                        padding: EdgeInsets.symmetric(horizontal: 20),
-                        sliver: SliverList(
-                          delegate: SliverChildBuilderDelegate(
-                            (context, index) {
-                              final name = _customSubcategories[index];
-                              final count = allPasswords
-                                  .where((p) => p.subcategory == name)
-                                  .length;
-                              return Padding(
-                                padding: EdgeInsets.only(bottom: 12),
-                                child: _buildSubcategoryCard(
-                                  name: name,
-                                  icon: Icons.folder_rounded,
-                                  color: Colors.deepPurpleAccent,
-                                  count: count,
-                                  isBuiltIn: false,
-                                  index: _builtIns.length + index,
-                                ),
-                              );
-                            },
-                            childCount: _customSubcategories.length,
+
+                        // Built-in subcategory cards
+                        SliverPadding(
+                          padding: const EdgeInsets.symmetric(horizontal: 20),
+                          sliver: SliverList(
+                            delegate: SliverChildBuilderDelegate(
+                              (context, index) {
+                                final sub = _builtIns[index];
+                                final count = allPasswords
+                                    .where((p) => p.subcategory == sub.name)
+                                    .length;
+                                return Padding(
+                                  padding: const EdgeInsets.only(bottom: 12),
+                                  child: _buildSubcategoryCard(
+                                    name: sub.name,
+                                    icon: sub.icon,
+                                    color: sub.color,
+                                    count: count,
+                                    isBuiltIn: true,
+                                    index: index,
+                                  ),
+                                );
+                              },
+                              childCount: _builtIns.length,
+                            ),
                           ),
                         ),
-                      ),
-                    ],
 
-                    // "Other" catch-all at bottom
-                    SliverPadding(
-                      padding: EdgeInsets.fromLTRB(20, 4, 20, 120),
-                      sliver: SliverToBoxAdapter(
-                        child: _buildSubcategoryCard(
-                          name: 'Other',
-                          icon: Icons.more_horiz_rounded,
-                          color: Colors.blueGrey,
-                          count: allPasswords
-                              .where((p) {
-                                final allKnown = [
-                                  ..._builtIns.map((b) => b.name),
-                                  ..._customSubcategories,
-                                ];
-                                return !allKnown.contains(p.subcategory) ||
-                                    p.subcategory.isEmpty;
-                              })
-                              .length,
-                          isBuiltIn: true,
-                          index: _builtIns.length + _customSubcategories.length,
+                        // Custom subcategory cards
+                        if (_customSubcategories.isNotEmpty) ...[
+                          SliverToBoxAdapter(
+                            child: Padding(
+                              padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+                              child: Text(
+                                'CUSTOM',
+                                style: TextStyle(
+                                  color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.4),
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: 1.5,
+                                ),
+                              ),
+                            ),
+                          ),
+                          SliverPadding(
+                            padding: const EdgeInsets.symmetric(horizontal: 20),
+                            sliver: SliverList(
+                              delegate: SliverChildBuilderDelegate(
+                                (context, index) {
+                                  final name = _customSubcategories[index];
+                                  final count = allPasswords
+                                      .where((p) => p.subcategory == name)
+                                      .length;
+                                  return Padding(
+                                    padding: const EdgeInsets.only(bottom: 12),
+                                    child: _buildSubcategoryCard(
+                                      name: name,
+                                      icon: Icons.folder_rounded,
+                                      color: secondaryColor,
+                                      count: count,
+                                      isBuiltIn: false,
+                                      index: _builtIns.length + index,
+                                    ),
+                                  );
+                                },
+                                childCount: _customSubcategories.length,
+                              ),
+                            ),
+                          ),
+                        ],
+
+                        // "Other" catch-all at bottom
+                        SliverPadding(
+                          padding: const EdgeInsets.fromLTRB(20, 4, 20, 120),
+                          sliver: SliverToBoxAdapter(
+                            child: _buildSubcategoryCard(
+                              name: 'Other',
+                              icon: Icons.more_horiz_rounded,
+                              color: Colors.blueGrey,
+                              count: allPasswords
+                                  .where((p) {
+                                    final allKnown = [
+                                      ..._builtIns.map((b) => b.name),
+                                      ..._customSubcategories,
+                                    ];
+                                    return !allKnown.contains(p.subcategory) ||
+                                        p.subcategory.isEmpty;
+                                  })
+                                  .length,
+                              isBuiltIn: true,
+                              index: _builtIns.length + _customSubcategories.length,
+                            ),
+                          ),
                         ),
-                      ),
-                    ),
-                  ],
-                );
-              },
+                      ],
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+          floatingActionButton: FloatingActionButton.extended(
+            onPressed: _addCustomSubcategory,
+            backgroundColor: accentColor,
+            icon: Icon(
+              Icons.create_new_folder_rounded,
+              color: Theme.of(context).brightness == Brightness.dark ? Colors.black : Colors.white,
             ),
+            label: Text(
+              'Add Subcategory',
+              style: TextStyle(
+                color: Theme.of(context).brightness == Brightness.dark ? Colors.black : Colors.white,
+                fontWeight: FontWeight.bold,
+                letterSpacing: 0.5,
+              ),
+            ),
+            elevation: 8,
+          ).animate().scale(
+            delay: const Duration(milliseconds: 300),
+            curve: Curves.easeOutBack,
           ),
-        ],
-      ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _addCustomSubcategory,
-        backgroundColor: widget.category.color,
-        icon: Icon(Icons.create_new_folder_rounded, color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87)),
-        label: Text(
-          'Add Subcategory',
-          style: TextStyle(
-            color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
-            fontWeight: FontWeight.bold,
-            letterSpacing: 0.5,
-          ),
-        ),
-        elevation: 8,
-      ).animate().scale(
-        delay: Duration(milliseconds: 300),
-        curve: Curves.easeOutBack,
-      ),
+        );
+      },
     );
   }
 
@@ -668,7 +682,7 @@ class _PasswordSubcategoryScreenState
       child: Container(
         padding: EdgeInsets.symmetric(horizontal: 20, vertical: 18),
         decoration: BoxDecoration(
-          color: Color(0xFF121217),
+          color: Theme.of(context).cardColor,
           borderRadius: BorderRadius.circular(22),
           border: Border.all(color: color.withValues(alpha: 0.15)),
           boxShadow: [

@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../services/auth_service.dart';
-import '../services/lock_service.dart';
+import 'package:personalcloud/utils/app_theme.dart';
 import 'scale_tap.dart';
 
 class EnhancedDialog {
@@ -20,231 +20,241 @@ class EnhancedDialog {
     return showDialog<String>(
       context: context,
       barrierDismissible: true,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setState) => Dialog(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(28),
-          ),
-          elevation: 12,
-          backgroundColor: Colors.transparent,
-          child: Container(
-            constraints: BoxConstraints(maxWidth: 400),
-            decoration: BoxDecoration(
+      builder: (context) {
+        final isDark = Theme.of(context).brightness == Brightness.dark;
+        final primaryColor = Theme.of(context).colorScheme.primary;
+        final secondaryColor = Theme.of(context).colorScheme.secondary;
+        final isCute = AppTheme.isCuteTheme(AppTheme.themeNotifier.value);
+        final buttonTextColor = isCute ? const Color(0xFF13151B) : Colors.white;
+
+        return StatefulBuilder(
+          builder: (context, setState) => Dialog(
+            shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(28),
-              color: Theme.of(context).cardColor, // Premium dark card
-              border: Border.all(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white12 : Colors.black12)),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withOpacity(0.4),
-                  blurRadius: 20,
-                  offset: Offset(0, 10),
-                ),
-              ],
             ),
-            padding: EdgeInsets.all(28),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                // Lock Icon
-                Container(
-                  padding: EdgeInsets.all(20),
-                  decoration: BoxDecoration(
-                    color: Colors.blue.withOpacity(0.15),
-                    shape: BoxShape.circle,
-                  ),
-                  child: Icon(
-                    Icons.lock_outline_rounded,
-                    color: Colors.blueAccent,
-                    size: 36,
-                  ),
+            elevation: 12,
+            backgroundColor: Colors.transparent,
+            child: Container(
+              constraints: const BoxConstraints(maxWidth: 400),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(28),
+                color: Theme.of(context).cardColor,
+                border: Border.all(
+                  color: isDark ? Colors.white12 : Colors.black12,
                 ),
-                SizedBox(height: 24),
-
-                // Title
-                Text(
-                  title,
-                  style: TextStyle(
-                    fontSize: 24,
-                    fontWeight: FontWeight.bold,
-                    color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
-                  ),
-                  textAlign: TextAlign.center,
-                ),
-                SizedBox(height: 8),
-
-                // Subtitle
-                Text(
-                  subtitle,
-                  style: TextStyle(
-                    fontSize: 14,
-                    color: (Theme.of(context).brightness == Brightness.dark ? Colors.white70 : Colors.black54),
-                    height: 1.4,
-                  ),
-                  textAlign: TextAlign.center,
-                ),
-                SizedBox(height: 28),
-
-                // Password Field
-                TextField(
-                  controller: controller,
-                  obscureText: obscureText,
-                  autofocus: true,
-                  keyboardType: TextInputType.number,
-                  style: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87)),
-                  decoration: InputDecoration(
-                    labelText: hint,
-                    labelStyle: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white70 : Colors.black54)),
-                    hintText: 'Enter your PIN',
-                    hintStyle: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white38 : Colors.black38)),
-                    prefixIcon: Icon(
-                      Icons.vpn_key_rounded,
-                      color: Colors.blueAccent,
-                    ),
-                    suffixIcon: IconButton(
-                      icon: Icon(
-                        obscureText ? Icons.visibility_off : Icons.visibility,
-                        color: (Theme.of(context).brightness == Brightness.dark ? Colors.white54 : Colors.black45),
-                      ),
-                      onPressed: () {
-                        setState(() {
-                          obscureText = !obscureText;
-                        });
-                      },
-                    ),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(16),
-                      borderSide: BorderSide(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white12 : Colors.black12)),
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(16),
-                      borderSide: BorderSide(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white12 : Colors.black12)),
-                    ),
-                    focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(16),
-                      borderSide: BorderSide(
-                        color: Colors.blueAccent,
-                        width: 2,
-                      ),
-                    ),
-                    filled: true,
-                    fillColor: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withOpacity(0.05),
-                    contentPadding: EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 16,
-                    ),
-                  ),
-                  onSubmitted: (value) {
-                    if (value.trim().isNotEmpty) {
-                      Navigator.pop(context, value.trim());
-                    }
-                  },
-                ),
-
-                // Forgot Password Link
-                if (showForgotPassword) ...[
-                  SizedBox(height: 12),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: TextButton(
-                      onPressed: () {
-                        Navigator.pop(context);
-                        onForgotPassword?.call();
-                      },
-                      style: TextButton.styleFrom(
-                        minimumSize: Size(0, 0),
-                        padding: EdgeInsets.symmetric(
-                          vertical: 4,
-                          horizontal: 8,
-                        ),
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      ),
-                      child: Text(
-                        'Forgot PIN?',
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: Colors.blueAccent,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.4),
+                    blurRadius: 20,
+                    offset: const Offset(0, 10),
                   ),
                 ],
-                SizedBox(height: 24),
+              ),
+              padding: const EdgeInsets.all(28),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  // Lock Icon
+                  Container(
+                    padding: const EdgeInsets.all(20),
+                    decoration: BoxDecoration(
+                      color: primaryColor.withOpacity(0.15),
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(
+                      Icons.lock_outline_rounded,
+                      color: primaryColor,
+                      size: 36,
+                    ),
+                  ),
+                  const SizedBox(height: 24),
 
-                // Buttons
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextButton(
-                        onPressed: () => Navigator.pop(context),
-                        style: TextButton.styleFrom(
-                          padding: EdgeInsets.symmetric(vertical: 16),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
-                            side: BorderSide(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white12 : Colors.black12)),
-                          ),
+                  // Title
+                  Text(
+                    title,
+                    style: TextStyle(
+                      fontSize: 24,
+                      fontWeight: FontWeight.bold,
+                      color: isDark ? Colors.white : Colors.black87,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 8),
+
+                  // Subtitle
+                  Text(
+                    subtitle,
+                    style: TextStyle(
+                      fontSize: 14,
+                      color: isDark ? Colors.white70 : Colors.black54,
+                      height: 1.4,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 28),
+
+                  // Password Field
+                  TextField(
+                    controller: controller,
+                    obscureText: obscureText,
+                    autofocus: true,
+                    keyboardType: TextInputType.number,
+                    style: TextStyle(color: isDark ? Colors.white : Colors.black87),
+                    decoration: InputDecoration(
+                      labelText: hint,
+                      labelStyle: TextStyle(color: isDark ? Colors.white70 : Colors.black54),
+                      hintText: 'Enter your PIN',
+                      hintStyle: TextStyle(color: isDark ? Colors.white38 : Colors.black38),
+                      prefixIcon: Icon(
+                        Icons.vpn_key_rounded,
+                        color: primaryColor,
+                      ),
+                      suffixIcon: IconButton(
+                        icon: Icon(
+                          obscureText ? Icons.visibility_off : Icons.visibility,
+                          color: isDark ? Colors.white54 : Colors.black45,
                         ),
-                        child: Text(
-                          'Cancel',
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w600,
-                            color: (Theme.of(context).brightness == Brightness.dark ? Colors.white54 : Colors.black45),
-                          ),
+                        onPressed: () {
+                          setState(() {
+                            obscureText = !obscureText;
+                          });
+                        },
+                      ),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(16),
+                        borderSide: BorderSide(color: isDark ? Colors.white12 : Colors.black12),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(16),
+                        borderSide: BorderSide(color: isDark ? Colors.white12 : Colors.black12),
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(16),
+                        borderSide: BorderSide(
+                          color: primaryColor,
+                          width: 2,
                         ),
                       ),
+                      filled: true,
+                      fillColor: (isDark ? Colors.white : Colors.black87).withOpacity(0.05),
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 16,
+                      ),
                     ),
-                    SizedBox(width: 12),
-                    Expanded(
-                      child: Container(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            colors: [
-                              Colors.blue.shade400,
-                              Colors.blue.shade700,
-                            ],
+                    onSubmitted: (value) {
+                      if (value.trim().isNotEmpty) {
+                        Navigator.pop(context, value.trim());
+                      }
+                    },
+                  ),
+
+                  // Forgot Password Link
+                  if (showForgotPassword) ...[
+                    const SizedBox(height: 12),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton(
+                        onPressed: () {
+                          Navigator.pop(context);
+                          onForgotPassword?.call();
+                        },
+                        style: TextButton.styleFrom(
+                          minimumSize: const Size(0, 0),
+                          padding: const EdgeInsets.symmetric(
+                            vertical: 4,
+                            horizontal: 8,
                           ),
-                          borderRadius: BorderRadius.circular(14),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.blue.withOpacity(0.4),
-                              blurRadius: 8,
-                              offset: Offset(0, 4),
-                            ),
-                          ],
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                         ),
-                        child: ElevatedButton(
-                          onPressed: () {
-                            if (controller.text.trim().isNotEmpty) {
-                              Navigator.pop(context, controller.text.trim());
-                            }
-                          },
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: Colors.transparent,
-                            shadowColor: Colors.transparent,
-                            padding: EdgeInsets.symmetric(vertical: 16),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                          ),
-                          child: Text(
-                            'Unlock',
-                            style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.bold,
-                              color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
-                            ),
+                        child: Text(
+                          'Forgot PIN?',
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: primaryColor,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
                       ),
                     ),
                   ],
-                ),
-              ],
+                  const SizedBox(height: 24),
+
+                  // Buttons
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextButton(
+                          onPressed: () => Navigator.pop(context),
+                          style: TextButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(vertical: 16),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                              side: BorderSide(color: isDark ? Colors.white12 : Colors.black12),
+                            ),
+                          ),
+                          child: Text(
+                            'Cancel',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
+                              color: isDark ? Colors.white54 : Colors.black45,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Container(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              colors: [
+                                primaryColor,
+                                secondaryColor,
+                              ],
+                            ),
+                            borderRadius: BorderRadius.circular(14),
+                            boxShadow: [
+                              BoxShadow(
+                                color: primaryColor.withOpacity(0.35),
+                                blurRadius: 8,
+                                offset: const Offset(0, 4),
+                              ),
+                            ],
+                          ),
+                          child: ElevatedButton(
+                            onPressed: () {
+                              if (controller.text.trim().isNotEmpty) {
+                                Navigator.pop(context, controller.text.trim());
+                              }
+                            },
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: Colors.transparent,
+                              shadowColor: Colors.transparent,
+                              padding: const EdgeInsets.symmetric(vertical: 16),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                            ),
+                            child: Text(
+                              'Unlock',
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.bold,
+                                color: buttonTextColor,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 
@@ -1261,6 +1271,11 @@ class EnhancedDialog {
       builder: (context) => StatefulBuilder(
         builder: (context, setState) {
           final isDark = Theme.of(context).brightness == Brightness.dark;
+          final primaryColor = Theme.of(context).colorScheme.primary;
+          final secondaryColor = Theme.of(context).colorScheme.secondary;
+          final isCute = AppTheme.isCuteTheme(AppTheme.themeNotifier.value);
+          final buttonTextColor = isCute ? const Color(0xFF13151B) : Colors.white;
+
           return Dialog(
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(28),
@@ -1275,14 +1290,14 @@ class EnhancedDialog {
                   constraints: const BoxConstraints(maxWidth: 380),
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(28),
-                    color: isDark ? const Color(0xFF0C1020) : Colors.white,
+                    color: Theme.of(context).cardColor,
                     border: Border.all(
                       color: isDark ? Colors.white10 : Colors.black12,
                       width: 1.2,
                     ),
                     boxShadow: [
                       BoxShadow(
-                        color: const Color(0xFF007DFF).withOpacity(isDark ? 0.25 : 0.1),
+                        color: primaryColor.withOpacity(isDark ? 0.25 : 0.1),
                         blurRadius: 30,
                         offset: const Offset(0, 16),
                       ),
@@ -1302,21 +1317,21 @@ class EnhancedDialog {
                             height: 90,
                             decoration: BoxDecoration(
                               shape: BoxShape.circle,
-                              color: const Color(0xFF007DFF).withOpacity(0.06),
+                              color: primaryColor.withOpacity(0.12),
                               border: Border.all(
-                                color: const Color(0xFF007DFF).withOpacity(0.12),
+                                color: primaryColor.withOpacity(0.25),
                                 width: 1.5,
                               ),
                             ),
                           ),
-                          const Icon(
+                          Icon(
                             Icons.shield_rounded,
-                            color: Color(0xFF007DFF),
+                            color: primaryColor,
                             size: 68,
                           ),
-                          const Icon(
+                          Icon(
                             Icons.vpn_key_rounded,
-                            color: Colors.white,
+                            color: buttonTextColor,
                             size: 28,
                           ),
                         ],
@@ -1353,10 +1368,10 @@ class EnhancedDialog {
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
                             decoration: BoxDecoration(
-                              color: const Color(0xFF007DFF).withOpacity(0.05),
+                              color: primaryColor.withOpacity(0.06),
                               borderRadius: BorderRadius.circular(20),
                               border: Border.all(
-                                color: const Color(0xFF007DFF).withOpacity(0.3),
+                                color: primaryColor.withOpacity(0.35),
                                 width: 1.5,
                               ),
                             ),
@@ -1376,9 +1391,9 @@ class EnhancedDialog {
                                               margin: const EdgeInsets.symmetric(horizontal: 8),
                                               width: 10,
                                               height: 10,
-                                              decoration: const BoxDecoration(
+                                              decoration: BoxDecoration(
                                                 shape: BoxShape.circle,
-                                                color: Color(0xFF007DFF),
+                                                color: primaryColor,
                                               ),
                                             );
                                           } else {
@@ -1467,18 +1482,18 @@ class EnhancedDialog {
                       Container(
                         padding: const EdgeInsets.all(12),
                         decoration: BoxDecoration(
-                          color: const Color(0xFF007DFF).withOpacity(0.05),
+                          color: primaryColor.withOpacity(0.06),
                           borderRadius: BorderRadius.circular(16),
                           border: Border.all(
-                            color: const Color(0xFF007DFF).withOpacity(0.12),
+                            color: primaryColor.withOpacity(0.18),
                           ),
                         ),
                         child: Row(
                           children: [
-                            const Icon(
+                            Icon(
                               Icons.info_outline_rounded,
                               size: 18,
-                              color: Color(0xFF007DFF),
+                              color: primaryColor,
                             ),
                             const SizedBox(width: 10),
                             Expanded(
@@ -1486,9 +1501,9 @@ class EnhancedDialog {
                                 isCreating
                                     ? 'PIN must be 4-6 digits (numbers only)'
                                     : 'Enter your numeric PIN to access hidden files securely',
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 12,
-                                  color: Color(0xFF007DFF),
+                                  color: isDark ? Colors.white70 : Colors.black87,
                                   height: 1.3,
                                 ),
                               ),
@@ -1510,14 +1525,14 @@ class EnhancedDialog {
                             style: TextButton.styleFrom(
                               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                             ),
-                            child: const Text(
+                            child: Text(
                               'Forgot PIN?',
                               style: TextStyle(
                                 fontSize: 13,
                                 fontWeight: FontWeight.bold,
-                                color: Color(0xFF007DFF),
+                                color: primaryColor,
                                 decoration: TextDecoration.underline,
-                                decorationColor: Color(0xFF007DFF),
+                                decorationColor: primaryColor,
                               ),
                             ),
                           ),
@@ -1568,14 +1583,14 @@ class EnhancedDialog {
                                 padding: const EdgeInsets.symmetric(vertical: 14),
                                 decoration: BoxDecoration(
                                   borderRadius: BorderRadius.circular(16),
-                                  gradient: const LinearGradient(
-                                    colors: [Color(0xFF007DFF), Color(0xFF0055FF)],
+                                  gradient: LinearGradient(
+                                    colors: [primaryColor, secondaryColor],
                                     begin: Alignment.topLeft,
                                     end: Alignment.bottomRight,
                                   ),
                                   boxShadow: [
                                     BoxShadow(
-                                      color: const Color(0xFF007DFF).withOpacity(0.3),
+                                      color: primaryColor.withOpacity(0.35),
                                       blurRadius: 8,
                                       offset: const Offset(0, 4),
                                     ),
@@ -1585,19 +1600,19 @@ class EnhancedDialog {
                                   mainAxisAlignment: MainAxisAlignment.center,
                                   children: [
                                     if (!isCreating) ...[
-                                      const Icon(
-                                        Icons.fingerprint_rounded,
-                                        color: Colors.white,
+                                      Icon(
+                                        Icons.lock_open_rounded,
+                                        color: buttonTextColor,
                                         size: 18,
                                       ),
                                       const SizedBox(width: 6),
                                     ],
                                     Text(
                                       isCreating ? 'Create' : 'Unlock',
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                         fontSize: 15,
                                         fontWeight: FontWeight.bold,
-                                        color: Colors.white,
+                                        color: buttonTextColor,
                                       ),
                                     ),
                                   ],
@@ -1607,66 +1622,6 @@ class EnhancedDialog {
                           ),
                         ],
                       ),
-
-                      // Biometrics / Face ID section (Only if not creating and correctPin is available)
-                      if (!isCreating && correctPin != null) ...[
-                        const SizedBox(height: 16),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Divider(
-                                color: isDark ? Colors.white10 : Colors.black12,
-                                thickness: 1,
-                              ),
-                            ),
-                            Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 10),
-                              child: Text(
-                                'OR',
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  color: isDark ? Colors.white30 : Colors.black38,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ),
-                            Expanded(
-                              child: Divider(
-                                color: isDark ? Colors.white10 : Colors.black12,
-                                thickness: 1,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 16),
-                        GestureDetector(
-                          onTap: () async {
-                            final authenticated = await LockService().authenticateWithSystem();
-                            if (authenticated) {
-                              Navigator.pop(context, correctPin);
-                            }
-                          },
-                          child: const Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(
-                                Icons.face_unlock_rounded,
-                                color: Color(0xFF007DFF),
-                                size: 20,
-                              ),
-                              SizedBox(width: 8),
-                              Text(
-                                'Use Face ID',
-                                style: TextStyle(
-                                  color: Color(0xFF007DFF),
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 14.5,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
                     ],
                   ),
                 ),
@@ -1681,7 +1636,7 @@ class EnhancedDialog {
                       padding: const EdgeInsets.all(8),
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: isDark ? const Color(0xFF1E293B) : Colors.grey.shade200,
+                        color: Theme.of(context).cardColor,
                         border: Border.all(
                           color: isDark ? Colors.white10 : Colors.black12,
                           width: 1.2,
@@ -1749,19 +1704,19 @@ class EnhancedDialog {
                     // Shield Icon
                     Center(
                       child: Container(
-                        padding: EdgeInsets.all(16),
+                        padding: const EdgeInsets.all(16),
                         decoration: BoxDecoration(
-                          color: Color(0xFF2196F3).withOpacity(0.15),
+                          color: Theme.of(context).colorScheme.primary.withOpacity(0.15),
                           shape: BoxShape.circle,
                         ),
                         child: Icon(
                           Icons.shield_rounded,
-                          color: Color(0xFF2196F3),
+                          color: Theme.of(context).colorScheme.primary,
                           size: 32,
                         ),
                       ),
                     ),
-                    SizedBox(height: 20),
+                    const SizedBox(height: 20),
 
                     // Title
                     Text(
@@ -1773,7 +1728,7 @@ class EnhancedDialog {
                       ),
                       textAlign: TextAlign.center,
                     ),
-                    SizedBox(height: 8),
+                    const SizedBox(height: 8),
 
                     // Subtitle
                     Text(
@@ -1787,11 +1742,11 @@ class EnhancedDialog {
                       ),
                       textAlign: TextAlign.center,
                     ),
-                    SizedBox(height: 20),
+                    const SizedBox(height: 20),
 
                     if (errorMessage != null) ...[
                       Container(
-                        padding: EdgeInsets.all(10),
+                        padding: const EdgeInsets.all(10),
                         decoration: BoxDecoration(
                           color: Colors.redAccent.withOpacity(0.15),
                           borderRadius: BorderRadius.circular(10),
@@ -1799,11 +1754,11 @@ class EnhancedDialog {
                         ),
                         child: Text(
                           errorMessage!,
-                          style: TextStyle(color: Colors.redAccent, fontSize: 12),
+                          style: const TextStyle(color: Colors.redAccent, fontSize: 12),
                           textAlign: TextAlign.center,
                         ),
                       ),
-                      SizedBox(height: 16),
+                      const SizedBox(height: 16),
                     ],
 
                     // Email Address Field (Read-only reference)
@@ -1815,7 +1770,7 @@ class EnhancedDialog {
                         fontWeight: FontWeight.w600,
                       ),
                     ),
-                    SizedBox(height: 6),
+                    const SizedBox(height: 6),
                     TextFormField(
                       initialValue: AuthService().currentUser?.email ?? '',
                       readOnly: true,
@@ -1828,10 +1783,10 @@ class EnhancedDialog {
                           borderRadius: BorderRadius.circular(14),
                           borderSide: BorderSide(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withOpacity(0.04)),
                         ),
-                        contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                       ),
                     ),
-                    SizedBox(height: 16),
+                    const SizedBox(height: 16),
 
                     // Unique ID Field
                     Text(
@@ -1842,7 +1797,7 @@ class EnhancedDialog {
                         fontWeight: FontWeight.w600,
                       ),
                     ),
-                    SizedBox(height: 6),
+                    const SizedBox(height: 6),
                     TextFormField(
                       controller: uniqueIdController,
                       style: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87)),
@@ -1850,7 +1805,7 @@ class EnhancedDialog {
                       decoration: InputDecoration(
                         hintText: 'e.g. rohan.dev',
                         hintStyle: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white30 : Colors.black26)),
-                        prefixIcon: Icon(Icons.alternate_email_rounded, color: Color(0xFF2196F3)),
+                        prefixIcon: Icon(Icons.alternate_email_rounded, color: Theme.of(context).colorScheme.primary),
                         filled: true,
                         fillColor: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withOpacity(0.04),
                         border: OutlineInputBorder(
@@ -1863,9 +1818,9 @@ class EnhancedDialog {
                         ),
                         focusedBorder: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(14),
-                          borderSide: BorderSide(color: Color(0xFF2196F3)),
+                          borderSide: BorderSide(color: Theme.of(context).colorScheme.primary),
                         ),
-                        contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                       ),
                       validator: (val) {
                         if (val == null || val.trim().isEmpty) {
@@ -1881,7 +1836,7 @@ class EnhancedDialog {
                         return null;
                       },
                     ),
-                    SizedBox(height: 16),
+                    const SizedBox(height: 16),
 
                     // Password Field
                     Text(
@@ -1892,7 +1847,7 @@ class EnhancedDialog {
                         fontWeight: FontWeight.w600,
                       ),
                     ),
-                    SizedBox(height: 6),
+                    const SizedBox(height: 6),
                     TextFormField(
                       controller: passwordController,
                       obscureText: obscurePassword,
@@ -1901,7 +1856,7 @@ class EnhancedDialog {
                       decoration: InputDecoration(
                         hintText: requirePassword ? 'Minimum 6 characters' : 'Leave blank to keep current',
                         hintStyle: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white30 : Colors.black26)),
-                        prefixIcon: Icon(Icons.lock_outline_rounded, color: Color(0xFF1976D2)),
+                        prefixIcon: Icon(Icons.lock_outline_rounded, color: Theme.of(context).colorScheme.primary),
                         suffixIcon: IconButton(
                           icon: Icon(
                             obscurePassword ? Icons.visibility_off_rounded : Icons.visibility_rounded,
@@ -1925,9 +1880,9 @@ class EnhancedDialog {
                         ),
                         focusedBorder: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(14),
-                          borderSide: BorderSide(color: Color(0xFF1976D2)),
+                          borderSide: BorderSide(color: Theme.of(context).colorScheme.primary),
                         ),
-                        contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                       ),
                       validator: (val) {
                         if (val == null || val.isEmpty) {
@@ -1942,7 +1897,7 @@ class EnhancedDialog {
                         return null;
                       },
                     ),
-                    SizedBox(height: 20),
+                    const SizedBox(height: 20),
 
                     // Action Buttons
                     Row(
@@ -1951,7 +1906,7 @@ class EnhancedDialog {
                           child: TextButton(
                             onPressed: isLoading ? null : () => Navigator.pop(context, false),
                             style: TextButton.styleFrom(
-                              padding: EdgeInsets.symmetric(vertical: 14),
+                              padding: const EdgeInsets.symmetric(vertical: 14),
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(14),
                                 side: BorderSide(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withOpacity(0.1)),
@@ -1963,14 +1918,24 @@ class EnhancedDialog {
                             ),
                           ),
                         ),
-                        SizedBox(width: 12),
+                        const SizedBox(width: 12),
                         Expanded(
                           child: Container(
                             decoration: BoxDecoration(
                               gradient: LinearGradient(
-                                colors: [Color(0xFF2196F3), Color(0xFF1976D2)],
+                                colors: [
+                                  Theme.of(context).colorScheme.primary,
+                                  Theme.of(context).colorScheme.secondary,
+                                ],
                               ),
                               borderRadius: BorderRadius.circular(14),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Theme.of(context).colorScheme.primary.withOpacity(0.35),
+                                  blurRadius: 8,
+                                  offset: const Offset(0, 4),
+                                ),
+                              ],
                             ),
                             child: ElevatedButton(
                               onPressed: isLoading
@@ -2003,7 +1968,7 @@ class EnhancedDialog {
                               style: ElevatedButton.styleFrom(
                                 backgroundColor: Colors.transparent,
                                 shadowColor: Colors.transparent,
-                                padding: EdgeInsets.symmetric(vertical: 14),
+                                padding: const EdgeInsets.symmetric(vertical: 14),
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(14),
                                 ),
@@ -2014,13 +1979,19 @@ class EnhancedDialog {
                                       height: 18,
                                       child: CircularProgressIndicator(
                                         strokeWidth: 2,
-                                        valueColor: AlwaysStoppedAnimation<Color>((Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87)),
+                                        valueColor: AlwaysStoppedAnimation<Color>(
+                                          AppTheme.isCuteTheme(AppTheme.themeNotifier.value)
+                                              ? const Color(0xFF13151B)
+                                              : Colors.white,
+                                        ),
                                       ),
                                     )
                                   : Text(
                                       'Submit',
                                       style: TextStyle(
-                                        color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
+                                        color: AppTheme.isCuteTheme(AppTheme.themeNotifier.value)
+                                            ? const Color(0xFF13151B)
+                                            : Colors.white,
                                         fontWeight: FontWeight.bold,
                                       ),
                                     ),
@@ -2194,7 +2165,7 @@ class _SlidingNotificationState extends State<SlidingNotification>
     if (msg.contains('added') || msg.contains('starred') || msg.contains('removed') || msg.contains('unstarred') || msg.contains('important') || msg.contains('favorite')) {
       return Colors.amber;
     }
-    return Color(0xFF2196F3); // Cyber Cyan
+    return Theme.of(context).colorScheme.primary;
   }
 
   Widget _buildIconOrSpinner() {
@@ -2205,7 +2176,7 @@ class _SlidingNotificationState extends State<SlidingNotification>
         height: 16,
         child: CircularProgressIndicator(
           strokeWidth: 2,
-          valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF2196F3)),
+          valueColor: AlwaysStoppedAnimation<Color>(Theme.of(context).colorScheme.primary),
         ),
       );
     }

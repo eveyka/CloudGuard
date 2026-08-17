@@ -71,9 +71,20 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
   }
 
   void _prefetchUrls() {
-    for (int i = 0; i < _images.length; i++) {
-      if (_images[i].path.isNotEmpty) {
-        _getCachedUrl(_images[i].path);
+    if (_images.isEmpty) return;
+    // 1. Prefetch current image first
+    if (_images[_currentIndex].path.isNotEmpty) {
+      _getCachedUrl(_images[_currentIndex].path);
+    }
+    // 2. Prefetch adjacent next & previous images immediately
+    for (int offset = 1; offset < _images.length; offset++) {
+      final nextIdx = _currentIndex + offset;
+      if (nextIdx < _images.length && _images[nextIdx].path.isNotEmpty) {
+        _getCachedUrl(_images[nextIdx].path);
+      }
+      final prevIdx = _currentIndex - offset;
+      if (prevIdx >= 0 && _images[prevIdx].path.isNotEmpty) {
+        _getCachedUrl(_images[prevIdx].path);
       }
     }
   }
@@ -82,6 +93,12 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
     if (_urlCache.containsKey(filePath)) return _urlCache[filePath]!;
     final url = await _r2Service.getPresignedUrl(filePath);
     _urlCache[filePath] = url;
+    if (mounted) {
+      if (url.isNotEmpty) {
+        precacheImage(CachedNetworkImageProvider(url, cacheKey: filePath), context);
+      }
+      setState(() {});
+    }
     return url;
   }
 
@@ -219,7 +236,10 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
                             ),
                             decoration: BoxDecoration(
                               gradient: LinearGradient(
-                                colors: [Color(0xFF1565C0), Color(0xFF42A5F5)],
+                                colors: [
+                                  Theme.of(context).colorScheme.primary,
+                                  Theme.of(context).colorScheme.secondary,
+                                ],
                               ),
                               borderRadius: BorderRadius.circular(12),
                             ),
@@ -422,9 +442,6 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
         return;
       }
 
-      if (!mounted) return;
-      _showProgressDialog('Saving to Gallery…');
-
       Uint8List imageBytes;
       if (file.localFile != null) {
         imageBytes = await file.localFile!.readAsBytes();
@@ -464,8 +481,8 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
 
         await NotificationService().showFinishedNotification(
           id: notificationId,
-          title: 'Download Successful ✓',
-          body: file.name,
+          title: 'Download Complete',
+          body: '${file.name} downloaded successfully',
           isSuccess: true,
         );
       }
@@ -475,7 +492,6 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
         name: file.name.replaceAll(RegExp(r'[^\w\s\-\.]'), '_'),
       );
 
-      if (mounted) Navigator.pop(context);
       _showSnackBar('Saved to Gallery ✓');
     } catch (e) {
       await NotificationService().showFinishedNotification(
@@ -484,46 +500,8 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
         body: file.name,
         isSuccess: false,
       );
-      if (mounted) Navigator.pop(context);
       _showSnackBar('Download failed: $e', isError: true);
     }
-  }
-
-  void _showProgressDialog(String message) {
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => Dialog(
-        backgroundColor: Colors.transparent,
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(20),
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-            child: Container(
-              padding: EdgeInsets.all(24),
-              decoration: BoxDecoration(
-                color: Colors.black.withOpacity(0.75),
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white12 : Colors.black12)),
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  CircularProgressIndicator(
-                    color: Colors.lightBlueAccent,
-                  ),
-                  SizedBox(height: 16),
-                  Text(
-                    message,
-                    style: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87), fontSize: 14),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
   }
 
   // ─────────────────── Copy / Move ───────────────────
@@ -621,51 +599,80 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
                         _isImportant = _images[i].isImportant;
                       }),
                       itemCount: _images.length,
-                      scrollPhysics: BouncingScrollPhysics(),
-                      backgroundDecoration: BoxDecoration(
+                      scrollPhysics: const BouncingScrollPhysics(
+                        parent: AlwaysScrollableScrollPhysics(),
+                      ),
+                      backgroundDecoration: const BoxDecoration(
                         color: Colors.black,
                       ),
+                      gaplessPlayback: true,
                       builder: (context, i) {
+                        final file = _images[i];
+                        if (file.localFile != null) {
+                          return PhotoViewGalleryPageOptions(
+                            imageProvider: FileImage(file.localFile!),
+                            initialScale: PhotoViewComputedScale.contained,
+                            minScale: PhotoViewComputedScale.contained,
+                            maxScale: PhotoViewComputedScale.covered * 4.1,
+                            heroAttributes: PhotoViewHeroAttributes(tag: 'img_${file.id}'),
+                          );
+                        }
+
+                        final String? cachedUrl = _urlCache[file.path] ??
+                            ((file.downloadUrl != null && file.downloadUrl!.isNotEmpty)
+                                ? file.downloadUrl
+                                : null);
+                        if (cachedUrl != null && cachedUrl.isNotEmpty) {
+                          return PhotoViewGalleryPageOptions(
+                            imageProvider: CachedNetworkImageProvider(
+                              cachedUrl,
+                              cacheKey: file.path,
+                            ),
+                            initialScale: PhotoViewComputedScale.contained,
+                            minScale: PhotoViewComputedScale.contained,
+                            maxScale: PhotoViewComputedScale.covered * 4.1,
+                            heroAttributes: PhotoViewHeroAttributes(tag: 'img_${file.id}'),
+                            errorBuilder: (context, error, stackTrace) => Center(
+                              child: Icon(
+                                Icons.broken_image_outlined,
+                                color: Theme.of(context).brightness == Brightness.dark ? Colors.white38 : Colors.black38,
+                                size: 60,
+                              ),
+                            ),
+                          );
+                        }
+
                         return PhotoViewGalleryPageOptions.customChild(
-                          child: AnimatedBuilder(
-                            animation: _pageController,
-                            // Pass child so it's not rebuilt every animation frame
-                            child: _buildImageViewerWidget(_images[i]),
-                            builder: (context, child) {
-                              double page = _currentIndex.toDouble();
-                              try {
-                                if (_pageController.position.hasContentDimensions) {
-                                  page = _pageController.page ?? _currentIndex.toDouble();
-                                }
-                              } catch (_) {}
-
-                              final double delta = (page - i).abs().clamp(0.0, 1.0);
-                              // Snappier quadratic ease curve for faster response
-                              final double t = Curves.easeOutQuad.transform(1.0 - delta);
-                              final double scale = 0.94 + 0.06 * t;
-                              final double opacity = 0.6 + 0.4 * t;
-
-                              return Opacity(
-                                opacity: opacity,
-                                child: Transform.scale(
-                                  scale: scale,
-                                  child: child,
-                                ),
-                              );
-                            },
-                          ),
+                          child: _buildImageViewerWidget(file),
                           initialScale: PhotoViewComputedScale.contained,
                           minScale: PhotoViewComputedScale.contained,
                           maxScale: PhotoViewComputedScale.covered * 4.1,
                         );
                       },
                     )
-                  : PhotoView.customChild(
-                      initialScale: PhotoViewComputedScale.contained,
-                      minScale: PhotoViewComputedScale.contained,
-                      maxScale: PhotoViewComputedScale.covered * 4.1,
-                      child: _buildImageViewerWidget(_currentFile),
-                    ),
+                  : (_currentFile.localFile != null ||
+                          (_urlCache[_currentFile.path] != null &&
+                              _urlCache[_currentFile.path]!.isNotEmpty))
+                      ? PhotoView(
+                          imageProvider: _currentFile.localFile != null
+                              ? FileImage(_currentFile.localFile!)
+                              : CachedNetworkImageProvider(
+                                  _urlCache[_currentFile.path]!,
+                                  cacheKey: _currentFile.path,
+                                ),
+                          initialScale: PhotoViewComputedScale.contained,
+                          minScale: PhotoViewComputedScale.contained,
+                          maxScale: PhotoViewComputedScale.covered * 4.1,
+                          gaplessPlayback: true,
+                          heroAttributes:
+                              PhotoViewHeroAttributes(tag: 'img_${_currentFile.id}'),
+                        )
+                      : PhotoView.customChild(
+                          initialScale: PhotoViewComputedScale.contained,
+                          minScale: PhotoViewComputedScale.contained,
+                          maxScale: PhotoViewComputedScale.covered * 4.1,
+                          child: _buildImageViewerWidget(_currentFile),
+                        ),
             ),
           ),
 
@@ -1071,25 +1078,34 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
         mainAxisSize: MainAxisSize.min,
         children: List.generate(count, (i) {
           final active = i == _currentIndex;
-          return AnimatedContainer(
-            duration: Duration(milliseconds: 250),
-            curve: Curves.easeOutCubic,
-            margin: EdgeInsets.symmetric(horizontal: 3),
-            width: active ? 20 : 6,
-            height: 6,
-            decoration: BoxDecoration(
-              color: active
-                  ? Color(0xFF2196F3)
-                  : (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.35),
-              borderRadius: BorderRadius.circular(3),
-              boxShadow: active
-                  ? [
-                      BoxShadow(
-                        color: Color(0xFF2196F3).withValues(alpha: 0.6),
-                        blurRadius: 6,
-                      ),
-                    ]
-                  : null,
+          return GestureDetector(
+            onTap: () {
+              _pageController.animateToPage(
+                i,
+                duration: const Duration(milliseconds: 260),
+                curve: Curves.easeOutCubic,
+              );
+            },
+            child: AnimatedContainer(
+              duration: Duration(milliseconds: 250),
+              curve: Curves.easeOutCubic,
+              margin: EdgeInsets.symmetric(horizontal: 3),
+              width: active ? 20 : 6,
+              height: 6,
+              decoration: BoxDecoration(
+                color: active
+                    ? Theme.of(context).colorScheme.primary
+                    : (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.35),
+                borderRadius: BorderRadius.circular(3),
+                boxShadow: active
+                    ? [
+                        BoxShadow(
+                          color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.6),
+                          blurRadius: 6,
+                        ),
+                      ]
+                    : null,
+              ),
             ),
           );
         }),

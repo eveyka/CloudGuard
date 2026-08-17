@@ -2,7 +2,7 @@ import 'dart:io';
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:flutter_animate/flutter_animate.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:personalcloud/widgets/scale_tap.dart';
 import 'package:personalcloud/models/category_model.dart';
 import 'package:personalcloud/models/important_date_model.dart';
@@ -44,6 +44,11 @@ import 'lock_screen.dart';
 import 'notifications_screen.dart';
 import '../services/lock_service.dart';
 import '../models/notification_model.dart';
+import '../models/user_storage_model.dart';
+import 'package:personalcloud/utils/app_theme.dart';
+
+
+
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -69,15 +74,68 @@ class _HomeScreenState extends State<HomeScreen> {
   String _searchQuery = '';
 
   List<String> _dismissedAnnouncements = [];
-  String _selectedActivityFilter = 'All';
+
+  // Cached streams to prevent re-subscriptions, flicker & reload on route pop
+  Stream<UserStorageInfo>? _storageStream;
+  Stream<List<ImportantDateModel>>? _importantDatesStream;
+  Stream<List<AnnouncementModel>>? _announcementsStream;
+  Stream<List<CategoryModel>>? _categoriesStream;
+  Stream<List<FileModel>>? _filesStream;
+  Stream<List<PasswordModel>>? _passwordsStream;
+  Stream<List<ContactModel>>? _contactsStream;
+  Stream<DocumentSnapshot>? _userDocStream;
+  Stream<List<NotificationModel>>? _notificationsStream;
+  Stream<List<dynamic>>? _combinedSearchStream;
+  String? _lastStreamUserId;
+
+  void _initStreamsForUser(String userId) {
+    if (_lastStreamUserId == userId) return;
+    _lastStreamUserId = userId;
+    _storageStream = _firestoreService.getUserStorageDetailsStream(userId);
+    _importantDatesStream = _firestoreService.getImportantDates(userId);
+    _announcementsStream = _firestoreService.getAnnouncements();
+    _categoriesStream = _firestoreService.getCategories(userId);
+    _filesStream = _firestoreService.getFiles(userId);
+    _passwordsStream = _firestoreService.getPasswords(userId);
+    _contactsStream = _firestoreService.getContacts(userId);
+    _userDocStream = FirebaseFirestore.instance
+        .collection('users')
+        .doc(userId)
+        .snapshots();
+    _notificationsStream = _firestoreService.getNotifications(userId);
+    _combinedSearchStream = _combineSearchStreams(userId);
+  }
 
   @override
   void initState() {
     super.initState();
-    _checkAndCreateDefaultCategories();
-    _checkUserSetupStatus();
+    final initialUser = _authService.currentUser;
+    if (initialUser != null) {
+      _initStreamsForUser(initialUser.uid);
+    }
     _loadDismissedAnnouncements();
-    _rescheduleNotifications();
+    // Defer heavy network & DB syncing until after first smooth frame render
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        _checkUserSetupStatus();
+        _checkAndCreateDefaultCategories();
+        _rescheduleNotifications();
+        _syncStorageAndCheckPlanExpiry();
+      }
+    });
+  }
+
+  Future<void> _syncStorageAndCheckPlanExpiry() async {
+    final user = _authService.currentUser;
+    if (user != null) {
+      try {
+        await _firestoreService.purgeExpiredTrashFiles(user.uid);
+        await _firestoreService.reconcileStorage(user.uid);
+        await _firestoreService.enforcePlanExpirationAndCleanup(user.uid);
+      } catch (e) {
+        debugPrint('Error reconciling storage and checking plan expiry: $e');
+      }
+    }
   }
 
   Future<void> _rescheduleNotifications() async {
@@ -136,25 +194,41 @@ class _HomeScreenState extends State<HomeScreen> {
     final user = _authService.currentUser;
     if (user != null) {
       try {
-        // Reload user to get fresh provider details
-        await user.reload();
-        
         final userData = await _firestoreService.getUserData(user.uid);
+        
+        // A user has completed setup if they have a non-empty uniqueId or setupCompleted is true
         final hasUid = userData != null &&
             userData.containsKey('uniqueId') &&
-            (userData['uniqueId'] as String).isNotEmpty;
+            (userData['uniqueId'] as String).trim().isNotEmpty;
         final hasPwd = _authService.hasPasswordProvider() ||
             (userData != null && userData['hasPassword'] == true);
 
+        final isSetupCompleted = userData?['setupCompleted'] == true || hasUid;
+        final isSetupDismissedInDb = userData?['setupDismissed'] == true;
+
         if (mounted) {
           final prefs = await SharedPreferences.getInstance();
-          final hasDismissed = prefs.getBool('direct_login_setup_dismissed_${user.uid}') ?? false;
+          final hasDismissedInPrefs =
+              prefs.getBool('direct_login_setup_dismissed_${user.uid}') ?? false;
+          final isDismissed =
+              isSetupCompleted || isSetupDismissedInDb || hasDismissedInPrefs;
 
           setState(() {
             _needsPassword = !hasPwd;
-            _needsSetup = !hasUid || !hasPwd;
-            _setupBannerDismissed = hasDismissed;
+            // ONLY need setup if the user has NOT completed setup and does NOT have a unique ID
+            _needsSetup = !isSetupCompleted;
+            _setupBannerDismissed = isDismissed;
           });
+
+          // Auto-prompt ONLY ONCE for new Google users who have NEVER completed setup and NEVER dismissed it
+          if (_needsSetup && !isDismissed && !_hasAutoPrompted) {
+            _hasAutoPrompted = true;
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted) {
+                _triggerSetupDialog();
+              }
+            });
+          }
         }
       } catch (e) {
         debugPrint('Error checking user setup status: $e');
@@ -163,32 +237,45 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _triggerSetupDialog() async {
+    final user = _authService.currentUser;
+    if (user == null) return;
+
     final success = await EnhancedDialog.showSetupUniqueIdAndPasswordDialog(
       context: context,
       requirePassword: _needsPassword,
     );
 
-    final user = _authService.currentUser;
-    if (user != null) {
-      final prefs = await SharedPreferences.getInstance();
-      // Store that they interacted with the setup dialog (either dismissed or completed)
-      await prefs.setBool('direct_login_setup_dismissed_${user.uid}', true);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('direct_login_setup_dismissed_${user.uid}', true);
+
+    if (success == true) {
+      await _firestoreService.saveUser(
+        user,
+        setupCompleted: true,
+        setupDismissed: true,
+      );
+      if (mounted) {
+        setState(() {
+          _needsSetup = false;
+          _setupBannerDismissed = true;
+        });
+        EnhancedDialog.showSuccessSnackbar(
+          context,
+          'Login credentials setup successfully!',
+        );
+      }
+    } else {
+      await _firestoreService.saveUser(
+        user,
+        setupDismissed: true,
+      );
       if (mounted) {
         setState(() {
           _setupBannerDismissed = true;
         });
       }
     }
-
-    if (success == true) {
-      if (mounted) {
-        EnhancedDialog.showSuccessSnackbar(
-          context,
-          'Login credentials setup successfully!',
-        );
-      }
-      _checkUserSetupStatus();
-    }
+    _checkUserSetupStatus();
   }
 
   void _showAddCategorySheet() async {
@@ -426,10 +513,10 @@ class _HomeScreenState extends State<HomeScreen> {
                         const SizedBox(height: 2),
                         Text(
                           category.title,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.bold,
-                            color: Color(0xFF007DFF),
+                            color: Theme.of(context).colorScheme.primary,
                           ),
                         ),
                       ],
@@ -507,8 +594,8 @@ class _HomeScreenState extends State<HomeScreen> {
                   icon: Icons.edit_rounded,
                   title: 'Edit Category',
                   subtitle: 'Change category details',
-                  gradient: [Colors.blue.shade400, Colors.blue.shade700],
-                  accentColor: Colors.blue,
+                  gradient: [Theme.of(context).colorScheme.primary.withOpacity(0.8), Theme.of(context).colorScheme.primary],
+                  accentColor: Theme.of(context).colorScheme.primary,
                   onTap: () {
                     Navigator.pop(context);
                     _editCategory(category);
@@ -533,10 +620,10 @@ class _HomeScreenState extends State<HomeScreen> {
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF0A1E3D).withOpacity(0.4),
+                  color: Theme.of(context).colorScheme.primary.withOpacity(isDark ? 0.12 : 0.06),
                   borderRadius: BorderRadius.circular(20),
                   border: Border.all(
-                    color: const Color(0xFF007DFF).withOpacity(0.15),
+                    color: Theme.of(context).colorScheme.primary.withOpacity(0.20),
                     width: 1.2,
                   ),
                 ),
@@ -546,11 +633,11 @@ class _HomeScreenState extends State<HomeScreen> {
                       padding: const EdgeInsets.all(10),
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: const Color(0xFF007DFF).withOpacity(0.12),
+                        color: Theme.of(context).colorScheme.primary.withOpacity(0.15),
                       ),
-                      child: const Icon(
+                      child: Icon(
                         Icons.security_rounded,
-                        color: Color(0xFF007DFF),
+                        color: Theme.of(context).colorScheme.primary,
                         size: 20,
                       ),
                     ),
@@ -567,10 +654,10 @@ class _HomeScreenState extends State<HomeScreen> {
                             ),
                           ),
                           const SizedBox(height: 2),
-                          const Text(
+                          Text(
                             'Only you can access them.',
                             style: TextStyle(
-                              color: Color(0xFF00C8FF),
+                              color: Theme.of(context).colorScheme.primary,
                               fontSize: 13,
                               fontWeight: FontWeight.bold,
                             ),
@@ -586,12 +673,12 @@ class _HomeScreenState extends State<HomeScreen> {
                         alignment: Alignment.centerRight,
                         children: [
                           // Folder
-                          const Positioned(
+                          Positioned(
                             left: 4,
                             top: 4,
                             child: Icon(
                               Icons.folder_rounded,
-                              color: Color(0xFF007DFF),
+                              color: Theme.of(context).colorScheme.primary,
                               size: 42,
                             ),
                           ),
@@ -603,7 +690,7 @@ class _HomeScreenState extends State<HomeScreen> {
                               padding: const EdgeInsets.all(2),
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
-                                color: isDark ? const Color(0xFF0C1020) : Colors.white,
+                                color: Theme.of(context).cardColor,
                               ),
                               child: const Icon(
                                 Icons.shield_rounded,
@@ -939,6 +1026,257 @@ class _HomeScreenState extends State<HomeScreen> {
     return "${(bytes / 1073741824).toStringAsFixed(decimals)} GB";
   }
 
+  void _showStorageDetailsSheet(BuildContext context, UserStorageInfo storage) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final primaryColor = Theme.of(context).colorScheme.primary;
+    final isExpired = storage.isExpired;
+    final inGrace = storage.isInGracePeriod;
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) {
+        return Container(
+          padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
+          decoration: BoxDecoration(
+            color: isDark ? const Color(0xFF0F1528) : Colors.white,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+            border: Border.all(
+              color: isExpired
+                  ? Colors.redAccent.withOpacity(0.4)
+                  : primaryColor.withOpacity(0.2),
+              width: 1.5,
+            ),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Drag handle
+              Center(
+                child: Container(
+                  width: 44,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: isDark ? Colors.white24 : Colors.black12,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 18),
+
+              // Title & Status
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    'Storage Details',
+                    style: TextStyle(
+                      fontSize: 19,
+                      fontWeight: FontWeight.bold,
+                      color: isDark ? Colors.white : Colors.black87,
+                    ),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: isExpired
+                          ? Colors.red.withOpacity(0.18)
+                          : primaryColor.withOpacity(0.12),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: isExpired
+                            ? Colors.redAccent.withOpacity(0.5)
+                            : primaryColor.withOpacity(0.3),
+                        width: 1,
+                      ),
+                    ),
+                    child: Text(
+                      isExpired
+                          ? '⚠️ Plan Expired'
+                          : (storage.planExpiresAt != null ? 'Active Plan' : 'Free Tier'),
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                        color: isExpired ? Colors.redAccent : primaryColor,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+
+              // Storage Metrics Box
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: isDark ? const Color(0xFF161E38) : const Color(0xFFF6F8FD),
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(
+                    color: isDark ? Colors.white10 : Colors.black.withOpacity(0.06),
+                  ),
+                ),
+                child: Column(
+                  children: [
+                    _buildStorageDetailRow(
+                      'Used Storage',
+                      _formatBytes(storage.usedStorage, 2),
+                      isDark ? Colors.white : Colors.black87,
+                    ),
+                    const Divider(height: 16),
+                    _buildStorageDetailRow(
+                      'Available (Free) Storage',
+                      _formatBytes(storage.availableStorage, 2),
+                      isExpired ? Colors.redAccent : Colors.green,
+                    ),
+                    const Divider(height: 16),
+                    _buildStorageDetailRow(
+                      'Total Storage Limit',
+                      _formatBytes(storage.maxStorage, 0),
+                      primaryColor,
+                    ),
+                    const Divider(height: 16),
+                    _buildStorageDetailRow(
+                      'Free Tier Quota',
+                      _formatBytes(storage.baseStorage, 0),
+                      isDark ? Colors.white60 : Colors.black54,
+                    ),
+                    if (storage.planExpiresAt != null) ...[
+                      const Divider(height: 16),
+                      _buildStorageDetailRow(
+                        'Plan Expiration Date',
+                        '${storage.planExpiresAt!.day}/${storage.planExpiresAt!.month}/${storage.planExpiresAt!.year}',
+                        isExpired ? Colors.redAccent : Colors.blueAccent,
+                      ),
+                    ],
+                    if (isExpired && inGrace) ...[
+                      const Divider(height: 16),
+                      _buildStorageDetailRow(
+                        '1-Month Grace Period Ends',
+                        storage.gracePeriodExpiresAt != null
+                            ? '${storage.gracePeriodExpiresAt!.day}/${storage.gracePeriodExpiresAt!.month}/${storage.gracePeriodExpiresAt!.year} (${storage.gracePeriodDaysRemaining} days)'
+                            : '${storage.gracePeriodDaysRemaining} days left',
+                        Colors.redAccent,
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(height: 14),
+
+              // Policy notice
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: isExpired
+                      ? Colors.red.withOpacity(isDark ? 0.15 : 0.08)
+                      : primaryColor.withOpacity(isDark ? 0.1 : 0.05),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: isExpired
+                        ? Colors.redAccent.withOpacity(0.35)
+                        : primaryColor.withOpacity(0.2),
+                  ),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(
+                      isExpired ? Icons.warning_amber_rounded : Icons.info_outline_rounded,
+                      color: isExpired ? Colors.redAccent : primaryColor,
+                      size: 18,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        isExpired
+                          ? 'Your plan is expired. If payment is not updated within the 1-month grace period, all extra files exceeding the ${_formatBytes(storage.baseStorage, 0)} free tier will be permanently deleted.'
+                          : 'Subscriptions include a 1-month grace period upon expiry to renew payment before excess storage is permanently removed.',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          height: 1.35,
+                          color: isDark ? Colors.white70 : Colors.black87,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 20),
+
+              // Action button
+              ScaleTap(
+                onTap: () {
+                  Navigator.pop(ctx);
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const PurchaseStorageScreen(),
+                    ),
+                  );
+                },
+                child: Container(
+                  width: double.infinity,
+                  height: 50,
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: isExpired
+                          ? [const Color(0xFFE53935), const Color(0xFFFF5252)]
+                          : [primaryColor, Theme.of(context).colorScheme.secondary],
+                    ),
+                    borderRadius: BorderRadius.circular(16),
+                    boxShadow: [
+                      BoxShadow(
+                        color: (isExpired ? Colors.red : primaryColor).withOpacity(0.3),
+                        blurRadius: 12,
+                        offset: const Offset(0, 4),
+                      ),
+                    ],
+                  ),
+                  child: Center(
+                    child: Text(
+                      isExpired ? 'Renew Plan Now' : 'Upgrade Storage Plan',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 15,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildStorageDetailRow(String label, String value, Color valueColor) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Text(
+          label,
+          style: TextStyle(
+            fontSize: 13,
+            color: isDark ? Colors.white60 : Colors.black54,
+          ),
+        ),
+        Text(
+          value,
+          style: TextStyle(
+            fontSize: 13.5,
+            fontWeight: FontWeight.bold,
+            color: valueColor,
+          ),
+        ),
+      ],
+    );
+  }
+
 
 
   Widget _buildCategoryListRow(CategoryModel category, int? count, dynamic user, List<CategoryModel> allCategories) {
@@ -1143,24 +1481,38 @@ class _HomeScreenState extends State<HomeScreen> {
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
-                      // Padlock Cloud Icon matching screenshot
-                      Stack(
-                        alignment: Alignment.center,
-                        children: [
-                          const Icon(
-                            Icons.cloud_rounded,
-                            color: Color(0xFF007DFF),
-                            size: 40,
+                      // Cute Penguin App Logo
+                      Container(
+                        width: 40,
+                        height: 40,
+                        margin: const EdgeInsets.only(top: 4),
+                        padding: const EdgeInsets.all(2),
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          gradient: const LinearGradient(
+                            colors: [Color(0xFFFFDE59), Color(0xFFFF85A1), Color(0xFFFF9F1C)],
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
                           ),
-                          Padding(
-                            padding: const EdgeInsets.only(top: 6.0),
-                            child: const Icon(
-                              Icons.lock_rounded,
-                              color: Colors.white,
-                              size: 14,
+                          boxShadow: [
+                            BoxShadow(
+                              color: const Color(0xFFFFDE59).withOpacity(0.35),
+                              blurRadius: 10,
+                              offset: const Offset(0, 2),
+                            ),
+                          ],
+                        ),
+                        child: ClipOval(
+                          child: Image.asset(
+                            'assets/icon/icon.png',
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, __, ___) => const Icon(
+                              Icons.cloud_rounded,
+                              color: Color(0xFFFFDE59),
+                              size: 24,
                             ),
                           ),
-                        ],
+                        ),
                       ),
                       const SizedBox(width: 12),
                       RichText(
@@ -1175,10 +1527,10 @@ class _HomeScreenState extends State<HomeScreen> {
                               text: 'Cloud',
                               style: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87)),
                             ),
-                            const TextSpan(
-                              text: 'Guard',
+                            TextSpan(
+                              text: 'Guard 🐧',
                               style: TextStyle(
-                                color: Color(0xFF007DFF),
+                                color: Theme.of(context).colorScheme.primary,
                               ),
                             ),
                           ],
@@ -1188,7 +1540,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    'Welcome, ${user.displayName?.split(' ')[0] ?? 'Jupiter'} 👋',
+                    'Welcome, ${user.displayName?.split(' ')[0] ?? 'Friend'} ✨',
                     style: TextStyle(
                       color: (Theme.of(context).brightness == Brightness.dark ? Colors.white60 : Colors.black54),
                       fontSize: 13.5,
@@ -1203,66 +1555,105 @@ class _HomeScreenState extends State<HomeScreen> {
                 onTap: () => Navigator.push(
                   context,
                   MaterialPageRoute(
-                    builder: (context) => SettingsScreen(),
+                    builder: (context) => const SettingsScreen(),
                   ),
                 ),
-                child: Container(
-                  margin: const EdgeInsets.only(right: 20),
-                  padding: const EdgeInsets.all(2),
-                  decoration: const BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: LinearGradient(
-                      colors: [Color(0xFF007DFF), Color(0xFF0055FF)],
-                    ),
-                  ),
-                  child: CircleAvatar(
-                    radius: 18,
-                    backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-                    backgroundImage: user.photoURL != null
-                        ? CachedNetworkImageProvider(user.photoURL!)
-                        : null,
-                    child: user.photoURL == null
-                        ? Text(
-                            user.displayName
-                                    ?.substring(0, 1)
-                                    .toUpperCase() ??
-                                'J',
-                            style: const TextStyle(
-                              color: Color(0xFF007DFF),
-                              fontWeight: FontWeight.bold,
-                            ),
-                          )
-                        : null,
-                  ),
+                child: StreamBuilder<DocumentSnapshot>(
+                  stream: _userDocStream ??
+                      FirebaseFirestore.instance
+                          .collection('users')
+                          .doc(user.uid)
+                          .snapshots(),
+                  builder: (context, snap) {
+                    String? livePhoto = user.photoURL;
+                    String liveName = user.displayName ?? 'U';
+                    if (snap.hasData && snap.data!.exists) {
+                      final data = snap.data!.data() as Map<String, dynamic>?;
+                      if (data != null) {
+                        livePhoto = data['photoURL'] ?? livePhoto;
+                        liveName = data['displayName'] ?? liveName;
+                      }
+                    }
+
+                    return Container(
+                      margin: const EdgeInsets.only(right: 20),
+                      padding: const EdgeInsets.all(2),
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: LinearGradient(
+                          colors: [
+                            Theme.of(context).colorScheme.primary,
+                            Theme.of(context).colorScheme.secondary,
+                          ],
+                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Theme.of(context).colorScheme.primary.withOpacity(0.3),
+                            blurRadius: 8,
+                            offset: const Offset(0, 2),
+                          ),
+                        ],
+                      ),
+                      child: CircleAvatar(
+                        radius: 18,
+                        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+                        backgroundImage: (livePhoto != null && livePhoto.isNotEmpty)
+                            ? CachedNetworkImageProvider(livePhoto)
+                            : null,
+                        child: (livePhoto == null || livePhoto.isEmpty)
+                            ? Text(
+                                liveName.isNotEmpty
+                                    ? liveName.substring(0, 1).toUpperCase()
+                                    : 'U',
+                                style: TextStyle(
+                                  color: Theme.of(context).colorScheme.primary,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              )
+                            : null,
+                      ),
+                    );
+                  },
                 ),
               ),
             ],
           ),
-          SliverToBoxAdapter(
-            child: HomeClock()
-                .animate()
-                .fadeIn(duration: 500.ms)
-                .slideY(begin: -0.2, end: 0),
+          const SliverToBoxAdapter(
+            child: HomeClock(),
           ),
           SliverToBoxAdapter(
-            child: StreamBuilder<Map<String, int>>(
-              stream: _firestoreService.getUserStorageStream(user.uid),
+            child: StreamBuilder<UserStorageInfo>(
+              stream: _storageStream ??
+                  _firestoreService.getUserStorageDetailsStream(user.uid),
               builder: (context, snapshot) {
-                int usedBytes = 0;
-                int maxBytes = 100 * 1024 * 1024; // 100 MB safe default
-                if (snapshot.hasData) {
-                  usedBytes = snapshot.data!['usedStorage']!;
-                  maxBytes = snapshot.data!['maxStorage']!;
-                }
-                
-                final double percentage = maxBytes > 0 ? (usedBytes / maxBytes) : 0.0;
-                final String percentageText = '${(percentage * 100).toStringAsFixed(0)}%';
-                
+                final storage = snapshot.data ??
+                    UserStorageInfo(
+                      usedStorage: 0,
+                      maxStorage: 100 * 1024 * 1024,
+                      baseStorage: 100 * 1024 * 1024,
+                    );
+
+                final int usedBytes = storage.usedStorage;
+                final int maxBytes = storage.maxStorage;
+                final int availableBytes = storage.availableStorage;
+                final double percentage = storage.usagePercentage;
+                final String percentageText = storage.usagePercentageText;
+
                 final String usedStorageStr = _formatBytes(usedBytes, 1);
                 final String maxStorageStr = _formatBytes(maxBytes, 0);
-                
+                final String availableStorageStr = _formatBytes(availableBytes, 1);
+
                 final isDark = Theme.of(context).brightness == Brightness.dark;
-                
+                final primaryColor = Theme.of(context).colorScheme.primary;
+                final isExpired = storage.isExpired;
+                final inGrace = storage.isInGracePeriod;
+
+                final Color activeAccentColor = isExpired
+                    ? Colors.redAccent
+                    : (percentage > 0.9
+                        ? Colors.redAccent
+                        : (percentage > 0.8 ? Colors.amber : primaryColor));
+
                 return Padding(
                   padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
                   child: Column(
@@ -1271,38 +1662,65 @@ class _HomeScreenState extends State<HomeScreen> {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text(
-                            'Storage Overview',
-                            style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.bold,
-                              color: isDark ? Colors.white : Colors.black87,
-                            ),
+                          Row(
+                            children: [
+                              Text(
+                                'Storage Overview',
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.bold,
+                                  color: isDark ? Colors.white : Colors.black87,
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                decoration: BoxDecoration(
+                                  color: isExpired
+                                      ? Colors.red.withOpacity(0.18)
+                                      : primaryColor.withOpacity(0.12),
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(
+                                    color: isExpired
+                                        ? Colors.redAccent.withOpacity(0.5)
+                                        : primaryColor.withOpacity(0.25),
+                                    width: 1,
+                                  ),
+                                ),
+                                child: Text(
+                                  isExpired
+                                      ? '⚠️ Expired'
+                                      : (storage.planExpiresAt != null
+                                          ? storage.planName
+                                          : 'Free Tier'),
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.bold,
+                                    color: isExpired ? Colors.redAccent : primaryColor,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                           GestureDetector(
                             onTap: () {
-                              Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (_) => PurchaseStorageScreen(),
-                                ),
-                              );
+                              _showStorageDetailsSheet(context, storage);
                             },
-                            child: const Row(
+                            child: Row(
                               children: [
                                 Text(
                                   'View Details',
                                   style: TextStyle(
                                     fontSize: 13,
                                     fontWeight: FontWeight.w600,
-                                    color: Color(0xFF007DFF),
+                                    color: primaryColor,
                                   ),
                                 ),
-                                SizedBox(width: 4),
+                                const SizedBox(width: 4),
                                 Icon(
                                   Icons.chevron_right_rounded,
                                   size: 14,
-                                  color: Color(0xFF007DFF),
+                                  color: primaryColor,
                                 ),
                               ],
                             ),
@@ -1313,12 +1731,21 @@ class _HomeScreenState extends State<HomeScreen> {
                       Container(
                         padding: const EdgeInsets.all(16),
                         decoration: BoxDecoration(
-                          color: isDark ? const Color(0xFF0C1020).withOpacity(0.8) : Colors.white,
+                          color: isExpired
+                              ? (isDark ? const Color(0xFF1E0E12) : const Color(0xFFFFF5F5))
+                              : (isDark ? const Color(0xFF0C1020).withOpacity(0.8) : Colors.white),
                           borderRadius: BorderRadius.circular(20),
                           border: Border.all(
-                            color: isDark ? const Color(0xFF007DFF).withOpacity(0.15) : Colors.black12,
-                            width: 1.2,
+                            color: activeAccentColor.withOpacity(isDark ? 0.35 : 0.25),
+                            width: isExpired ? 1.5 : 1.2,
                           ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: activeAccentColor.withOpacity(isDark ? 0.12 : 0.06),
+                              blurRadius: 16,
+                              offset: const Offset(0, 4),
+                            ),
+                          ],
                         ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1330,53 +1757,175 @@ class _HomeScreenState extends State<HomeScreen> {
                                   height: 38,
                                   decoration: BoxDecoration(
                                     shape: BoxShape.circle,
-                                    color: const Color(0xFF007DFF).withOpacity(0.12),
+                                    color: activeAccentColor.withOpacity(0.15),
                                   ),
-                                  child: const Icon(
-                                    Icons.dns_rounded,
-                                    color: Color(0xFF007DFF),
-                                    size: 18,
+                                  child: Icon(
+                                    isExpired
+                                        ? Icons.warning_amber_rounded
+                                        : Icons.cloud_sync_rounded,
+                                    color: activeAccentColor,
+                                    size: 20,
                                   ),
                                 ),
                                 const SizedBox(width: 12),
-                                Text(
-                                  usedStorageStr,
-                                  style: TextStyle(
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.bold,
-                                    color: isDark ? Colors.white : Colors.black87,
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          Text(
+                                            usedStorageStr,
+                                            style: TextStyle(
+                                              fontSize: 15,
+                                              fontWeight: FontWeight.bold,
+                                              color: isExpired
+                                                  ? Colors.redAccent
+                                                  : (isDark ? Colors.white : Colors.black87),
+                                            ),
+                                          ),
+                                          Text(
+                                            ' / $maxStorageStr',
+                                            style: TextStyle(
+                                              fontSize: 13.5,
+                                              color: isDark ? Colors.white60 : Colors.black54,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        '$availableStorageStr Available (Free)',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w600,
+                                          color: isExpired
+                                              ? Colors.red.shade300
+                                              : (isDark ? Colors.greenAccent.shade400 : Colors.green.shade700),
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
-                                Text(
-                                  ' / $maxStorageStr Used',
-                                  style: TextStyle(
-                                    fontSize: 14,
-                                    color: isDark ? Colors.white60 : Colors.black54,
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                  decoration: BoxDecoration(
+                                    color: activeAccentColor.withOpacity(0.12),
+                                    borderRadius: BorderRadius.circular(10),
                                   ),
-                                ),
-                                const Spacer(),
-                                Text(
-                                  percentageText,
-                                  style: TextStyle(
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.bold,
-                                    color: isDark ? Colors.white60 : Colors.black54,
+                                  child: Text(
+                                    percentageText,
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.bold,
+                                      color: activeAccentColor,
+                                    ),
                                   ),
                                 ),
                               ],
                             ),
                             const SizedBox(height: 14),
                             SizedBox(
-                              height: 6,
+                              height: 7,
                               child: ClipRRect(
-                                borderRadius: BorderRadius.circular(3),
+                                borderRadius: BorderRadius.circular(4),
                                 child: LinearProgressIndicator(
                                   value: percentage,
                                   backgroundColor: isDark ? Colors.white10 : Colors.black12,
-                                  valueColor: const AlwaysStoppedAnimation<Color>(Color(0xFF007DFF)),
+                                  valueColor: AlwaysStoppedAnimation<Color>(activeAccentColor),
                                 ),
                               ),
                             ),
+
+                            // Expired Grace Period Warning Box
+                            if (isExpired) ...[
+                              const SizedBox(height: 14),
+                              Container(
+                                padding: const EdgeInsets.all(12),
+                                decoration: BoxDecoration(
+                                  color: Colors.red.withOpacity(isDark ? 0.18 : 0.08),
+                                  borderRadius: BorderRadius.circular(14),
+                                  border: Border.all(
+                                    color: Colors.redAccent.withOpacity(0.4),
+                                    width: 1,
+                                  ),
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        const Icon(
+                                          Icons.access_time_filled_rounded,
+                                          color: Colors.redAccent,
+                                          size: 16,
+                                        ),
+                                        const SizedBox(width: 6),
+                                        Expanded(
+                                          child: Text(
+                                            inGrace
+                                                ? 'Grace Period: ${storage.gracePeriodDaysRemaining} Days Left to Renew'
+                                                : 'Grace Period Ended — Quota Reset',
+                                            style: const TextStyle(
+                                              fontSize: 12.5,
+                                              fontWeight: FontWeight.bold,
+                                              color: Colors.redAccent,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 6),
+                                    Text(
+                                      'Your storage plan has expired. Please update payment or renew. If not updated within 1 month, extra files exceeding your free quota (${_formatBytes(storage.baseStorage, 0)}) will be permanently deleted.',
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        height: 1.35,
+                                        color: isDark ? Colors.white70 : Colors.black87,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 10),
+                                    ScaleTap(
+                                      onTap: () {
+                                        Navigator.push(
+                                          context,
+                                          MaterialPageRoute(
+                                            builder: (_) => const PurchaseStorageScreen(),
+                                          ),
+                                        );
+                                      },
+                                      child: Container(
+                                        width: double.infinity,
+                                        padding: const EdgeInsets.symmetric(vertical: 8),
+                                        decoration: BoxDecoration(
+                                          gradient: const LinearGradient(
+                                            colors: [Color(0xFFE53935), Color(0xFFFF5252)],
+                                          ),
+                                          borderRadius: BorderRadius.circular(10),
+                                          boxShadow: [
+                                            BoxShadow(
+                                              color: Colors.red.withOpacity(0.3),
+                                              blurRadius: 8,
+                                              offset: const Offset(0, 3),
+                                            ),
+                                          ],
+                                        ),
+                                        child: const Center(
+                                          child: Text(
+                                            'Renew Plan Now',
+                                            style: TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 13,
+                                              fontWeight: FontWeight.bold,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
                           ],
                         ),
                       ),
@@ -1390,7 +1939,8 @@ class _HomeScreenState extends State<HomeScreen> {
           // Important Dates Section (Today Only)
           SliverToBoxAdapter(
             child: StreamBuilder<List<ImportantDateModel>>(
-              stream: _firestoreService.getImportantDates(user.uid),
+              stream: _importantDatesStream ??
+                  _firestoreService.getImportantDates(user.uid),
               builder: (context, snapshot) {
                 if (!snapshot.hasData || snapshot.data!.isEmpty) {
                   return SizedBox.shrink();
@@ -1665,7 +2215,8 @@ class _HomeScreenState extends State<HomeScreen> {
           // Announcements Section
           SliverToBoxAdapter(
             child: StreamBuilder<List<AnnouncementModel>>(
-              stream: _firestoreService.getAnnouncements(),
+              stream: _announcementsStream ??
+                  _firestoreService.getAnnouncements(),
               builder: (context, snapshot) {
                 if (!snapshot.hasData || snapshot.data!.isEmpty) {
                   return const SizedBox.shrink();
@@ -1782,7 +2333,8 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ),
           StreamBuilder<List<CategoryModel>>(
-            stream: _firestoreService.getCategories(user.uid),
+            stream: _categoriesStream ??
+                _firestoreService.getCategories(user.uid),
             builder: (context, snapshot) {
               if (snapshot.connectionState == ConnectionState.waiting && !snapshot.hasData) {
                 return SliverToBoxAdapter(
@@ -1899,7 +2451,8 @@ class _HomeScreenState extends State<HomeScreen> {
                       // Stream counts
                       if (category.type == CategoryType.password) {
                         cardStreamBuilder = StreamBuilder<List<PasswordModel>>(
-                          stream: _firestoreService.getPasswords(user.uid),
+                          stream: _passwordsStream ??
+                              _firestoreService.getPasswords(user.uid),
                           builder: (context, countSnapshot) {
                             final count = countSnapshot.data?.length ?? 0;
                             return buildCategoryCard(count);
@@ -1907,7 +2460,8 @@ class _HomeScreenState extends State<HomeScreen> {
                         );
                       } else if (category.type == CategoryType.contact) {
                         cardStreamBuilder = StreamBuilder<List<ContactModel>>(
-                          stream: _firestoreService.getContacts(user.uid),
+                          stream: _contactsStream ??
+                              _firestoreService.getContacts(user.uid),
                           builder: (context, countSnapshot) {
                             final count = countSnapshot.data?.length ?? 0;
                             return buildCategoryCard(count);
@@ -1915,7 +2469,8 @@ class _HomeScreenState extends State<HomeScreen> {
                         );
                       } else {
                         cardStreamBuilder = StreamBuilder<List<FileModel>>(
-                          stream: _firestoreService.getFiles(user.uid),
+                          stream: _filesStream ??
+                              _firestoreService.getFiles(user.uid),
                           builder: (context, countSnapshot) {
                             final files = countSnapshot.data ?? [];
                             final count = files.where((f) => f.categoryId == category.id && !f.isDeleted).length;
@@ -1925,10 +2480,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         );
                       }
 
-                      return cardStreamBuilder
-                        .animate()
-                        .fadeIn(duration: 400.ms, delay: (50 * index).ms)
-                        .scale(begin: Offset(0.9, 0.9), end: Offset(1, 1), curve: Curves.easeOutBack);
+                      return cardStreamBuilder;
                     }, childCount: displayCategories.length),
                   ),
                 );
@@ -1948,7 +2500,8 @@ class _HomeScreenState extends State<HomeScreen> {
                       // Stream counts
                       if (category.type == CategoryType.password) {
                         rowStreamBuilder = StreamBuilder<List<PasswordModel>>(
-                          stream: _firestoreService.getPasswords(user.uid),
+                          stream: _passwordsStream ??
+                              _firestoreService.getPasswords(user.uid),
                           builder: (context, countSnapshot) {
                             final count = countSnapshot.data?.length ?? 0;
                             return buildListRow(count);
@@ -1956,7 +2509,8 @@ class _HomeScreenState extends State<HomeScreen> {
                         );
                       } else if (category.type == CategoryType.contact) {
                         rowStreamBuilder = StreamBuilder<List<ContactModel>>(
-                          stream: _firestoreService.getContacts(user.uid),
+                          stream: _contactsStream ??
+                              _firestoreService.getContacts(user.uid),
                           builder: (context, countSnapshot) {
                             final count = countSnapshot.data?.length ?? 0;
                             return buildListRow(count);
@@ -1964,7 +2518,8 @@ class _HomeScreenState extends State<HomeScreen> {
                         );
                       } else {
                         rowStreamBuilder = StreamBuilder<List<FileModel>>(
-                          stream: _firestoreService.getFiles(user.uid),
+                          stream: _filesStream ??
+                              _firestoreService.getFiles(user.uid),
                           builder: (context, countSnapshot) {
                             final files = countSnapshot.data ?? [];
                             final count = files.where((f) => f.categoryId == category.id && !f.isDeleted).length;
@@ -1974,10 +2529,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         );
                       }
 
-                      return rowStreamBuilder
-                        .animate()
-                        .fadeIn(duration: 400.ms, delay: (50 * index).ms)
-                        .slideX(begin: 0.1, end: 0, curve: Curves.easeOut);
+                      return rowStreamBuilder;
                     }, childCount: displayCategories.length),
                   ),
                 );
@@ -2005,7 +2557,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       _buildQuickActionItem(
                         icon: Icons.cloud_upload_rounded,
                         label: 'Upload Files',
-                        color: const Color(0xFF007DFF),
+                        color: Theme.of(context).colorScheme.primary,
                         onTap: () {
                           _triggerQuickUpload(context);
                         },
@@ -2276,7 +2828,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _buildSearchResults(dynamic user) {
     return StreamBuilder<List<dynamic>>(
-      stream: _combineSearchStreams(user.uid),
+      stream: _combinedSearchStream ?? _combineSearchStreams(user.uid),
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting && !snapshot.hasData) {
           return Center(
@@ -2438,6 +2990,7 @@ class _HomeScreenState extends State<HomeScreen> {
           width: 52,
           height: 52,
           fit: BoxFit.cover,
+          memCacheWidth: 200,
           placeholder: (_, _) => Container(
             width: 52,
             height: 52,
@@ -2589,7 +3142,7 @@ class _HomeScreenState extends State<HomeScreen> {
           style: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87), fontSize: 14, fontWeight: FontWeight.w600),
         ),
         subtitle: Text(
-          password.username ?? '',
+          password.username,
           style: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white54 : Colors.black45), fontSize: 11),
         ),
         trailing: Icon(Icons.chevron_right_rounded, color: (Theme.of(context).brightness == Brightness.dark ? Colors.white30 : Colors.black26)),
@@ -2633,423 +3186,6 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  // ── Activity filter chips ─────────────────────────────────────────────────
-  static const List<Map<String, dynamic>> _activityFilters = [
-    {'label': 'All',       'icon': Icons.apps_rounded},
-    {'label': 'Images',    'icon': Icons.image_rounded},
-    {'label': 'Videos',    'icon': Icons.videocam_rounded},
-    {'label': 'Music',     'icon': Icons.music_note_rounded},
-    {'label': 'Documents', 'icon': Icons.description_rounded},
-  ];
-
-  static const Map<String, Color> _filterGlowMap = {
-    'All':       Color(0xFF7C3AED),
-    'Images':    Color(0xFF2196F3),
-    'Videos':    Color(0xFF6366F1),
-    'Music':     Color(0xFFD946EF),
-    'Documents': Color(0xFF10B981),
-  };
-
-  // ── Group files by date section ───────────────────────────────────────────
-  Map<String, List<FileModel>> _groupFilesByDate(List<FileModel> files) {
-    final now = DateTime.now();
-    final todayStart    = DateTime(now.year, now.month, now.day);
-    final yesterdayStart = todayStart.subtract(const Duration(days: 1));
-    final weekStart      = todayStart.subtract(const Duration(days: 6));
-
-    final groups = <String, List<FileModel>>{
-      'Today': [],
-      'Yesterday': [],
-      'This Week': [],
-      'Older': [],
-    };
-
-    for (final f in files) {
-      final d = f.dateAdded;
-      if (!d.isBefore(todayStart)) {
-        groups['Today']!.add(f);
-      } else if (!d.isBefore(yesterdayStart)) {
-        groups['Yesterday']!.add(f);
-      } else if (!d.isBefore(weekStart)) {
-        groups['This Week']!.add(f);
-      } else {
-        groups['Older']!.add(f);
-      }
-    }
-
-    // Remove empty sections
-    groups.removeWhere((_, v) => v.isEmpty);
-    return groups;
-  }
-
-  Widget _buildActivityBody(dynamic user) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final accentColor = _filterGlowMap[_selectedActivityFilter] ?? const Color(0xFF7C3AED);
-
-    return SafeArea(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // ── Header ──────────────────────────────────────────────────────
-          Padding(
-            padding: const EdgeInsets.fromLTRB(22, 24, 22, 2),
-            child: Row(
-              children: [
-                ShaderMask(
-                  shaderCallback: (bounds) => LinearGradient(
-                    colors: [accentColor, accentColor.withValues(alpha: 0.75)],
-                  ).createShader(bounds),
-                  child: const Text(
-                    'Recent Activity',
-                    style: TextStyle(
-                      fontSize: 26,
-                      fontWeight: FontWeight.w800,
-                      color: Colors.white,
-                      letterSpacing: -0.8,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                _PulseDot(color: accentColor),
-              ],
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(22, 0, 22, 14),
-            child: Text(
-              'Your recent uploads & saves',
-              style: TextStyle(
-                fontSize: 12.5,
-                color: isDark ? Colors.white38 : Colors.black38,
-                letterSpacing: 0.2,
-              ),
-            ),
-          ),
-
-          // ── Filter Chips ─────────────────────────────────────────────────
-          SizedBox(
-            height: 40,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 18),
-              itemCount: _activityFilters.length,
-              separatorBuilder: (_, __) => const SizedBox(width: 8),
-              itemBuilder: (context, i) {
-                final filter = _activityFilters[i];
-                final label = filter['label'] as String;
-                final icon  = filter['icon']  as IconData;
-                final isSelected = _selectedActivityFilter == label;
-                final chipColor  = _filterGlowMap[label] ?? const Color(0xFF7C3AED);
-
-                return GestureDetector(
-                  onTap: () => setState(() => _selectedActivityFilter = label),
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 250),
-                    curve: Curves.easeInOut,
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-                    decoration: BoxDecoration(
-                      gradient: isSelected
-                          ? LinearGradient(
-                              colors: [chipColor, chipColor.withValues(alpha: 0.65)],
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                            )
-                          : null,
-                      color: isSelected
-                          ? null
-                          : (isDark
-                              ? Colors.white.withValues(alpha: 0.07)
-                              : Colors.black.withValues(alpha: 0.05)),
-                      borderRadius: BorderRadius.circular(30),
-                      border: Border.all(
-                        color: isSelected
-                            ? chipColor.withValues(alpha: 0.0)
-                            : (isDark
-                                ? Colors.white.withValues(alpha: 0.12)
-                                : Colors.black.withValues(alpha: 0.10)),
-                        width: 1,
-                      ),
-                      boxShadow: isSelected
-                          ? [
-                              BoxShadow(
-                                color: chipColor.withValues(alpha: 0.40),
-                                blurRadius: 12,
-                                offset: const Offset(0, 4),
-                              ),
-                            ]
-                          : null,
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          icon,
-                          size: 14,
-                          color: isSelected
-                              ? Colors.white
-                              : (isDark ? Colors.white54 : Colors.black45),
-                        ),
-                        const SizedBox(width: 5),
-                        Text(
-                          label,
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                            color: isSelected
-                                ? Colors.white
-                                : (isDark ? Colors.white54 : Colors.black45),
-                            letterSpacing: 0.2,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                );
-              },
-            ),
-          ),
-          const SizedBox(height: 14),
-
-          // ── Timeline List ────────────────────────────────────────────────
-          Expanded(
-            child: StreamBuilder<List<FileModel>>(
-              stream: _firestoreService.getFiles(user.uid),
-              builder: (context, snapshot) {
-                if (snapshot.connectionState == ConnectionState.waiting &&
-                    !snapshot.hasData) {
-                  return Center(
-                    child: CircularProgressIndicator(
-                      color: accentColor,
-                      strokeWidth: 2.5,
-                    ),
-                  );
-                }
-
-                var files = (snapshot.data ?? [])
-                    .where((f) => !f.isDeleted && !f.isHidden)
-                    .toList();
-
-                // Apply filter
-                if (_selectedActivityFilter != 'All') {
-                  files = files.where((f) {
-                    switch (_selectedActivityFilter) {
-                      case 'Images':    return f.type == FileType.image;
-                      case 'Videos':    return f.type == FileType.video;
-                      case 'Music':     return f.type == FileType.music;
-                      case 'Documents': return f.type == FileType.document;
-                      default:          return true;
-                    }
-                  }).toList();
-                }
-
-                files = files.take(40).toList();
-
-                if (files.isEmpty) {
-                  return Center(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(
-                          width: 86,
-                          height: 86,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            gradient: LinearGradient(
-                              colors: [accentColor, accentColor.withValues(alpha: 0.55)],
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                            ),
-                            boxShadow: [
-                              BoxShadow(
-                                color: accentColor.withValues(alpha: 0.35),
-                                blurRadius: 28,
-                                offset: const Offset(0, 10),
-                              ),
-                            ],
-                          ),
-                          child: const Icon(Icons.history_rounded,
-                              color: Colors.white, size: 38),
-                        ),
-                        const SizedBox(height: 22),
-                        Text(
-                          'No activity yet',
-                          style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w700,
-                            color: isDark ? Colors.white70 : Colors.black54,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          _selectedActivityFilter == 'All'
-                              ? 'Your recent uploads will appear here.'
-                              : 'No ${_selectedActivityFilter.toLowerCase()} found.',
-                          style: TextStyle(
-                            fontSize: 13,
-                            color: isDark ? Colors.white38 : Colors.black38,
-                          ),
-                        ),
-                      ],
-                    ),
-                  );
-                }
-
-                final groups = _groupFilesByDate(files);
-                final groupKeys = groups.keys.toList();
-
-                // Build a flat list of (header | tile) items
-                final items = <_ActivityItem>[];
-                for (final key in groupKeys) {
-                  items.add(_ActivityItem(isHeader: true, headerTitle: key));
-                  for (final f in groups[key]!) {
-                    items.add(_ActivityItem(isHeader: false, file: f));
-                  }
-                }
-
-                return ListView.builder(
-                  physics: const BouncingScrollPhysics(),
-                  padding: const EdgeInsets.fromLTRB(18, 0, 18, 110),
-                  itemCount: items.length,
-                  itemBuilder: (context, index) {
-                    final item = items[index];
-                    if (item.isHeader) {
-                      return _buildActivityGroupHeader(
-                          item.headerTitle!, isDark, accentColor);
-                    }
-                    return _buildActivityTile(item.file!, index);
-                  },
-                );
-              },
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildActivityGroupHeader(
-      String title, bool isDark, Color accentColor) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 18, 0, 10),
-      child: Row(
-        children: [
-          Container(
-            width: 4,
-            height: 18,
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: [accentColor, accentColor.withValues(alpha: 0.3)],
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-              ),
-              borderRadius: BorderRadius.circular(4),
-            ),
-          ),
-          const SizedBox(width: 10),
-          Text(
-            title,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 0.8,
-              color: accentColor,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildActivityTile(FileModel file, int index) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final now = DateTime.now();
-    final difference = now.difference(file.dateAdded);
-    String timeAgo;
-    if (difference.inDays > 0) {
-      timeAgo = '${difference.inDays}d ago';
-    } else if (difference.inHours > 0) {
-      timeAgo = '${difference.inHours}h ago';
-    } else if (difference.inMinutes > 0) {
-      timeAgo = '${difference.inMinutes}m ago';
-    } else {
-      timeAgo = 'Just now';
-    }
-
-    // Per-type palette
-    final Color topColor;
-    final Color midColor;
-    final Color bottomColor;
-    final Color glowColor;
-    final IconData typeIcon;
-    final String typeLabel;
-
-    switch (file.type) {
-      case FileType.image:
-        topColor    = const Color(0xFF64B5F6);
-        midColor    = const Color(0xFF1976D2);
-        bottomColor = const Color(0xFF0D47A1);
-        glowColor   = const Color(0xFF2196F3);
-        typeIcon    = Icons.image_rounded;
-        typeLabel   = 'Image';
-        break;
-      case FileType.video:
-        topColor    = const Color(0xFFA5B4FC);
-        midColor    = const Color(0xFF4338CA);
-        bottomColor = const Color(0xFF1E1B4B);
-        glowColor   = const Color(0xFF6366F1);
-        typeIcon    = Icons.videocam_rounded;
-        typeLabel   = 'Video';
-        break;
-      case FileType.music:
-        topColor    = const Color(0xFFF0ABFC);
-        midColor    = const Color(0xFFC026D3);
-        bottomColor = const Color(0xFF701A75);
-        glowColor   = const Color(0xFFD946EF);
-        typeIcon    = Icons.music_note_rounded;
-        typeLabel   = 'Audio';
-        break;
-      case FileType.document:
-        topColor    = const Color(0xFF6EE7B7);
-        midColor    = const Color(0xFF059669);
-        bottomColor = const Color(0xFF064E3B);
-        glowColor   = const Color(0xFF10B981);
-        typeIcon    = Icons.insert_drive_file_rounded;
-        typeLabel   = 'Document';
-        break;
-    }
-
-    // Resolve media thumbnail
-    final String? mediaUrl = file.downloadUrl ?? (file.path.startsWith('http') ? file.path : null);
-    final isImage = file.type == FileType.image;
-    final isVideo = file.type == FileType.video;
-
-    return ScaleTap(
-      scaleMinValue: 0.97,
-      onTap: () => _openFile(file),
-      child: _ActivityPremiumCard(
-        isDark: isDark,
-        topColor: topColor,
-        midColor: midColor,
-        bottomColor: bottomColor,
-        glowColor: glowColor,
-        typeIcon: typeIcon,
-        typeLabel: typeLabel,
-        fileName: file.name,
-        fileSize: file.size,
-        timeAgo: timeAgo,
-        mediaUrl: isImage || isVideo ? mediaUrl : null,
-        isImage: isImage,
-        isVideo: isVideo,
-        filePath: file.path,
-      ).animate().fadeIn(delay: Duration(milliseconds: index * 30)).slideY(
-            begin: 0.06,
-            end: 0,
-            curve: Curves.easeOut,
-            duration: 280.ms,
-          ),
-    );
-  }
-
   Widget _buildBottomNavigationBar() {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final bottomPadding = MediaQuery.of(context).padding.bottom;
@@ -3068,25 +3204,21 @@ class _HomeScreenState extends State<HomeScreen> {
           child: Container(
             height: 64,
             decoration: BoxDecoration(
-              color: isDark
-                  ? const Color(0xFF0A0A14).withOpacity(0.82)
-                  : const Color(0xFFEEF0FF).withOpacity(0.88),
+              color: Theme.of(context).cardColor.withOpacity(isDark ? 0.88 : 0.92),
               borderRadius: BorderRadius.circular(32),
               border: Border.all(
-                color: isDark
-                    ? const Color(0xFF007DFF).withOpacity(0.30)
-                    : const Color(0xFF007DFF).withOpacity(0.18),
+                color: Theme.of(context).colorScheme.primary.withOpacity(isDark ? 0.30 : 0.18),
                 width: 1.2,
               ),
               boxShadow: [
                 BoxShadow(
-                  color: const Color(0xFF007DFF).withOpacity(0.22),
+                  color: Theme.of(context).colorScheme.primary.withOpacity(0.18),
                   blurRadius: 28,
                   spreadRadius: -2,
                   offset: const Offset(0, 8),
                 ),
                 BoxShadow(
-                  color: Colors.black.withOpacity(0.30),
+                  color: Colors.black.withOpacity(isDark ? 0.30 : 0.08),
                   blurRadius: 16,
                   offset: const Offset(0, 4),
                 ),
@@ -3107,23 +3239,28 @@ class _HomeScreenState extends State<HomeScreen> {
                       height: 46,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        gradient: const LinearGradient(
-                          colors: [Color(0xFF007DFF), Color(0xFF0055FF)],
+                        gradient: LinearGradient(
+                          colors: [
+                            Theme.of(context).colorScheme.primary,
+                            Theme.of(context).colorScheme.secondary,
+                          ],
                           begin: Alignment.topLeft,
                           end: Alignment.bottomRight,
                         ),
                         boxShadow: [
                           BoxShadow(
-                            color: const Color(0xFF007DFF).withOpacity(0.60),
+                            color: Theme.of(context).colorScheme.primary.withOpacity(0.50),
                             blurRadius: 18,
                             spreadRadius: 1,
                             offset: const Offset(0, 3),
                           ),
                         ],
                       ),
-                      child: const Icon(
+                      child: Icon(
                         Icons.add_rounded,
-                        color: Colors.white,
+                        color: AppTheme.isCuteTheme(AppTheme.themeNotifier.value)
+                            ? const Color(0xFF13151B)
+                            : Colors.white,
                         size: 26,
                       ),
                     ),
@@ -3146,11 +3283,13 @@ class _HomeScreenState extends State<HomeScreen> {
   }) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final isSelected = _currentTab == index;
+    final primaryColor = Theme.of(context).colorScheme.primary;
+    final secondaryColor = Theme.of(context).colorScheme.secondary;
 
     final Widget baseIconWidget = isSelected
         ? ShaderMask(
-            shaderCallback: (bounds) => const LinearGradient(
-              colors: [Color(0xFF38BDF8), Color(0xFF007DFF)],
+            shaderCallback: (bounds) => LinearGradient(
+              colors: [primaryColor, secondaryColor],
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
             ).createShader(bounds),
@@ -3167,9 +3306,11 @@ class _HomeScreenState extends State<HomeScreen> {
     Widget iconWidget = baseIconWidget;
 
     // Add notification red dot for Alerts (index == 2) only when there are unread notifications
-    if (index == 2) {
+    final currentUid = _authService.currentUser?.uid;
+    if (index == 2 && currentUid != null && currentUid.isNotEmpty) {
       iconWidget = StreamBuilder<List<NotificationModel>>(
-        stream: _firestoreService.getNotifications(_authService.currentUser?.uid ?? ''),
+        stream: _notificationsStream ??
+            _firestoreService.getNotifications(currentUid),
         builder: (context, notifSnap) {
           final hasUnread = notifSnap.hasData &&
               notifSnap.data!.any((n) => !n.isRead);
@@ -3211,12 +3352,12 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
         decoration: BoxDecoration(
           color: isSelected
-              ? const Color(0xFF007DFF).withOpacity(isDark ? 0.22 : 0.13)
+              ? primaryColor.withOpacity(isDark ? 0.22 : 0.14)
               : Colors.transparent,
           borderRadius: BorderRadius.circular(30),
           border: isSelected
               ? Border.all(
-                  color: const Color(0xFF007DFF).withOpacity(0.35),
+                  color: primaryColor.withOpacity(0.40),
                   width: 1.0,
                 )
               : null,
@@ -3228,8 +3369,8 @@ class _HomeScreenState extends State<HomeScreen> {
                   iconWidget,
                   const SizedBox(width: 6),
                   ShaderMask(
-                    shaderCallback: (bounds) => const LinearGradient(
-                      colors: [Color(0xFF38BDF8), Color(0xFF007DFF)],
+                    shaderCallback: (bounds) => LinearGradient(
+                      colors: [primaryColor, secondaryColor],
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
                     ).createShader(bounds),
@@ -3426,6 +3567,7 @@ class _HomeScreenState extends State<HomeScreen> {
         child: CircularProgressIndicator(),
       );
     }
+    _initStreamsForUser(user.uid);
 
     Widget body;
     switch (_currentTab) {
@@ -3461,12 +3603,6 @@ class _HomeScreenState extends State<HomeScreen> {
               ],
             ),
     );
-  }
-
-  String _formatDuration(Duration duration) {
-    if (duration.inDays > 0) return '${duration.inDays}d';
-    if (duration.inHours > 0) return '${duration.inHours}h';
-    return '${duration.inMinutes}m';
   }
 
   Widget _buildAnnouncementCard(AnnouncementModel announcement) {
@@ -3715,7 +3851,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ],
       ),
-    ).animate().fadeIn(duration: 400.ms).slideY(begin: 0.15, end: 0);
+    );
   }
 
   // ── Quick Actions Handlers ────────────────────────────────────────────────
@@ -3736,76 +3872,134 @@ class _HomeScreenState extends State<HomeScreen> {
       showModalBottomSheet(
         context: context,
         backgroundColor: Colors.transparent,
+        isScrollControlled: true,
         builder: (context) {
           final isDark = Theme.of(context).brightness == Brightness.dark;
           return Container(
             decoration: BoxDecoration(
-              color: isDark ? const Color(0xFF0C1020) : Colors.white,
+              color: Theme.of(context).cardColor,
               borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
               border: Border.all(
-                color: isDark ? Colors.white.withOpacity(0.05) : Colors.black12,
+                color: isDark ? Colors.white.withValues(alpha: 0.05) : Colors.black12,
               ),
             ),
             padding: EdgeInsets.fromLTRB(
               20,
-              24,
+              16,
               20,
-              MediaQuery.of(context).padding.bottom + 24,
+              MediaQuery.of(context).padding.bottom + 20,
             ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: isDark ? Colors.white24 : Colors.black12,
-                    borderRadius: BorderRadius.circular(2),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.of(context).size.height * 0.75,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: isDark ? Colors.white24 : Colors.black12,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
                   ),
-                ),
-                const SizedBox(height: 20),
-                Text(
-                  'Select Category for Upload',
-                  style: TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.bold,
-                    color: isDark ? Colors.white : Colors.black87,
+                  const SizedBox(height: 18),
+                  Text(
+                    'Select Category for Upload',
+                    style: TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.bold,
+                      color: isDark ? Colors.white : Colors.black87,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 16),
-                ListView.separated(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  itemCount: uploadCategories.length,
-                  separatorBuilder: (_, __) => const SizedBox(height: 10),
-                  itemBuilder: (context, idx) {
-                    final cat = uploadCategories[idx];
-                    return ListTile(
-                      leading: Icon(cat.icon, color: const Color(0xFF007DFF)),
-                      title: Text(
-                        cat.title,
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          color: isDark ? Colors.white : Colors.black87,
-                        ),
-                      ),
-                      subtitle: Text(cat.subtitle),
-                      onTap: () {
-                        Navigator.pop(context);
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (context) => CategoryDetailScreen(
-                              category: cat,
-                              autoTriggerUpload: true,
+                  const SizedBox(height: 16),
+                  Flexible(
+                    child: ListView.separated(
+                      shrinkWrap: true,
+                      physics: const BouncingScrollPhysics(),
+                      itemCount: uploadCategories.length,
+                      separatorBuilder: (_, _) => const SizedBox(height: 10),
+                      itemBuilder: (context, idx) {
+                        final cat = uploadCategories[idx];
+                        return Material(
+                          color: Colors.transparent,
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(16),
+                            onTap: () {
+                              Navigator.pop(context);
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (context) => CategoryDetailScreen(
+                                    category: cat,
+                                    autoTriggerUpload: true,
+                                  ),
+                                ),
+                              );
+                            },
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                              decoration: BoxDecoration(
+                                color: (isDark ? Colors.white : Colors.black).withValues(alpha: 0.04),
+                                borderRadius: BorderRadius.circular(16),
+                                border: Border.all(
+                                  color: (isDark ? Colors.white : Colors.black).withValues(alpha: 0.06),
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  Container(
+                                    padding: const EdgeInsets.all(10),
+                                    decoration: BoxDecoration(
+                                      color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.15),
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                    child: Icon(
+                                      cat.icon,
+                                      color: Theme.of(context).colorScheme.primary,
+                                      size: 22,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 14),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          cat.title,
+                                          style: TextStyle(
+                                            fontWeight: FontWeight.bold,
+                                            fontSize: 15,
+                                            color: isDark ? Colors.white : Colors.black87,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          cat.subtitle,
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            color: isDark ? Colors.white60 : Colors.black54,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  Icon(
+                                    Icons.arrow_forward_ios_rounded,
+                                    size: 14,
+                                    color: isDark ? Colors.white38 : Colors.black38,
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
                         );
                       },
-                    );
-                  },
-                ),
-              ],
+                    ),
+                  ),
+                ],
+              ),
             ),
           );
         },
@@ -3845,7 +4039,7 @@ class _HomeScreenState extends State<HomeScreen> {
       showDialog(
         context: context,
         builder: (context) => AlertDialog(
-          backgroundColor: Theme.of(context).brightness == Brightness.dark ? const Color(0xFF0C1020) : Colors.white,
+          backgroundColor: Theme.of(context).cardColor,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
           title: const Text('App Lock Not Enabled'),
           content: const Text('Please enable App Lock in Settings to lock your vault.'),
@@ -3893,7 +4087,7 @@ class _HomeScreenState extends State<HomeScreen> {
             width: 56,
             height: 56,
             decoration: BoxDecoration(
-              color: isDark ? const Color(0xFF0C1020) : Colors.white,
+              color: Theme.of(context).cardColor,
               borderRadius: BorderRadius.circular(16),
               border: Border.all(
                 color: isDark ? color.withOpacity(0.15) : Colors.black.withOpacity(0.06),
@@ -3984,8 +4178,11 @@ class _SecurityScanDialogState extends State<_SecurityScanDialog> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final isDone = _step == 4;
 
+    final isCute = AppTheme.isCuteTheme(AppTheme.themeNotifier.value);
+    final buttonTextColor = isCute ? const Color(0xFF13151B) : Colors.white;
+
     return AlertDialog(
-      backgroundColor: isDark ? const Color(0xFF0C1020) : Colors.white,
+      backgroundColor: Theme.of(context).cardColor,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
       content: Column(
         mainAxisSize: MainAxisSize.min,
@@ -4036,542 +4233,13 @@ class _SecurityScanDialogState extends State<_SecurityScanDialog> {
             ElevatedButton(
               onPressed: () => Navigator.pop(context),
               style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF007DFF),
-                foregroundColor: Colors.white,
+                backgroundColor: Theme.of(context).colorScheme.primary,
+                foregroundColor: buttonTextColor,
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
               ),
               child: const Text('Close'),
             ),
         ],
-      ),
-    );
-  }
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Activity item model (header or file tile)
-// ─────────────────────────────────────────────────────────────────────────────
-class _ActivityItem {
-  final bool isHeader;
-  final String? headerTitle;
-  final FileModel? file;
-  const _ActivityItem({required this.isHeader, this.headerTitle, this.file});
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Premium Activity Card
-// ─────────────────────────────────────────────────────────────────────────────
-class _ActivityPremiumCard extends StatelessWidget {
-  final bool isDark;
-  final Color topColor;
-  final Color midColor;
-  final Color bottomColor;
-  final Color glowColor;
-  final IconData typeIcon;
-  final String typeLabel;
-  final String fileName;
-  final String fileSize;
-  final String timeAgo;
-  final String? mediaUrl;
-  final bool isImage;
-  final bool isVideo;
-  final String filePath;
-
-  const _ActivityPremiumCard({
-    required this.isDark,
-    required this.topColor,
-    required this.midColor,
-    required this.bottomColor,
-    required this.glowColor,
-    required this.typeIcon,
-    required this.typeLabel,
-    required this.fileName,
-    required this.fileSize,
-    required this.timeAgo,
-    this.mediaUrl,
-    required this.isImage,
-    required this.isVideo,
-    required this.filePath,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 14),
-      height: 92,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(24),
-        boxShadow: [
-          // Deep colored glow
-          BoxShadow(
-            color: glowColor.withValues(alpha: isDark ? 0.30 : 0.18),
-            blurRadius: 28,
-            spreadRadius: -5,
-            offset: const Offset(0, 12),
-          ),
-          // Ambient lift shadow
-          BoxShadow(
-            color: Colors.black.withValues(alpha: isDark ? 0.45 : 0.08),
-            blurRadius: 14,
-            offset: const Offset(0, 4),
-          ),
-          // Inner top highlight (light mode only)
-          if (!isDark)
-            BoxShadow(
-              color: Colors.white.withValues(alpha: 0.90),
-              blurRadius: 0,
-              spreadRadius: -1,
-              offset: const Offset(0, -1),
-            ),
-        ],
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(24),
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            // ── Base card background ─────────────────────────────────────
-            Container(
-              decoration: BoxDecoration(
-                color: isDark
-                    ? const Color(0xFF0C0C1E)
-                    : Colors.white,
-                borderRadius: BorderRadius.circular(24),
-                border: Border.all(
-                  color: glowColor.withValues(alpha: isDark ? 0.22 : 0.12),
-                  width: 1.2,
-                ),
-              ),
-            ),
-
-            // ── Colored art panel (LEFT) ─────────────────────────────────
-            Positioned(
-              top: 0, left: 0, bottom: 0,
-              width: 86,
-              child: Stack(
-                clipBehavior: Clip.hardEdge,
-                children: [
-                  // Gradient background
-                  Container(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        colors: [topColor, midColor, bottomColor],
-                        stops: const [0.0, 0.45, 1.0],
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                      ),
-                    ),
-                  ),
-                  // Decorative circle top-right
-                  Positioned(
-                    top: -18, right: -12,
-                    child: Container(
-                      width: 58,
-                      height: 58,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: Colors.white.withValues(alpha: 0.10),
-                      ),
-                    ),
-                  ),
-                  // Decorative circle bottom-left
-                  Positioned(
-                    bottom: -16, left: -10,
-                    child: Container(
-                      width: 48,
-                      height: 48,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: Colors.white.withValues(alpha: 0.07),
-                      ),
-                    ),
-                  ),
-                  // Gloss top-left shine
-                  Positioned(
-                    top: 0, left: 0, right: 0,
-                    child: Container(
-                      height: 50,
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                          colors: [
-                            Colors.white.withValues(alpha: 0.22),
-                            Colors.white.withValues(alpha: 0.0),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                  // Content: thumbnail or icon
-                  Center(child: _buildPanelContent()),
-                ],
-              ),
-            ),
-
-            // ── Soft gradient fade from panel to content ─────────────────
-            Positioned(
-              top: 0, bottom: 0,
-              left: 78,
-              width: 22,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [
-                      bottomColor.withValues(alpha: isDark ? 0.55 : 0.35),
-                      bottomColor.withValues(alpha: 0.0),
-                    ],
-                    begin: Alignment.centerLeft,
-                    end: Alignment.centerRight,
-                  ),
-                ),
-              ),
-            ),
-
-            // ── Content section (RIGHT) ──────────────────────────────────
-            Positioned(
-              left: 96, top: 0, right: 0, bottom: 0,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(0, 11, 14, 11),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    // ── Row 1: type badge + time ──────────────────────────
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        // Type badge pill
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 9, vertical: 3.5),
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              colors: [
-                                glowColor.withValues(alpha: isDark ? 0.28 : 0.14),
-                                glowColor.withValues(alpha: isDark ? 0.14 : 0.06),
-                              ],
-                            ),
-                            borderRadius: BorderRadius.circular(20),
-                            border: Border.all(
-                              color: glowColor.withValues(alpha: isDark ? 0.35 : 0.22),
-                              width: 0.9,
-                            ),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(typeIcon, size: 9, color: glowColor),
-                              const SizedBox(width: 4),
-                              Text(
-                                typeLabel.toUpperCase(),
-                                style: TextStyle(
-                                  fontSize: 9,
-                                  fontWeight: FontWeight.w800,
-                                  color: glowColor,
-                                  letterSpacing: 0.8,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        // Time ago
-                        Row(
-                          children: [
-                            Icon(
-                              Icons.access_time_rounded,
-                              size: 10,
-                              color: isDark
-                                  ? Colors.white.withValues(alpha: 0.30)
-                                  : Colors.black.withValues(alpha: 0.25),
-                            ),
-                            const SizedBox(width: 3),
-                            Text(
-                              timeAgo,
-                              style: TextStyle(
-                                fontSize: 10,
-                                fontWeight: FontWeight.w500,
-                                color: isDark
-                                    ? Colors.white.withValues(alpha: 0.30)
-                                    : Colors.black.withValues(alpha: 0.25),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-
-                    // ── Row 2: file name ──────────────────────────────────
-                    Text(
-                      fileName,
-                      style: TextStyle(
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.w700,
-                        color: isDark ? Colors.white : Colors.black87,
-                        letterSpacing: -0.4,
-                        height: 1.15,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-
-                    // ── Row 3: action + size + chevron ────────────────────
-                    Row(
-                      children: [
-                        // Colored "Saved" label
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 8, vertical: 2.5),
-                          decoration: BoxDecoration(
-                            color: glowColor.withValues(alpha: isDark ? 0.18 : 0.10),
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                Icons.cloud_done_rounded,
-                                size: 10,
-                                color: glowColor,
-                              ),
-                              const SizedBox(width: 3),
-                              Text(
-                                'Saved',
-                                style: TextStyle(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w700,
-                                  color: glowColor,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        // Dot separator
-                        Container(
-                          width: 3,
-                          height: 3,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: isDark
-                                ? Colors.white.withValues(alpha: 0.22)
-                                : Colors.black.withValues(alpha: 0.18),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        // File size
-                        Text(
-                          fileSize,
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w500,
-                            color: isDark
-                                ? Colors.white.withValues(alpha: 0.38)
-                                : Colors.black.withValues(alpha: 0.33),
-                          ),
-                        ),
-                        const Spacer(),
-                        // Chevron
-                        Container(
-                          width: 22,
-                          height: 22,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: glowColor.withValues(alpha: isDark ? 0.14 : 0.08),
-                          ),
-                          child: Icon(
-                            Icons.chevron_right_rounded,
-                            size: 15,
-                            color: glowColor.withValues(alpha: 0.70),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ),
-
-            // ── Bottom accent line ───────────────────────────────────────
-            Positioned(
-              bottom: 0, left: 0, right: 0,
-              child: Container(
-                height: 2.5,
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [
-                      glowColor.withValues(alpha: 0.0),
-                      glowColor.withValues(alpha: isDark ? 0.45 : 0.25),
-                      glowColor.withValues(alpha: 0.0),
-                    ],
-                    stops: const [0.0, 0.5, 1.0],
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  /// Content rendered inside the colored left art panel.
-  Widget _buildPanelContent() {
-    // Full-bleed image thumbnail
-    if (isImage && mediaUrl != null && mediaUrl!.isNotEmpty) {
-      return SizedBox.expand(
-        child: CachedNetworkImage(
-          imageUrl: mediaUrl!,
-          fit: BoxFit.cover,
-          placeholder: (_, __) => _panelIcon(),
-          errorWidget: (_, __, ___) => _panelIcon(),
-        ),
-      );
-    }
-
-    // Full-bleed video thumbnail with play overlay
-    if (isVideo && mediaUrl != null && mediaUrl!.isNotEmpty) {
-      return FutureBuilder<String?>(
-        future: VideoThumbnailService.instance.getThumbnail(
-          url: mediaUrl!,
-          cacheKey: filePath,
-        ),
-        builder: (context, snap) {
-          return Stack(
-            alignment: Alignment.center,
-            fit: StackFit.expand,
-            children: [
-              if (snap.hasData && snap.data != null)
-                Image.file(
-                  File(snap.data!),
-                  fit: BoxFit.cover,
-                )
-              else
-                _panelIcon(),
-              // Play button overlay
-              Container(
-                width: 30,
-                height: 30,
-                decoration: BoxDecoration(
-                  color: Colors.black.withValues(alpha: 0.55),
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.65),
-                    width: 1.5,
-                  ),
-                ),
-                child: const Icon(Icons.play_arrow_rounded,
-                    color: Colors.white, size: 17),
-              ),
-            ],
-          );
-        },
-      );
-    }
-
-    // Centered icon with glow ring
-    return _panelIcon();
-  }
-
-  /// Centered icon widget with white glow ring for the art panel.
-  Widget _panelIcon() {
-    return Center(
-      child: Container(
-        width: 48,
-        height: 48,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: Colors.white.withValues(alpha: 0.15),
-          border: Border.all(
-            color: Colors.white.withValues(alpha: 0.30),
-            width: 1.5,
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.white.withValues(alpha: 0.12),
-              blurRadius: 12,
-              spreadRadius: 4,
-            ),
-          ],
-        ),
-        child: Icon(
-          typeIcon,
-          color: Colors.white,
-          size: 24,
-          shadows: [
-            Shadow(
-              color: Colors.black.withValues(alpha: 0.30),
-              offset: const Offset(0, 2),
-              blurRadius: 6,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Animated Live Pulse Dot
-// ─────────────────────────────────────────────────────────────────────────────
-class _PulseDot extends StatefulWidget {
-  final Color color;
-  const _PulseDot({required this.color});
-
-  @override
-  State<_PulseDot> createState() => _PulseDotState();
-}
-
-class _PulseDotState extends State<_PulseDot>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _ctrl;
-  late final Animation<double> _scale;
-  late final Animation<double> _opacity;
-
-  @override
-  void initState() {
-    super.initState();
-    _ctrl = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1200),
-    )..repeat(reverse: true);
-    _scale = Tween<double>(begin: 0.7, end: 1.3)
-        .animate(CurvedAnimation(parent: _ctrl, curve: Curves.easeInOut));
-    _opacity = Tween<double>(begin: 0.4, end: 1.0)
-        .animate(CurvedAnimation(parent: _ctrl, curve: Curves.easeInOut));
-  }
-
-  @override
-  void dispose() {
-    _ctrl.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: _ctrl,
-      builder: (_, __) => Transform.scale(
-        scale: _scale.value,
-        child: Opacity(
-          opacity: _opacity.value,
-          child: Container(
-            width: 9,
-            height: 9,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: widget.color,
-              boxShadow: [
-                BoxShadow(
-                  color: widget.color.withValues(alpha: 0.65),
-                  blurRadius: 8,
-                  spreadRadius: 2,
-                ),
-              ],
-            ),
-          ),
-        ),
       ),
     );
   }

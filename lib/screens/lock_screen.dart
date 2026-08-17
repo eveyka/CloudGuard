@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:personalcloud/utils/app_theme.dart';
 import 'package:personalcloud/widgets/enhanced_dialogs.dart';
 import 'package:personalcloud/services/lock_service.dart';
 import 'package:flutter_animate/flutter_animate.dart';
@@ -83,50 +84,60 @@ class _LockScreenState extends State<LockScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final primaryColor = Theme.of(context).colorScheme.primary;
+
     return Scaffold(
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: Container(
         decoration: BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: [
-              Color(0xFF05050A),
-              Color(0xFF080816),
-              Color(0xFF120822),
-            ],
+            colors: isDark
+                ? [
+                    Theme.of(context).scaffoldBackgroundColor,
+                    Theme.of(context).cardColor,
+                    Theme.of(context).scaffoldBackgroundColor,
+                  ]
+                : [
+                    Theme.of(context).scaffoldBackgroundColor,
+                    AppTheme.cuteCreamAccent.withOpacity(0.4),
+                    Theme.of(context).scaffoldBackgroundColor,
+                  ],
           ),
         ),
         child: SafeArea(
           child: Center(
             child: SingleChildScrollView(
               child: Padding(
-                padding: EdgeInsets.symmetric(horizontal: 40),
+                padding: const EdgeInsets.symmetric(horizontal: 40),
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    SizedBox(height: 60),
+                    const SizedBox(height: 60),
                     // Icon
                     Container(
-                      padding: EdgeInsets.all(24),
+                      padding: const EdgeInsets.all(24),
                       decoration: BoxDecoration(
                         color: Theme.of(context).cardColor.withValues(alpha: 0.6),
                         shape: BoxShape.circle,
                         border: Border.all(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.08)),
                         boxShadow: [
                           BoxShadow(
-                            color: Color(0xFF2196F3).withValues(alpha: 0.25),
+                            color: primaryColor.withValues(alpha: 0.25),
                             blurRadius: 30,
-                            offset: Offset(0, 10),
+                            offset: const Offset(0, 10),
                           ),
                         ],
                       ),
                       child: Icon(
                         Icons.lock_rounded,
                         size: 48,
-                        color: Color(0xFF2196F3),
+                        color: primaryColor,
                       ),
-                    ).animate().fadeIn(duration: 500.ms).scale(begin: Offset(0.9, 0.9), end: Offset(1, 1), curve: Curves.easeOutBack),
-                    SizedBox(height: 32),
+                    ).animate().fadeIn(duration: 500.ms).scale(begin: const Offset(0.9, 0.9), end: const Offset(1, 1), curve: Curves.easeOutBack),
+                    const SizedBox(height: 32),
                     Text(
                       'Personal Cloud Locked',
                       style: TextStyle(
@@ -136,7 +147,7 @@ class _LockScreenState extends State<LockScreen> {
                         letterSpacing: 0.5,
                       ),
                     ).animate().fadeIn(duration: 500.ms, delay: 100.ms),
-                    SizedBox(height: 12),
+                    const SizedBox(height: 12),
                     Text(
                       _lockService.lockType == LockType.system
                           ? 'Authenticate to continue'
@@ -144,7 +155,7 @@ class _LockScreenState extends State<LockScreen> {
                       style: TextStyle(fontSize: 15, color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.6)),
                     ).animate().fadeIn(duration: 500.ms, delay: 150.ms),
 
-                    SizedBox(height: 60),
+                    const SizedBox(height: 60),
 
                     if (_lockService.lockType == LockType.pin) ...[
                       // PIN Dots
@@ -153,8 +164,8 @@ class _LockScreenState extends State<LockScreen> {
                         children: List.generate(
                           _lockService.storedPin?.length ?? 4,
                           (index) => AnimatedContainer(
-                            duration: Duration(milliseconds: 200),
-                            margin: EdgeInsets.symmetric(
+                            duration: const Duration(milliseconds: 200),
+                            margin: const EdgeInsets.symmetric(
                               horizontal: 10.0,
                             ),
                             width: 16,
@@ -162,18 +173,18 @@ class _LockScreenState extends State<LockScreen> {
                             decoration: BoxDecoration(
                               shape: BoxShape.circle,
                               color: index < _pin.length
-                                  ? Color(0xFF2196F3)
+                                  ? primaryColor
                                   : (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.15),
                               border: Border.all(
                                 color: index < _pin.length
-                                    ? Color(0xFF2196F3)
+                                    ? primaryColor
                                     : (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.25),
                                 width: 2,
                               ),
                               boxShadow: index < _pin.length
                                   ? [
                                       BoxShadow(
-                                        color: Color(0xFF2196F3).withValues(alpha: 0.5),
+                                        color: primaryColor.withValues(alpha: 0.5),
                                         blurRadius: 10,
                                         spreadRadius: 1,
                                       )
@@ -183,29 +194,29 @@ class _LockScreenState extends State<LockScreen> {
                           ),
                         ),
                       ).animate().fadeIn(duration: 400.ms, delay: 200.ms),
-                      SizedBox(height: 60),
+                      const SizedBox(height: 60),
                       // Keypad
                       _buildKeypad().animate().fadeIn(duration: 400.ms, delay: 250.ms).slideY(begin: 0.1, end: 0),
-                      SizedBox(height: 40),
+                      const SizedBox(height: 40),
                     ] else ...[
                       // System Auth Button
-                      SizedBox(height: 40),
+                      const SizedBox(height: 40),
                       if (!_isLoading)
                         Container(
                           decoration: BoxDecoration(
                             borderRadius: BorderRadius.circular(30),
                             boxShadow: [
                               BoxShadow(
-                                color: Color(0xFF2196F3).withValues(alpha: 0.2),
+                                color: primaryColor.withValues(alpha: 0.2),
                                 blurRadius: 20,
-                                offset: Offset(0, 10),
+                                offset: const Offset(0, 10),
                               ),
                             ],
                           ),
                           child: ElevatedButton.icon(
                             onPressed: _authenticateSystem,
-                            icon: Icon(Icons.fingerprint, size: 24),
-                            label: Text(
+                            icon: const Icon(Icons.fingerprint, size: 24),
+                            label: const Text(
                               'Unlock',
                               style: TextStyle(
                                 fontSize: 16,
@@ -214,22 +225,22 @@ class _LockScreenState extends State<LockScreen> {
                             ),
                             style: ElevatedButton.styleFrom(
                               backgroundColor: Theme.of(context).cardColor,
-                              foregroundColor: Color(0xFF2196F3),
+                              foregroundColor: primaryColor,
                               elevation: 0,
-                              padding: EdgeInsets.symmetric(
+                              padding: const EdgeInsets.symmetric(
                                 horizontal: 48,
                                 vertical: 18,
                               ),
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(30),
-                                side: BorderSide(color: Color(0xFF2196F3).withValues(alpha: 0.3)),
+                                side: BorderSide(color: primaryColor.withValues(alpha: 0.3)),
                               ),
                             ),
                           ),
-                        ).animate().fadeIn(duration: 500.ms, delay: 200.ms).scale(begin: Offset(0.9, 0.9), end: Offset(1, 1))
+                        ).animate().fadeIn(duration: 500.ms, delay: 200.ms).scale(begin: const Offset(0.9, 0.9), end: const Offset(1, 1))
                       else
-                        CircularProgressIndicator(color: Color(0xFF2196F3)),
-                      SizedBox(height: 60),
+                        CircularProgressIndicator(color: primaryColor),
+                      const SizedBox(height: 60),
                     ],
                   ],
                 ),
