@@ -8,6 +8,7 @@ import 'package:personalcloud/services/firestore_service.dart';
 import 'package:personalcloud/services/r2_service.dart';
 import 'package:personalcloud/screens/category_detail_screen.dart';
 import 'package:personalcloud/screens/image_viewer_screen.dart';
+import 'package:personalcloud/widgets/skeleton_loader.dart';
 
 class CardsWalletScreen extends StatefulWidget {
   final CategoryModel category;
@@ -97,9 +98,7 @@ class _CardsWalletScreenState extends State<CardsWalletScreen> {
         stream: _firestoreService.getFiles(user.uid),
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting && !snapshot.hasData) {
-            return Center(
-              child: CircularProgressIndicator(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white70 : Colors.black54)),
-            );
+            return const SkeletonFilesList(itemCount: 4);
           }
 
           final allFiles = snapshot.data ?? [];
@@ -226,15 +225,7 @@ class _CardsWalletScreenState extends State<CardsWalletScreen> {
                     fit: BoxFit.cover,
                     placeholder: (context, url) => file.localFile != null
                         ? Image.file(file.localFile!, fit: BoxFit.cover)
-                        : Container(
-                            color: Colors.black38,
-                            child: Center(
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                valueColor: AlwaysStoppedAnimation<Color>((Theme.of(context).brightness == Brightness.dark ? Colors.white24 : Colors.black12)),
-                              ),
-                            ),
-                          ),
+                        : const ShimmerImagePlaceholder(borderRadius: 0, icon: Icons.credit_card_rounded),
                     errorWidget: (context, url, error) => Container(
                       color: Colors.black38,
                       alignment: Alignment.center,
@@ -262,8 +253,8 @@ class _CardsWalletScreenState extends State<CardsWalletScreen> {
               else if (file.path.isNotEmpty)
                 FutureBuilder<String>(
                   future: _r2Service.getPresignedUrl(file.path),
-                  builder: (ctx, snap) {
-                    if (snap.hasData) {
+                  builder: (context, snap) {
+                    if (snap.hasData && snap.data!.isNotEmpty) {
                       return ShaderMask(
                         shaderCallback: (rect) {
                           return LinearGradient(
@@ -282,15 +273,7 @@ class _CardsWalletScreenState extends State<CardsWalletScreen> {
                           fit: BoxFit.cover,
                           placeholder: (context, url) => file.localFile != null
                               ? Image.file(file.localFile!, fit: BoxFit.cover)
-                              : Container(
-                                  color: Colors.black38,
-                                  child: Center(
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                      valueColor: AlwaysStoppedAnimation<Color>((Theme.of(context).brightness == Brightness.dark ? Colors.white24 : Colors.black12)),
-                                    ),
-                                  ),
-                                ),
+                              : const ShimmerImagePlaceholder(borderRadius: 0, icon: Icons.credit_card_rounded),
                           errorWidget: (context, url, error) => Container(
                             color: Colors.black38,
                             alignment: Alignment.center,

@@ -14,6 +14,7 @@ import 'package:personalcloud/services/r2_service.dart';
 import 'package:personalcloud/services/notification_service.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:personalcloud/widgets/enhanced_dialogs.dart';
+import 'package:personalcloud/widgets/skeleton_loader.dart';
 import 'package:photo_view/photo_view.dart';
 import 'package:photo_view/photo_view_gallery.dart';
 
@@ -95,15 +96,20 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
 
   Future<String> _getCachedUrl(String filePath) async {
     if (_urlCache.containsKey(filePath)) return _urlCache[filePath]!;
-    final url = await _r2Service.getPresignedUrl(filePath);
-    _urlCache[filePath] = url;
-    if (mounted) {
-      if (url.isNotEmpty) {
-        precacheImage(CachedNetworkImageProvider(url, cacheKey: filePath), context);
+    try {
+      final url = await _r2Service.getPresignedUrl(filePath);
+      _urlCache[filePath] = url;
+      if (mounted) {
+        if (url.isNotEmpty) {
+          precacheImage(CachedNetworkImageProvider(url, cacheKey: filePath), context).catchError((_) {});
+        }
+        setState(() {});
       }
-      setState(() {});
+      return url;
+    } catch (e) {
+      _urlCache.remove(filePath);
+      return '';
     }
-    return url;
   }
 
   @override
@@ -642,14 +648,14 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
                         }
 
                         final String? cachedUrl = _urlCache[file.path] ??
-                            ((file.downloadUrl != null && file.downloadUrl!.isNotEmpty)
+                            ((file.path.isEmpty && file.downloadUrl != null && file.downloadUrl!.isNotEmpty)
                                 ? file.downloadUrl
                                 : null);
                         if (cachedUrl != null && cachedUrl.isNotEmpty) {
                           return PhotoViewGalleryPageOptions(
                             imageProvider: CachedNetworkImageProvider(
                               cachedUrl,
-                              cacheKey: file.path,
+                              cacheKey: file.path.isNotEmpty ? file.path : file.id,
                             ),
                             initialScale: PhotoViewComputedScale.contained,
                             minScale: PhotoViewComputedScale.contained,
@@ -1212,21 +1218,9 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
               );
             }
             if (!snapshot.hasData) {
-              return const Center(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    CircularProgressIndicator(
-                      color: Colors.white54,
-                      strokeWidth: 2,
-                    ),
-                    SizedBox(height: 12),
-                    Text(
-                      'Loading image…',
-                      style: TextStyle(color: Colors.white54, fontSize: 13),
-                    ),
-                  ],
-                ),
+              return const ShimmerImagePlaceholder(
+                borderRadius: 0,
+                icon: Icons.photo_outlined,
               );
             }
             return CachedNetworkImage(

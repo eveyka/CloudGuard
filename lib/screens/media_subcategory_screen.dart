@@ -10,6 +10,7 @@ import 'package:personalcloud/services/r2_service.dart';
 import 'package:personalcloud/screens/category_detail_screen.dart';
 import 'package:personalcloud/screens/category_forgot_password_screen.dart';
 import 'package:personalcloud/widgets/enhanced_dialogs.dart';
+import 'package:personalcloud/widgets/skeleton_loader.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:personalcloud/utils/app_router.dart';
 
@@ -808,15 +809,9 @@ class _MediaSubcategoryScreenState extends State<MediaSubcategoryScreen> {
               cacheKey: file.path,
               fit: BoxFit.cover,
               memCacheWidth: 350,
-              placeholder: (context, url) => Container(
-                color: Theme.of(context).cardColor,
-                child: const Center(
-                  child: SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  ),
-                ),
+              placeholder: (context, url) => const ShimmerImagePlaceholder(
+                borderRadius: 0,
+                icon: Icons.photo_outlined,
               ),
               errorWidget: (context, url, error) => Container(
                 color: Theme.of(context).cardColor,
@@ -825,15 +820,9 @@ class _MediaSubcategoryScreenState extends State<MediaSubcategoryScreen> {
               ),
             );
           }
-          return Container(
-            color: Theme.of(context).cardColor,
-            child: const Center(
-              child: SizedBox(
-                width: 20,
-                height: 20,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              ),
-            ),
+          return const ShimmerImagePlaceholder(
+            borderRadius: 0,
+            icon: Icons.photo_outlined,
           );
         },
       );
@@ -844,11 +833,14 @@ class _MediaSubcategoryScreenState extends State<MediaSubcategoryScreen> {
         imageUrl: file.downloadUrl!,
         fit: BoxFit.cover,
         memCacheWidth: 350,
-        placeholder: (context, url) => Container(color: Theme.of(context).cardColor),
+        placeholder: (context, url) => const ShimmerImagePlaceholder(
+          borderRadius: 0,
+          icon: Icons.photo_outlined,
+        ),
         errorWidget: (context, url, error) => Container(color: Theme.of(context).cardColor),
       );
     }
 
-    return Container(color: Theme.of(context).cardColor);
+    return const ShimmerImagePlaceholder(borderRadius: 0, icon: Icons.photo_outlined);
   }
 }

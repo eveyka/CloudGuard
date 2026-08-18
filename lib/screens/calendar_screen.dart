@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:personalcloud/widgets/enhanced_dialogs.dart';
 import 'package:personalcloud/widgets/note_background_painter.dart';
+import 'package:personalcloud/widgets/skeleton_loader.dart';
 import 'package:intl/intl.dart';
 import 'package:personalcloud/models/note_model.dart';
 import 'package:personalcloud/models/important_date_model.dart';
@@ -846,7 +847,7 @@ class _CalendarTabState extends State<_CalendarTab>
         }
 
         if (snapshot.connectionState == ConnectionState.waiting && !snapshot.hasData) {
-          return Center(child: CircularProgressIndicator());
+          return const SkeletonFilesList(itemCount: 5);
         }
 
         final dates = snapshot.data ?? [];
@@ -1694,7 +1695,7 @@ class _NotesTabState extends State<_NotesTab>
         }
 
         if (snapshot.connectionState == ConnectionState.waiting && !snapshot.hasData) {
-          return Center(child: CircularProgressIndicator());
+          return const SkeletonNotesView(itemCount: 6);
         }
         if (!snapshot.hasData || snapshot.data!.isEmpty) {
           return Center(
@@ -2351,15 +2352,17 @@ class _NoteEditorState extends State<_NoteEditor>
   bool _isDrawingMode = false;
   bool _isScrollEnabled = false;
   List<DrawingStroke> _strokes = [];
+  List<ActiveShape> _placedShapes = [];
   int _brushColor = 0xFF00E5FF; // Default Cyan Glow
   double _brushWidth = 4.0;
   String _brushType = 'neon'; // neon, solid, highlight, eraser
   
-  final List<List<DrawingStroke>> _undoHistory = [];
-  final List<List<DrawingStroke>> _redoHistory = [];
+  final List<_DrawingHistoryState> _undoHistory = [];
+  final List<_DrawingHistoryState> _redoHistory = [];
   final GlobalKey _canvasKey = GlobalKey();
   String _selectedTheme = '';
   bool _toolbarVisible = true;
+  ActiveShape? _activeShape;
 
   // ── Curated modern & cute palette (Pastel & Light + Sleek Dark) ───────────
   static final List<Map<String, dynamic>> _palette = [
@@ -2418,7 +2421,9 @@ class _NoteEditorState extends State<_NoteEditor>
     _currentNoteId = widget.noteToEdit?.id;
     _dateAdded = widget.noteToEdit?.dateAdded;
     _selectedTheme = widget.noteToEdit?.theme ?? '';
-    _strokes = deserializeStrokes(widget.noteToEdit?.drawingData);
+    final drawingDecoded = deserializeStrokesAndShapes(widget.noteToEdit?.drawingData);
+    _strokes = drawingDecoded.strokes;
+    _placedShapes = drawingDecoded.shapes;
 
     _titleController.addListener(() {
       _onTextChanged(newText: _titleController.text, blockIndex: -1);
@@ -3108,25 +3113,105 @@ class _NoteEditorState extends State<_NoteEditor>
   }
 
   void _saveToUndoHistory() {
-    final copy = _strokes.map((s) => DrawingStroke(
+    final strokesCopy = _strokes.map((s) => DrawingStroke(
       points: List.from(s.points),
       color: s.color,
       strokeWidth: s.strokeWidth,
       isGlow: s.isGlow,
       opacity: s.opacity,
     )).toList();
-    _undoHistory.add(copy);
-    if (_undoHistory.length > 30) {
+    final shapesCopy = _placedShapes.map((sh) => sh.copy()).toList();
+    _undoHistory.add(_DrawingHistoryState(strokes: strokesCopy, shapes: shapesCopy));
+    if (_undoHistory.length > 50) {
       _undoHistory.removeAt(0);
     }
     _redoHistory.clear();
   }
 
+  void _undoDrawing() {
+    if (_undoHistory.isEmpty) return;
+    final strokesCopy = _strokes.map((s) => DrawingStroke(
+      points: List.from(s.points),
+      color: s.color,
+      strokeWidth: s.strokeWidth,
+      isGlow: s.isGlow,
+      opacity: s.opacity,
+    )).toList();
+    final shapesCopy = _placedShapes.map((sh) => sh.copy()).toList();
+    _redoHistory.add(_DrawingHistoryState(strokes: strokesCopy, shapes: shapesCopy));
+    final prev = _undoHistory.removeLast();
+    setState(() {
+      _strokes = prev.strokes;
+      _placedShapes = prev.shapes;
+      _activeShape = null;
+    });
+    _onChanged();
+  }
+
+  void _redoDrawing() {
+    if (_redoHistory.isEmpty) return;
+    final strokesCopy = _strokes.map((s) => DrawingStroke(
+      points: List.from(s.points),
+      color: s.color,
+      strokeWidth: s.strokeWidth,
+      isGlow: s.isGlow,
+      opacity: s.opacity,
+    )).toList();
+    final shapesCopy = _placedShapes.map((sh) => sh.copy()).toList();
+    _undoHistory.add(_DrawingHistoryState(strokes: strokesCopy, shapes: shapesCopy));
+    final next = _redoHistory.removeLast();
+    setState(() {
+      _strokes = next.strokes;
+      _placedShapes = next.shapes;
+      _activeShape = null;
+    });
+    _onChanged();
+  }
+
+  ActiveShape? _findShapeAt(Offset pos) {
+    for (int i = _placedShapes.length - 1; i >= 0; i--) {
+      final s = _placedShapes[i];
+      final double half = s.size / 2 + 20.0;
+      if (pos.dx >= s.center.dx - half &&
+          pos.dx <= s.center.dx + half &&
+          pos.dy >= s.center.dy - half &&
+          pos.dy <= s.center.dy + half) {
+        _saveToUndoHistory();
+        return _placedShapes.removeAt(i);
+      }
+    }
+    return null;
+  }
+
   void _startStroke(Offset localPos) {
+    if (_activeShape != null) {
+      final s = _activeShape!;
+      final double half = s.size / 2 + 24.0;
+      // If tap is inside active shape bounding box or controls bar, let overlay handle it
+      if (localPos.dx >= s.center.dx - half &&
+          localPos.dx <= s.center.dx + half &&
+          localPos.dy >= s.center.dy - half - 60 &&
+          localPos.dy <= s.center.dy + half + 24) {
+        return;
+      }
+      _commitActiveShape();
+    }
+
     if (_brushType == 'eraser') {
       _eraseAt(localPos);
       return;
     }
+
+    // Check if user tapped on any existing placed shape/icon to select and edit it
+    final tappedShape = _findShapeAt(localPos);
+    if (tappedShape != null) {
+      HapticFeedback.selectionClick();
+      setState(() {
+        _activeShape = tappedShape;
+      });
+      return;
+    }
+
     setState(() {
       _saveToUndoHistory();
       _strokes.add(DrawingStroke(
@@ -3169,25 +3254,37 @@ class _NoteEditorState extends State<_NoteEditor>
         }
       }
     }
-    if (toRemove.isNotEmpty) {
+
+    final List<ActiveShape> shapesToRemove = [];
+    for (final shape in _placedShapes) {
+      final double dx = shape.center.dx - localPos.dx;
+      final double dy = shape.center.dy - localPos.dy;
+      final double half = shape.size / 2;
+      if (dx.abs() <= half + eraseRadius && dy.abs() <= half + eraseRadius) {
+        shapesToRemove.add(shape);
+      }
+    }
+
+    if (toRemove.isNotEmpty || shapesToRemove.isNotEmpty) {
       setState(() {
         if (!modified) {
           _saveToUndoHistory();
           modified = true;
         }
         _strokes.removeWhere((s) => toRemove.contains(s));
+        _placedShapes.removeWhere((s) => shapesToRemove.contains(s));
       });
       _onChanged();
     }
   }
 
-
-
   void _clearCanvas() {
-    if (_strokes.isEmpty) return;
+    if (_strokes.isEmpty && _placedShapes.isEmpty && _activeShape == null) return;
     setState(() {
       _saveToUndoHistory();
       _strokes.clear();
+      _placedShapes.clear();
+      _activeShape = null;
     });
     _onChanged();
   }
@@ -3201,10 +3298,14 @@ class _NoteEditorState extends State<_NoteEditor>
   }
 
   Future<void> _saveNote() async {
+    if (_activeShape != null) {
+      _commitActiveShape();
+    }
     final compiledContent = _compileFullContent();
     if (_titleController.text.trim().isEmpty &&
         compiledContent.isEmpty &&
-        _strokes.isEmpty) {
+        _strokes.isEmpty &&
+        _placedShapes.isEmpty) {
       if (mounted) setState(() => _isSaving = false);
       return;
     }
@@ -3225,7 +3326,7 @@ class _NoteEditorState extends State<_NoteEditor>
         isPinned: _isPinned,
         tags: _tags,
         pattern: _selectedPattern,
-        drawingData: serializeStrokes(_strokes),
+        drawingData: serializeStrokesAndShapes(_strokes, _placedShapes),
         theme: _selectedTheme,
       );
 
@@ -3389,12 +3490,15 @@ class _NoteEditorState extends State<_NoteEditor>
                           child: Stack(
                             children: [
                               // Static drawing behind text (scrolls with it)
-                              if (_strokes.isNotEmpty)
+                              if (_strokes.isNotEmpty || _placedShapes.isNotEmpty)
                                 Positioned.fill(
                                   child: IgnorePointer(
                                     child: RepaintBoundary(
                                       child: CustomPaint(
-                                        painter: NoteDrawingPainter(strokes: _strokes),
+                                        painter: NoteDrawingPainter(
+                                          strokes: _strokes,
+                                          shapes: _placedShapes,
+                                        ),
                                       ),
                                     ),
                                   ),
@@ -3425,10 +3529,19 @@ class _NoteEditorState extends State<_NoteEditor>
                                       _endStroke();
                                     },
                                     child: CustomPaint(
-                                      painter: NoteDrawingPainter(strokes: _strokes),
+                                      painter: NoteDrawingPainter(
+                                        strokes: _strokes,
+                                        shapes: _placedShapes,
+                                      ),
                                     ),
                                   ),
                                 ),
+                              ),
+
+                            // Active Movable & Resizable Shape Overlay
+                            if (_isDrawingMode && _activeShape != null)
+                              Positioned.fill(
+                                child: _buildActiveShapeOverlay(onBg, onBgFaded),
                               ),
 
                             // Text Content Field
@@ -3583,26 +3696,34 @@ class _NoteEditorState extends State<_NoteEditor>
           IconButton(
             icon: Icon(
               Icons.undo_rounded,
-              color: _undoStack.isNotEmpty ? onBg : onBgFaded.withValues(alpha: 0.25),
+              color: (_isDrawingMode ? _undoHistory.isNotEmpty : _undoStack.isNotEmpty)
+                  ? onBg
+                  : onBgFaded.withValues(alpha: 0.25),
               size: 21,
             ),
             padding: const EdgeInsets.all(6),
             constraints: const BoxConstraints(),
             tooltip: 'Undo',
-            onPressed: _undoStack.isNotEmpty ? _undo : null,
+            onPressed: _isDrawingMode
+                ? (_undoHistory.isNotEmpty ? _undoDrawing : null)
+                : (_undoStack.isNotEmpty ? _undo : null),
           ),
           const SizedBox(width: 2),
           // ── Redo Button ──
           IconButton(
             icon: Icon(
               Icons.redo_rounded,
-              color: _redoStack.isNotEmpty ? onBg : onBgFaded.withValues(alpha: 0.25),
+              color: (_isDrawingMode ? _redoHistory.isNotEmpty : _redoStack.isNotEmpty)
+                  ? onBg
+                  : onBgFaded.withValues(alpha: 0.25),
               size: 21,
             ),
             padding: const EdgeInsets.all(6),
             constraints: const BoxConstraints(),
             tooltip: 'Redo',
-            onPressed: _redoStack.isNotEmpty ? _redo : null,
+            onPressed: _isDrawingMode
+                ? (_redoHistory.isNotEmpty ? _redoDrawing : null)
+                : (_redoStack.isNotEmpty ? _redo : null),
           ),
           const SizedBox(width: 2),
           // ── Write Note Button (Shown when a checklist is present) ──
@@ -4873,134 +4994,1236 @@ class _NoteEditorState extends State<_NoteEditor>
       {'color': 0xFFDDD6FE, 'name': 'Pastel Purple'},
     ];
 
+    final HSVColor currentHsv = HSVColor.fromColor(Color(_brushColor));
+    double selectedHue = currentHsv.hue;
+    double selectedSat = currentHsv.saturation > 0.05 ? currentHsv.saturation : 0.9;
+    double selectedVal = currentHsv.value > 0.05 ? currentHsv.value : 0.95;
+
     showModalBottomSheet(
       context: context,
+      isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (ctx) {
         final isDark = Theme.of(ctx).brightness == Brightness.dark;
-        return Container(
-          decoration: BoxDecoration(
-            color: Theme.of(ctx).cardColor,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        return StatefulBuilder(
+          builder: (ctx, setSheetState) {
+            final Color customLiveColor = HSVColor.fromAHSV(1.0, selectedHue, selectedSat, selectedVal).toColor();
+            final int customLiveVal = customLiveColor.toARGB32();
+
+            return Container(
+              decoration: BoxDecoration(
+                color: Theme.of(ctx).cardColor,
+                borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+              ),
+              padding: EdgeInsets.fromLTRB(20, 16, 20, MediaQuery.of(ctx).padding.bottom + 24),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 36,
+                        height: 4,
+                        margin: const EdgeInsets.only(bottom: 16),
+                        decoration: BoxDecoration(
+                          color: isDark ? Colors.white24 : Colors.black12,
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                    ),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(6),
+                              decoration: BoxDecoration(
+                                color: Theme.of(ctx).colorScheme.primary.withValues(alpha: 0.12),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Icon(
+                                Icons.palette_rounded,
+                                color: Theme.of(ctx).colorScheme.primary,
+                                size: 20,
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Text(
+                              'Customize Brush Color',
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.bold,
+                                color: isDark ? Colors.white : Colors.black87,
+                              ),
+                            ),
+                          ],
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.close, size: 20),
+                          onPressed: () => Navigator.pop(ctx),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+
+                    // ── Live Color Preview & Tuning Box ──
+                    Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: onBg.withValues(alpha: 0.04),
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(color: onBg.withValues(alpha: 0.1)),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          // Header: Preview + Hex + Brightness badge + Apply button
+                          Row(
+                            children: [
+                              AnimatedContainer(
+                                duration: const Duration(milliseconds: 100),
+                                width: 44,
+                                height: 44,
+                                decoration: BoxDecoration(
+                                  color: customLiveColor,
+                                  shape: BoxShape.circle,
+                                  border: Border.all(color: onBg.withValues(alpha: 0.35), width: 2),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: customLiveColor.withValues(alpha: 0.5),
+                                      blurRadius: 10,
+                                      spreadRadius: 1.5,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        Text(
+                                          '#${customLiveVal.toRadixString(16).padLeft(8, '0').substring(2).toUpperCase()}',
+                                          style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: onBg),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                          decoration: BoxDecoration(
+                                            color: onBg.withValues(alpha: 0.08),
+                                            borderRadius: BorderRadius.circular(6),
+                                          ),
+                                          child: Text(
+                                            '☀️ ${(selectedVal * 100).toInt()}%',
+                                            style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: onBgFaded),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      'Tone: ${selectedHue.toInt()}°  •  Sat: ${(selectedSat * 100).toInt()}%',
+                                      style: TextStyle(fontSize: 11, color: onBgFaded, fontWeight: FontWeight.w500),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              ElevatedButton(
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: Theme.of(ctx).colorScheme.primary,
+                                  foregroundColor: Colors.white,
+                                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                  elevation: 0,
+                                ),
+                                onPressed: () {
+                                  setState(() {
+                                    _brushColor = customLiveVal;
+                                    if (_activeShape != null) {
+                                      _activeShape!.color = customLiveVal;
+                                    }
+                                  });
+                                  Navigator.pop(ctx);
+                                },
+                                child: const Text('Apply', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                              ),
+                            ],
+                          ),
+
+                          const SizedBox(height: 16),
+
+                          // 1. Hue Slider (Rainbow Color Tone)
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Row(
+                                children: [
+                                  Icon(Icons.palette_outlined, size: 14, color: onBgFaded),
+                                  const SizedBox(width: 5),
+                                  Text(
+                                    'Color Hue (Tone)',
+                                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: onBg),
+                                  ),
+                                ],
+                              ),
+                              Text(
+                                '${selectedHue.toInt()}°',
+                                style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: onBgFaded),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          Container(
+                            height: 16,
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(8),
+                              gradient: const LinearGradient(
+                                colors: [
+                                  Color(0xFFFF0000),
+                                  Color(0xFFFFFF00),
+                                  Color(0xFF00FF00),
+                                  Color(0xFF00FFFF),
+                                  Color(0xFF0000FF),
+                                  Color(0xFFFF00FF),
+                                  Color(0xFFFF0000),
+                                ],
+                              ),
+                            ),
+                            child: SliderTheme(
+                              data: SliderThemeData(
+                                trackHeight: 0,
+                                thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 9),
+                                thumbColor: Colors.white,
+                                overlayShape: const RoundSliderOverlayShape(overlayRadius: 16),
+                              ),
+                              child: Slider(
+                                value: selectedHue,
+                                min: 0.0,
+                                max: 360.0,
+                                onChanged: (val) {
+                                  setSheetState(() {
+                                    selectedHue = val;
+                                  });
+                                },
+                              ),
+                            ),
+                          ),
+
+                          const SizedBox(height: 14),
+
+                          // 2. Brightness / Lightness Slider (Dark to Bright)
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Row(
+                                children: [
+                                  Icon(Icons.wb_sunny_outlined, size: 14, color: onBgFaded),
+                                  const SizedBox(width: 5),
+                                  Text(
+                                    'Brightness / Lightness',
+                                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: onBg),
+                                  ),
+                                ],
+                              ),
+                              Text(
+                                '${(selectedVal * 100).toInt()}%',
+                                style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: onBgFaded),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          Container(
+                            height: 16,
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(8),
+                              gradient: LinearGradient(
+                                colors: [
+                                  Colors.black,
+                                  HSVColor.fromAHSV(1.0, selectedHue, selectedSat, 0.5).toColor(),
+                                  HSVColor.fromAHSV(1.0, selectedHue, selectedSat, 1.0).toColor(),
+                                ],
+                              ),
+                            ),
+                            child: SliderTheme(
+                              data: SliderThemeData(
+                                trackHeight: 0,
+                                thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 9),
+                                thumbColor: Colors.white,
+                                overlayShape: const RoundSliderOverlayShape(overlayRadius: 16),
+                              ),
+                              child: Slider(
+                                value: selectedVal.clamp(0.0, 1.0),
+                                min: 0.0,
+                                max: 1.0,
+                                onChanged: (val) {
+                                  setSheetState(() {
+                                    selectedVal = val;
+                                  });
+                                },
+                              ),
+                            ),
+                          ),
+
+                          const SizedBox(height: 14),
+
+                          // 3. Saturation / Vibrancy Slider (Soft Pastel to Vivid)
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Row(
+                                children: [
+                                  Icon(Icons.opacity_rounded, size: 14, color: onBgFaded),
+                                  const SizedBox(width: 5),
+                                  Text(
+                                    'Saturation / Vibrancy',
+                                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: onBg),
+                                  ),
+                                ],
+                              ),
+                              Text(
+                                '${(selectedSat * 100).toInt()}%',
+                                style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: onBgFaded),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          Container(
+                            height: 16,
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(8),
+                              gradient: LinearGradient(
+                                colors: [
+                                  HSVColor.fromAHSV(1.0, selectedHue, 0.0, selectedVal).toColor(),
+                                  HSVColor.fromAHSV(1.0, selectedHue, 1.0, selectedVal).toColor(),
+                                ],
+                              ),
+                            ),
+                            child: SliderTheme(
+                              data: SliderThemeData(
+                                trackHeight: 0,
+                                thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 9),
+                                thumbColor: Colors.white,
+                                overlayShape: const RoundSliderOverlayShape(overlayRadius: 16),
+                              ),
+                              child: Slider(
+                                value: selectedSat.clamp(0.0, 1.0),
+                                min: 0.0,
+                                max: 1.0,
+                                onChanged: (val) {
+                                  setSheetState(() {
+                                    selectedSat = val;
+                                  });
+                                },
+                              ),
+                            ),
+                          ),
+
+                          const SizedBox(height: 14),
+
+                          // 4. Quick Brightness Presets (Dark, Balanced, Bright, Vivid)
+                          Row(
+                            children: [
+                              Text(
+                                'Brightness Presets:',
+                                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: onBgFaded),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Row(
+                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    _buildBrightnessPresetPill('Dark (30%)', 0.30, selectedVal, onBg, () {
+                                      setSheetState(() => selectedVal = 0.30);
+                                    }),
+                                    _buildBrightnessPresetPill('Medium (60%)', 0.60, selectedVal, onBg, () {
+                                      setSheetState(() => selectedVal = 0.60);
+                                    }),
+                                    _buildBrightnessPresetPill('Bright (85%)', 0.85, selectedVal, onBg, () {
+                                      setSheetState(() => selectedVal = 0.85);
+                                    }),
+                                    _buildBrightnessPresetPill('Vivid (100%)', 1.00, selectedVal, onBg, () {
+                                      setSheetState(() => selectedVal = 1.00);
+                                    }),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+
+                    const SizedBox(height: 16),
+                    Text(
+                      'Preset Swatches',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: isDark ? Colors.white70 : Colors.black54,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 12,
+                      runSpacing: 12,
+                      children: extendedColors.map((item) {
+                        final int colVal = item['color'] as int;
+                        final bool sel = _brushColor == colVal;
+                        return GestureDetector(
+                          onTap: () {
+                            setState(() {
+                              _brushColor = colVal;
+                              if (_activeShape != null) {
+                                _activeShape!.color = colVal;
+                              }
+                            });
+                            Navigator.pop(ctx);
+                          },
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 150),
+                            width: 38,
+                            height: 38,
+                            decoration: BoxDecoration(
+                              color: Color(colVal),
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: sel ? Theme.of(ctx).colorScheme.primary : (colVal == 0xFFFFFFFF ? Colors.black26 : Colors.transparent),
+                                width: sel ? 3.0 : 1.0,
+                              ),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Color(colVal).withValues(alpha: sel ? 0.5 : 0.2),
+                                  blurRadius: sel ? 8.0 : 3.0,
+                                  spreadRadius: sel ? 1.0 : 0.0,
+                                ),
+                              ],
+                            ),
+                            child: sel
+                                ? Icon(
+                                    Icons.check,
+                                    size: 18,
+                                    color: ThemeData.estimateBrightnessForColor(Color(colVal)) == Brightness.dark
+                                        ? Colors.white
+                                        : Colors.black87,
+                                  )
+                                : null,
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Widget _buildBrightnessPresetPill(String label, double val, double currentVal, Color onBg, VoidCallback onTap) {
+    final bool isSelected = (currentVal - val).abs() < 0.08;
+    return GestureDetector(
+      onTap: () {
+        HapticFeedback.selectionClick();
+        onTap();
+      },
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 150),
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+        decoration: BoxDecoration(
+          color: isSelected ? Theme.of(context).colorScheme.primary : onBg.withValues(alpha: 0.06),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Text(
+          label.split(' ').first,
+          style: TextStyle(
+            fontSize: 10,
+            fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+            color: isSelected ? Colors.white : onBg,
           ),
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
+        ),
+      ),
+    );
+  }
+
+  void _addShapeOrIcon(String type, {double size = 100.0, int? customColor}) {
+    if (_activeShape != null) {
+      _commitActiveShape();
+    }
+
+    final int strokeColor = customColor ?? _brushColor;
+    final bool glow = _brushType == 'neon';
+    final double opacity = _brushType == 'highlight' ? 0.4 : 1.0;
+    final double width = _brushWidth.clamp(2.0, 10.0);
+
+    final RenderBox? box = _canvasKey.currentContext?.findRenderObject() as RenderBox?;
+    final Size canvasSize = box?.size ?? const Size(360, 600);
+    final double cx = canvasSize.width > 0 ? canvasSize.width / 2 : 180.0;
+    final double cy = 200.0 + ((_strokes.length * 24) % 200);
+
+    setState(() {
+      _activeShape = ActiveShape(
+        id: type,
+        center: Offset(cx, cy),
+        size: size,
+        color: strokeColor,
+        strokeWidth: width,
+        isGlow: glow,
+        opacity: opacity,
+      );
+    });
+  }
+
+  void _commitActiveShape() {
+    if (_activeShape == null) return;
+    _saveToUndoHistory();
+    setState(() {
+      _placedShapes.add(_activeShape!);
+      _activeShape = null;
+    });
+    _onChanged();
+  }
+
+  Widget _buildActiveShapeOverlay(Color onBg, Color onBgFaded) {
+    if (_activeShape == null) return const SizedBox.shrink();
+
+    final shape = _activeShape!;
+    final double boxSize = shape.size + 32;
+    final double left = shape.center.dx - boxSize / 2;
+    final double top = shape.center.dy - boxSize / 2;
+
+    return Stack(
+      children: [
+        // 1. Live Shape Preview
+        Positioned.fill(
+          child: IgnorePointer(
+            child: CustomPaint(
+              painter: NoteDrawingPainter(
+                strokes: [],
+                shapes: [shape],
+              ),
+            ),
+          ),
+        ),
+
+        // 2. Movable and Resizable Transform Box
+        Positioned(
+          left: left,
+          top: top,
+          width: boxSize,
+          height: boxSize,
+          child: Stack(
+            clipBehavior: Clip.none,
             children: [
-              Center(
-                child: Container(
-                  width: 36,
-                  height: 4,
-                  margin: const EdgeInsets.only(bottom: 16),
-                  decoration: BoxDecoration(
-                    color: isDark ? Colors.white24 : Colors.black12,
-                    borderRadius: BorderRadius.circular(2),
+              // Center Drag to Move Box
+              Positioned.fill(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onPanUpdate: (details) {
+                    setState(() {
+                      shape.center += details.delta;
+                    });
+                  },
+                  child: Container(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                        color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.85),
+                        width: 1.8,
+                      ),
+                      color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.05),
+                    ),
                   ),
                 ),
               ),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+
+              // 4 Corner Resize Handles
+              Positioned(
+                top: -12,
+                left: -12,
+                child: _buildResizeHandle(
+                  onPanUpdate: (d) {
+                    setState(() {
+                      shape.size = (shape.size - (d.delta.dx + d.delta.dy)).clamp(30.0, 450.0);
+                    });
+                  },
+                ),
+              ),
+              Positioned(
+                top: -12,
+                right: -12,
+                child: _buildResizeHandle(
+                  onPanUpdate: (d) {
+                    setState(() {
+                      shape.size = (shape.size + (d.delta.dx - d.delta.dy)).clamp(30.0, 450.0);
+                    });
+                  },
+                ),
+              ),
+              Positioned(
+                bottom: -12,
+                left: -12,
+                child: _buildResizeHandle(
+                  onPanUpdate: (d) {
+                    setState(() {
+                      shape.size = (shape.size - (d.delta.dx - d.delta.dy)).clamp(30.0, 450.0);
+                    });
+                  },
+                ),
+              ),
+              Positioned(
+                bottom: -12,
+                right: -12,
+                child: _buildResizeHandle(
+                  onPanUpdate: (d) {
+                    setState(() {
+                      shape.size = (shape.size + (d.delta.dx + d.delta.dy)).clamp(30.0, 450.0);
+                    });
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+
+        // 3. Floating Controls Bar with direct - / + buttons and slider
+        Positioned(
+          left: shape.center.dx - 180,
+          top: (top - 54).clamp(8.0, double.infinity),
+          width: 360,
+          child: Center(
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              decoration: BoxDecoration(
+                color: Theme.of(context).cardColor,
+                borderRadius: BorderRadius.circular(22),
+                border: Border.all(
+                  color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.4),
+                  width: 1.2,
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.28),
+                    blurRadius: 12,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
                 children: [
+                  // Delete Button
+                  GestureDetector(
+                    onTap: () {
+                      HapticFeedback.lightImpact();
+                      setState(() {
+                        _activeShape = null;
+                      });
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.all(5),
+                      decoration: BoxDecoration(
+                        color: Colors.redAccent.withValues(alpha: 0.12),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(Icons.delete_outline_rounded, size: 16, color: Colors.redAccent),
+                    ),
+                  ),
+                  const SizedBox(width: 5),
+                  // Color Dot (Recolor)
+                  GestureDetector(
+                    onTap: () => _showColorPickerSheet(onBg, onBgFaded),
+                    child: Container(
+                      width: 20,
+                      height: 20,
+                      decoration: BoxDecoration(
+                        color: Color(shape.color),
+                        shape: BoxShape.circle,
+                        border: Border.all(color: onBg.withValues(alpha: 0.3), width: 1.5),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 5),
+
+                  // Quick Decrease Size Button (-)
+                  GestureDetector(
+                    onTap: () {
+                      HapticFeedback.selectionClick();
+                      setState(() {
+                        shape.size = (shape.size - 15.0).clamp(30.0, 450.0);
+                      });
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.all(4),
+                      decoration: BoxDecoration(
+                        color: onBg.withValues(alpha: 0.08),
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(Icons.remove, size: 13, color: onBg),
+                    ),
+                  ),
+
+                  // Interactive Size Slider
+                  SizedBox(
+                    width: 70,
+                    child: SliderTheme(
+                      data: SliderThemeData(
+                        trackHeight: 2,
+                        thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
+                        thumbColor: Theme.of(context).colorScheme.primary,
+                        activeTrackColor: Theme.of(context).colorScheme.primary,
+                        inactiveTrackColor: onBg.withValues(alpha: 0.15),
+                        overlayShape: const RoundSliderOverlayShape(overlayRadius: 10),
+                      ),
+                      child: Slider(
+                        value: shape.size.clamp(30.0, 450.0),
+                        min: 30.0,
+                        max: 450.0,
+                        onChanged: (val) {
+                          setState(() {
+                            shape.size = val;
+                          });
+                        },
+                      ),
+                    ),
+                  ),
+
+                  // Quick Increase Size Button (+)
+                  GestureDetector(
+                    onTap: () {
+                      HapticFeedback.selectionClick();
+                      setState(() {
+                        shape.size = (shape.size + 15.0).clamp(30.0, 450.0);
+                      });
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.all(4),
+                      decoration: BoxDecoration(
+                        color: onBg.withValues(alpha: 0.08),
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(Icons.add, size: 13, color: onBg),
+                    ),
+                  ),
+
+                  const SizedBox(width: 5),
+                  // Glow Toggle
+                  GestureDetector(
+                    onTap: () {
+                      HapticFeedback.selectionClick();
+                      setState(() {
+                        shape.isGlow = !shape.isGlow;
+                      });
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.all(5),
+                      decoration: BoxDecoration(
+                        color: shape.isGlow
+                            ? Colors.cyanAccent.withValues(alpha: 0.2)
+                            : onBg.withValues(alpha: 0.08),
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(
+                        Icons.blur_on_rounded,
+                        size: 15,
+                        color: shape.isGlow ? Colors.cyanAccent : onBgFaded,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 5),
+
+                  // Commit / Lock Place Button
+                  GestureDetector(
+                    onTap: () {
+                      HapticFeedback.mediumImpact();
+                      _commitActiveShape();
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF10B981),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.check_rounded, size: 13, color: Colors.white),
+                          SizedBox(width: 2),
+                          Text(
+                            'Place',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildResizeHandle({required void Function(DragUpdateDetails) onPanUpdate}) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onPanUpdate: onPanUpdate,
+      child: Container(
+        width: 28,
+        height: 28,
+        decoration: BoxDecoration(
+          color: Theme.of(context).colorScheme.primary,
+          shape: BoxShape.circle,
+          border: Border.all(color: Colors.white, width: 2.2),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.3),
+              blurRadius: 5,
+              spreadRadius: 1,
+            ),
+          ],
+        ),
+        child: const Icon(Icons.open_in_full_rounded, size: 12, color: Colors.white),
+      ),
+    );
+  }
+
+  void _showShapesAndIconsSheet(Color onBg, Color onBgFaded) {
+    const List<int> presetBrushColors = [
+      0xFF0F172A, // 1. Ink Black
+      0xFF2563EB, // 2. Royal Blue
+      0xFF00E5FF, // 3. Cyan Glow
+      0xFF10B981, // 4. Emerald Green
+      0xFF84CC16, // 5. Lime Green
+      0xFFEAB308, // 6. Yellow
+      0xFFFF9100, // 7. Orange
+      0xFFEF4444, // 8. Bright Red
+      0xFFFF007F, // 9. Neon Pink
+    ];
+
+    final List<Map<String, dynamic>> shapesList = [
+      {'id': 'rect', 'name': 'Rectangle', 'icon': Icons.crop_square_rounded},
+      {'id': 'circle', 'name': 'Circle', 'icon': Icons.circle_outlined},
+      {'id': 'triangle', 'name': 'Triangle', 'icon': Icons.change_history_rounded},
+      {'id': 'star', 'name': 'Star', 'icon': Icons.star_border_rounded},
+      {'id': 'heart', 'name': 'Heart', 'icon': Icons.favorite_border_rounded},
+      {'id': 'diamond', 'name': 'Diamond', 'icon': Icons.diamond_outlined},
+      {'id': 'arrow_right', 'name': 'Arrow', 'icon': Icons.arrow_right_alt_rounded},
+      {'id': 'arrow_double', 'name': 'Bi-Arrow', 'icon': Icons.compare_arrows_rounded},
+      {'id': 'shield', 'name': 'Shield', 'icon': Icons.shield_outlined},
+      {'id': 'cloud', 'name': 'Cloud', 'icon': Icons.cloud_outlined},
+      {'id': 'bubble', 'name': 'Bubble', 'icon': Icons.chat_bubble_outline_rounded},
+      {'id': 'polygon', 'name': 'Hexagon', 'icon': Icons.hexagon_outlined},
+    ];
+
+    final List<Map<String, dynamic>> iconsList = [
+      {'id': 'checkmark', 'name': 'Checkmark', 'icon': Icons.check_circle_outline_rounded},
+      {'id': 'cross', 'name': 'Cross', 'icon': Icons.cancel_outlined},
+      {'id': 'sparkle', 'name': 'Sparkle', 'icon': Icons.auto_awesome_rounded},
+      {'id': 'lightning', 'name': 'Lightning', 'icon': Icons.bolt_rounded},
+      {'id': 'lightbulb', 'name': 'Idea Bulb', 'icon': Icons.lightbulb_outline_rounded},
+      {'id': 'warning', 'name': 'Alert', 'icon': Icons.warning_amber_rounded},
+      {'id': 'target', 'name': 'Target', 'icon': Icons.track_changes_rounded},
+      {'id': 'lock', 'name': 'Lock', 'icon': Icons.lock_outline_rounded},
+      {'id': 'key', 'name': 'Key', 'icon': Icons.key_rounded},
+      {'id': 'pin', 'name': 'Pushpin', 'icon': Icons.push_pin_outlined},
+      {'id': 'thumb_up', 'name': 'Thumbs Up', 'icon': Icons.thumb_up_alt_outlined},
+      {'id': 'smile', 'name': 'Smile', 'icon': Icons.sentiment_satisfied_alt_rounded},
+    ];
+
+    int activeTab = 0; // 0: Shapes, 1: Icons
+    double selectedShapeSize = 100.0;
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) {
+        final isDark = Theme.of(ctx).brightness == Brightness.dark;
+        return StatefulBuilder(
+          builder: (ctx, setSheetState) {
+            final activeList = activeTab == 0 ? shapesList : iconsList;
+
+            return Container(
+              decoration: BoxDecoration(
+                color: Theme.of(ctx).cardColor,
+                borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+              ),
+              padding: EdgeInsets.fromLTRB(20, 16, 20, MediaQuery.of(ctx).padding.bottom + 20),
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.of(ctx).size.height * 0.78,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 36,
+                      height: 4,
+                      margin: const EdgeInsets.only(bottom: 14),
+                      decoration: BoxDecoration(
+                        color: isDark ? Colors.white24 : Colors.black12,
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                  ),
+
+                  // Header with title, current color preview and close
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(7),
+                            decoration: BoxDecoration(
+                              color: Theme.of(ctx).colorScheme.primary.withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Icon(
+                              Icons.category_rounded,
+                              color: Theme.of(ctx).colorScheme.primary,
+                              size: 20,
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Text(
+                            'Shapes & Icons ✨',
+                            style: TextStyle(
+                              fontSize: 17,
+                              fontWeight: FontWeight.bold,
+                              color: isDark ? Colors.white : Colors.black87,
+                            ),
+                          ),
+                        ],
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.close, size: 20),
+                        onPressed: () => Navigator.pop(ctx),
+                      ),
+                    ],
+                  ),
+
+                  const SizedBox(height: 10),
+
+                  // ── Color Selection Strip directly in the sheet ──
                   Row(
                     children: [
-                      Container(
-                        padding: const EdgeInsets.all(6),
-                        decoration: BoxDecoration(
-                          color: Theme.of(ctx).colorScheme.primary.withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Icon(
-                          Icons.palette_rounded,
-                          color: Theme.of(ctx).colorScheme.primary,
-                          size: 20,
+                      Text(
+                        'Color:',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                          color: onBgFaded,
                         ),
                       ),
-                      const SizedBox(width: 10),
-                      Text(
-                        'Select Brush Color',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                          color: isDark ? Colors.white : Colors.black87,
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            ...presetBrushColors.map((colVal) {
+                              final bool sel = _brushColor == colVal;
+                              return GestureDetector(
+                                onTap: () {
+                                  setState(() {
+                                    _brushColor = colVal;
+                                    if (_activeShape != null) {
+                                      _activeShape!.color = colVal;
+                                    }
+                                  });
+                                  setSheetState(() {});
+                                },
+                                child: AnimatedContainer(
+                                  duration: const Duration(milliseconds: 150),
+                                  width: 24,
+                                  height: 24,
+                                  decoration: BoxDecoration(
+                                    color: Color(colVal),
+                                    shape: BoxShape.circle,
+                                    border: Border.all(
+                                      color: sel
+                                          ? onBg
+                                          : (colVal == 0xFFFFFFFF || colVal == 0xFF0F172A
+                                              ? onBg.withValues(alpha: 0.25)
+                                              : Colors.transparent),
+                                      width: sel ? 2.2 : 0.8,
+                                    ),
+                                    boxShadow: [
+                                      if (sel)
+                                        BoxShadow(
+                                          color: Color(colVal).withValues(alpha: 0.5),
+                                          blurRadius: 4,
+                                          spreadRadius: 1,
+                                        ),
+                                    ],
+                                  ),
+                                  child: sel
+                                      ? Icon(
+                                          Icons.check,
+                                          size: 12,
+                                          color: ThemeData.estimateBrightnessForColor(Color(colVal)) == Brightness.dark
+                                              ? Colors.white
+                                              : Colors.black87,
+                                        )
+                                      : null,
+                                ),
+                              );
+                            }),
+                            // Custom Color Button
+                            Builder(
+                              builder: (context) {
+                                final bool isCustomSelected = !presetBrushColors.contains(_brushColor);
+                                return GestureDetector(
+                                  onTap: () {
+                                    Navigator.pop(ctx);
+                                    _showColorPickerSheet(onBg, onBgFaded);
+                                  },
+                                  child: AnimatedContainer(
+                                    duration: const Duration(milliseconds: 150),
+                                    width: 24,
+                                    height: 24,
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      color: isCustomSelected ? Color(_brushColor) : null,
+                                      gradient: isCustomSelected
+                                          ? null
+                                          : const SweepGradient(
+                                              colors: [
+                                                Colors.red,
+                                                Colors.amber,
+                                                Colors.green,
+                                                Colors.cyan,
+                                                Colors.blue,
+                                                Colors.purple,
+                                                Colors.pink,
+                                                Colors.red,
+                                              ],
+                                            ),
+                                      border: Border.all(
+                                        color: isCustomSelected ? onBg : onBg.withValues(alpha: 0.35),
+                                        width: isCustomSelected ? 2.2 : 1.0,
+                                      ),
+                                    ),
+                                    child: Icon(
+                                      isCustomSelected ? Icons.check : Icons.colorize_rounded,
+                                      size: 12,
+                                      color: isCustomSelected
+                                          ? (ThemeData.estimateBrightnessForColor(Color(_brushColor)) == Brightness.dark
+                                              ? Colors.white
+                                              : Colors.black87)
+                                          : Colors.white,
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                          ],
                         ),
                       ),
                     ],
                   ),
-                  IconButton(
-                    icon: const Icon(Icons.close, size: 20),
-                    onPressed: () => Navigator.pop(ctx),
+
+                  const SizedBox(height: 12),
+
+                  // Size & Style Pill Controls
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      // Category Switcher Tab Pills
+                      Container(
+                        decoration: BoxDecoration(
+                          color: onBg.withValues(alpha: 0.07),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        padding: const EdgeInsets.all(3),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            GestureDetector(
+                              onTap: () => setSheetState(() => activeTab = 0),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                                decoration: BoxDecoration(
+                                  color: activeTab == 0 ? Theme.of(ctx).colorScheme.primary : Colors.transparent,
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: Text(
+                                  'Shapes (12)',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.bold,
+                                    color: activeTab == 0 ? Colors.white : onBgFaded,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            GestureDetector(
+                              onTap: () => setSheetState(() => activeTab = 1),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                                decoration: BoxDecoration(
+                                  color: activeTab == 1 ? Theme.of(ctx).colorScheme.primary : Colors.transparent,
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: Text(
+                                  'Icons (12)',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.bold,
+                                    color: activeTab == 1 ? Colors.white : onBgFaded,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+
+                      // Size Presets (S / M / L)
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          ...[
+                            {'label': 'S', 'size': 60.0},
+                            {'label': 'M', 'size': 100.0},
+                            {'label': 'L', 'size': 160.0},
+                          ].map((s) {
+                            final double sz = s['size'] as double;
+                            final bool sel = selectedShapeSize == sz;
+                            return GestureDetector(
+                              onTap: () => setSheetState(() => selectedShapeSize = sz),
+                              child: Container(
+                                margin: const EdgeInsets.only(left: 4),
+                                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                                decoration: BoxDecoration(
+                                  color: sel ? onBg.withValues(alpha: 0.18) : onBg.withValues(alpha: 0.04),
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(
+                                    color: sel ? onBg.withValues(alpha: 0.5) : Colors.transparent,
+                                    width: 1,
+                                  ),
+                                ),
+                                child: Text(
+                                  s['label'] as String,
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: sel ? FontWeight.bold : FontWeight.w500,
+                                    color: sel ? onBg : onBgFaded,
+                                  ),
+                                ),
+                              ),
+                            );
+                          }),
+                        ],
+                      ),
+                    ],
+                  ),
+
+                  const SizedBox(height: 12),
+
+                  // ── Shapes & Icons Grid ──
+                  Expanded(
+                    child: GridView.builder(
+                      shrinkWrap: true,
+                      physics: const BouncingScrollPhysics(),
+                      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: 4,
+                        childAspectRatio: 0.95,
+                        crossAxisSpacing: 10,
+                        mainAxisSpacing: 10,
+                      ),
+                      itemCount: activeList.length,
+                      itemBuilder: (context, i) {
+                        final item = activeList[i];
+                        final String id = item['id'] as String;
+                        final String name = item['name'] as String;
+                        final IconData icon = item['icon'] as IconData;
+
+                        return GestureDetector(
+                          onTap: () {
+                            HapticFeedback.lightImpact();
+                            _addShapeOrIcon(id, size: selectedShapeSize, customColor: _brushColor);
+                            Navigator.pop(ctx);
+                            if (mounted) {
+                              EnhancedDialog.showSuccessSnackbar(context, 'Added $name to sketch!');
+                            }
+                          },
+                          child: Container(
+                            decoration: BoxDecoration(
+                              color: onBg.withValues(alpha: 0.04),
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(
+                                color: onBg.withValues(alpha: 0.09),
+                                width: 1,
+                              ),
+                            ),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.all(8),
+                                  decoration: BoxDecoration(
+                                    color: Color(_brushColor).withValues(alpha: 0.12),
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: Icon(
+                                    icon,
+                                    size: 24,
+                                    color: Color(_brushColor),
+                                  ),
+                                ),
+                                const SizedBox(height: 6),
+                                Text(
+                                  name,
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600,
+                                    color: onBg,
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    ),
                   ),
                 ],
               ),
-              const SizedBox(height: 16),
-              Wrap(
-                spacing: 12,
-                runSpacing: 12,
-                children: extendedColors.map((item) {
-                  final int colVal = item['color'] as int;
-                  final bool sel = _brushColor == colVal;
-                  return GestureDetector(
-                    onTap: () {
-                      setState(() {
-                        _brushColor = colVal;
-                      });
-                      Navigator.pop(ctx);
-                    },
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 150),
-                      width: 40,
-                      height: 40,
-                      decoration: BoxDecoration(
-                        color: Color(colVal),
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: sel ? Theme.of(ctx).colorScheme.primary : (colVal == 0xFFFFFFFF ? Colors.black26 : Colors.transparent),
-                          width: sel ? 3.0 : 1.0,
-                        ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Color(colVal).withValues(alpha: sel ? 0.5 : 0.2),
-                            blurRadius: sel ? 8 : 3,
-                            spreadRadius: sel ? 1 : 0,
-                          ),
-                        ],
-                      ),
-                      child: sel
-                          ? Icon(
-                              Icons.check,
-                              size: 18,
-                              color: ThemeData.estimateBrightnessForColor(Color(colVal)) == Brightness.dark
-                                  ? Colors.white
-                                  : Colors.black87,
-                            )
-                          : null,
-                    ),
-                  );
-                }).toList(),
-              ),
-            ],
-          ),
+            );
+          },
         );
       },
     );
   }
 
   Widget _buildDrawingToolbar(Color onBg, Color onBgFaded, Color dividerColor) {
-    final List<Map<String, dynamic>> brushColors = [
-      {'color': 0xFF0F172A, 'name': 'Ink Black'},
-      {'color': 0xFF2563EB, 'name': 'Royal Blue'},
-      {'color': 0xFF00E5FF, 'name': 'Cyan Glow'},
-      {'color': 0xFFFF007F, 'name': 'Neon Pink'},
-      {'color': 0xFF10B981, 'name': 'Emerald'},
-      {'color': 0xFF84CC16, 'name': 'Lime'},
-      {'color': 0xFFFF9100, 'name': 'Amber'},
-      {'color': 0xFF8B5CF6, 'name': 'Purple'},
-      {'color': 0xFFF43F5E, 'name': 'Coral'},
-      {'color': 0xFFFFFFFF, 'name': 'White'},
-      {'color': 0xFFA7F3D0, 'name': 'Mint'},
-      {'color': 0xFFBAE6FD, 'name': 'Sky'},
-      {'color': 0xFFFBCFE8, 'name': 'Pink'},
+    const List<int> presetBrushColors = [
+      0xFF0F172A, // 1. Ink Black
+      0xFF2563EB, // 2. Royal Blue
+      0xFF00E5FF, // 3. Cyan Glow
+      0xFF10B981, // 4. Emerald Green
+      0xFF84CC16, // 5. Lime Green
+      0xFFEAB308, // 6. Yellow
+      0xFFFF9100, // 7. Orange
+      0xFFEF4444, // 8. Bright Red
+      0xFFFF007F, // 9. Neon Pink
     ];
 
     final List<Map<String, dynamic>> brushTypes = [
@@ -5008,12 +6231,14 @@ class _NoteEditorState extends State<_NoteEditor>
       {'type': 'neon', 'icon': Icons.brush_rounded, 'label': 'Neon'},
       {'type': 'highlight', 'icon': Icons.border_color_rounded, 'label': 'Marker'},
       {'type': 'eraser', 'icon': Icons.cleaning_services_rounded, 'label': 'Eraser'},
+      {'type': 'shapes', 'icon': Icons.category_rounded, 'label': 'Shapes'},
     ];
 
     IconData getIconForType(String type) {
       if (type == 'neon') return Icons.brush_rounded;
       if (type == 'solid') return Icons.edit_rounded;
       if (type == 'highlight') return Icons.border_color_rounded;
+      if (type == 'shapes') return Icons.category_rounded;
       return Icons.cleaning_services_rounded;
     }
 
@@ -5091,7 +6316,7 @@ class _NoteEditorState extends State<_NoteEditor>
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     InkWell(
-                      onTap: _undoStack.isNotEmpty ? _undo : null,
+                      onTap: _undoHistory.isNotEmpty ? _undoDrawing : null,
                       borderRadius: const BorderRadius.horizontal(left: Radius.circular(14)),
                       child: Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
@@ -5100,7 +6325,7 @@ class _NoteEditorState extends State<_NoteEditor>
                             Icon(
                               Icons.undo_rounded,
                               size: 17,
-                              color: _undoStack.isNotEmpty ? onBg : onBgFaded.withValues(alpha: 0.3),
+                              color: _undoHistory.isNotEmpty ? onBg : onBgFaded.withValues(alpha: 0.3),
                             ),
                             const SizedBox(width: 4),
                             Text(
@@ -5108,7 +6333,7 @@ class _NoteEditorState extends State<_NoteEditor>
                               style: TextStyle(
                                 fontSize: 11,
                                 fontWeight: FontWeight.w600,
-                                color: _undoStack.isNotEmpty ? onBg : onBgFaded.withValues(alpha: 0.3),
+                                color: _undoHistory.isNotEmpty ? onBg : onBgFaded.withValues(alpha: 0.3),
                               ),
                             ),
                           ],
@@ -5122,7 +6347,7 @@ class _NoteEditorState extends State<_NoteEditor>
                     ),
                     // Redo Button
                     InkWell(
-                      onTap: _redoHistory.isNotEmpty ? _redo : null,
+                      onTap: _redoHistory.isNotEmpty ? _redoDrawing : null,
                       borderRadius: const BorderRadius.horizontal(right: Radius.circular(14)),
                       child: Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
@@ -5246,9 +6471,13 @@ class _NoteEditorState extends State<_NoteEditor>
               return Expanded(
                 child: GestureDetector(
                   onTap: () {
-                    setState(() {
-                      _brushType = type;
-                    });
+                    if (type == 'shapes') {
+                      _showShapesAndIconsSheet(onBg, onBgFaded);
+                    } else {
+                      setState(() {
+                        _brushType = type;
+                      });
+                    }
                   },
                   child: AnimatedContainer(
                     duration: const Duration(milliseconds: 160),
@@ -5287,87 +6516,113 @@ class _NoteEditorState extends State<_NoteEditor>
             }).toList(),
           ),
 
-          // ── Row 3: Multiple Color Selector + More Colors Picker ──
+          // ── Row 3: 9 Preset Colors + 10th Custom Color Customizer (No Swapping/Scrolling) ──
           if (_brushType != 'eraser') ...[
             const SizedBox(height: 8),
-            SizedBox(
-              height: 36,
-              child: ListView(
-                scrollDirection: Axis.horizontal,
-                physics: const BouncingScrollPhysics(),
-                children: [
-                  ...brushColors.map((col) {
-                    final int colVal = col['color'] as int;
-                    final bool sel = _brushColor == colVal;
-                    return GestureDetector(
-                      onTap: () {
-                        setState(() {
-                          _brushColor = colVal;
-                        });
-                      },
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 150),
-                        width: 28,
-                        height: 28,
-                        margin: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
-                        decoration: BoxDecoration(
-                          color: Color(colVal),
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: sel ? onBg : (colVal == 0xFFFFFFFF ? Colors.black26 : Colors.transparent),
-                            width: sel ? 2.2 : 0.8,
-                          ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Color(colVal).withValues(alpha: sel ? 0.5 : 0.2),
-                              blurRadius: sel ? 6 : 2,
-                            ),
-                          ],
-                        ),
-                        child: sel
-                            ? Icon(
-                                Icons.check,
-                                size: 14,
-                                color: ThemeData.estimateBrightnessForColor(Color(colVal)) == Brightness.dark
-                                    ? Colors.white
-                                    : Colors.black87,
-                              )
-                            : null,
-                      ),
-                    );
-                  }),
-                  // More Colors (+) Action Pill
-                  GestureDetector(
-                    onTap: () => _showColorPickerSheet(onBg, onBgFaded),
-                    child: Container(
-                      margin: const EdgeInsets.only(left: 6, top: 3, bottom: 3),
-                      padding: const EdgeInsets.symmetric(horizontal: 10),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                ...presetBrushColors.map((colVal) {
+                  final bool sel = _brushColor == colVal;
+                  return GestureDetector(
+                    onTap: () {
+                      setState(() {
+                        _brushColor = colVal;
+                        if (_activeShape != null) {
+                          _activeShape!.color = colVal;
+                        }
+                      });
+                    },
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 150),
+                      width: 27,
+                      height: 27,
                       decoration: BoxDecoration(
-                        color: onBg.withValues(alpha: 0.10),
-                        borderRadius: BorderRadius.circular(16),
+                        color: Color(colVal),
+                        shape: BoxShape.circle,
                         border: Border.all(
-                          color: onBg.withValues(alpha: 0.20),
-                          width: 1,
+                          color: sel
+                              ? onBg
+                              : (colVal == 0xFFFFFFFF || colVal == 0xFF0F172A
+                                  ? onBg.withValues(alpha: 0.25)
+                                  : Colors.transparent),
+                          width: sel ? 2.5 : 0.8,
                         ),
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(Icons.palette_rounded, size: 14, color: onBg),
-                          const SizedBox(width: 4),
-                          Text(
-                            '+ More',
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.bold,
-                              color: onBg,
+                        boxShadow: [
+                          if (sel)
+                            BoxShadow(
+                              color: Color(colVal).withValues(alpha: 0.5),
+                              blurRadius: 5,
+                              spreadRadius: 1,
                             ),
-                          ),
                         ],
                       ),
+                      child: sel
+                          ? Icon(
+                              Icons.check,
+                              size: 13,
+                              color: ThemeData.estimateBrightnessForColor(Color(colVal)) == Brightness.dark
+                                  ? Colors.white
+                                  : Colors.black87,
+                            )
+                          : null,
                     ),
-                  ),
-                ],
-              ),
+                  );
+                }),
+                // ── 10th Item: Color Customize Button ──
+                Builder(
+                  builder: (context) {
+                    final bool isCustomSelected = !presetBrushColors.contains(_brushColor);
+                    return GestureDetector(
+                      onTap: () => _showColorPickerSheet(onBg, onBgFaded),
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 150),
+                        width: 27,
+                        height: 27,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: isCustomSelected ? Color(_brushColor) : null,
+                          gradient: isCustomSelected
+                              ? null
+                              : const SweepGradient(
+                                  colors: [
+                                    Colors.red,
+                                    Colors.amber,
+                                    Colors.green,
+                                    Colors.cyan,
+                                    Colors.blue,
+                                    Colors.purple,
+                                    Colors.pink,
+                                    Colors.red,
+                                  ],
+                                ),
+                          border: Border.all(
+                            color: isCustomSelected ? onBg : onBg.withValues(alpha: 0.35),
+                            width: isCustomSelected ? 2.5 : 1.2,
+                          ),
+                          boxShadow: [
+                            if (isCustomSelected)
+                              BoxShadow(
+                                color: Color(_brushColor).withValues(alpha: 0.5),
+                                blurRadius: 5,
+                                spreadRadius: 1,
+                              ),
+                          ],
+                        ),
+                        child: Icon(
+                          isCustomSelected ? Icons.check : Icons.colorize_rounded,
+                          size: 13,
+                          color: isCustomSelected
+                              ? (ThemeData.estimateBrightnessForColor(Color(_brushColor)) == Brightness.dark
+                                  ? Colors.white
+                                  : Colors.black87)
+                              : Colors.white,
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ],
             ),
           ],
 
@@ -5506,32 +6761,509 @@ class DrawingStroke {
   }
 }
 
+class ActiveShape {
+  final String id;
+  Offset center;
+  double size;
+  int color;
+  double strokeWidth;
+  bool isGlow;
+  double opacity;
+
+  ActiveShape({
+    required this.id,
+    required this.center,
+    required this.size,
+    required this.color,
+    required this.strokeWidth,
+    required this.isGlow,
+    required this.opacity,
+  });
+
+  ActiveShape copy() => ActiveShape(
+        id: id,
+        center: Offset(center.dx, center.dy),
+        size: size,
+        color: color,
+        strokeWidth: strokeWidth,
+        isGlow: isGlow,
+        opacity: opacity,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'cx': center.dx,
+        'cy': center.dy,
+        'size': size,
+        'color': color,
+        'strokeWidth': strokeWidth,
+        'isGlow': isGlow,
+        'opacity': opacity,
+      };
+
+  factory ActiveShape.fromJson(Map<String, dynamic> json) => ActiveShape(
+        id: json['id'] as String? ?? 'rect',
+        center: Offset(
+          (json['cx'] as num?)?.toDouble() ?? 150.0,
+          (json['cy'] as num?)?.toDouble() ?? 200.0,
+        ),
+        size: (json['size'] as num?)?.toDouble() ?? 100.0,
+        color: json['color'] as int? ?? 0xFF00E5FF,
+        strokeWidth: (json['strokeWidth'] as num?)?.toDouble() ?? 3.0,
+        isGlow: json['isGlow'] as bool? ?? false,
+        opacity: (json['opacity'] as num?)?.toDouble() ?? 1.0,
+      );
+}
+
+class _DrawingHistoryState {
+  final List<DrawingStroke> strokes;
+  final List<ActiveShape> shapes;
+
+  _DrawingHistoryState({required this.strokes, required this.shapes});
+}
+
+String serializeStrokesAndShapes(List<DrawingStroke> strokes, List<ActiveShape> shapes) {
+  final Map<String, dynamic> data = {
+    'strokes': strokes.map((s) => s.toJson()).toList(),
+    'shapes': shapes.map((s) => s.toJson()).toList(),
+  };
+  return jsonEncode(data);
+}
+
 String serializeStrokes(List<DrawingStroke> strokes) {
-  return jsonEncode(strokes.map((s) => s.toJson()).toList());
+  return serializeStrokesAndShapes(strokes, []);
+}
+
+({List<DrawingStroke> strokes, List<ActiveShape> shapes}) deserializeStrokesAndShapes(String? data) {
+  if (data == null || data.isEmpty) {
+    return (strokes: <DrawingStroke>[], shapes: <ActiveShape>[]);
+  }
+  try {
+    final decoded = jsonDecode(data);
+    if (decoded is Map) {
+      final strokesList = (decoded['strokes'] as List? ?? [])
+          .map((s) => DrawingStroke.fromJson(s as Map<String, dynamic>))
+          .toList();
+      final shapesList = (decoded['shapes'] as List? ?? [])
+          .map((s) => ActiveShape.fromJson(s as Map<String, dynamic>))
+          .toList();
+      return (strokes: strokesList, shapes: shapesList);
+    } else if (decoded is List) {
+      final strokesList = decoded
+          .map((s) => DrawingStroke.fromJson(s as Map<String, dynamic>))
+          .toList();
+      return (strokes: strokesList, shapes: <ActiveShape>[]);
+    }
+  } catch (e) {
+    debugPrint('Failed to deserialize strokes & shapes: $e');
+  }
+  return (strokes: <DrawingStroke>[], shapes: <ActiveShape>[]);
 }
 
 List<DrawingStroke> deserializeStrokes(String? data) {
-  if (data == null || data.isEmpty) return [];
-  try {
-    var list = jsonDecode(data) as List;
-    return list.map((s) => DrawingStroke.fromJson(s)).toList();
-  } catch (e) {
-    debugPrint('Failed to deserialize strokes: $e');
-    return [];
+  final result = deserializeStrokesAndShapes(data);
+  final List<DrawingStroke> all = List.from(result.strokes);
+  for (final s in result.shapes) {
+    all.addAll(generateShapeStrokesForShape(s));
   }
+  return all;
+}
+
+List<DrawingStroke> generateShapeStrokesForShape(ActiveShape shape) {
+  final int strokeColor = shape.color;
+  final bool glow = shape.isGlow;
+  final double opacity = shape.opacity;
+  final double width = shape.strokeWidth;
+  final double cx = shape.center.dx;
+  final double cy = shape.center.dy;
+  final double half = shape.size / 2;
+
+  final List<DrawingStroke> newStrokes = [];
+
+  DrawingStroke createStroke(List<DrawingPoint> points) {
+    return DrawingStroke(
+      points: points,
+      color: strokeColor,
+      strokeWidth: width,
+      isGlow: glow,
+      opacity: opacity,
+    );
+  }
+
+  switch (shape.id) {
+    case 'rect':
+      newStrokes.add(createStroke([
+        DrawingPoint(x: cx - half, y: cy - half * 0.75),
+        DrawingPoint(x: cx + half, y: cy - half * 0.75),
+        DrawingPoint(x: cx + half, y: cy + half * 0.75),
+        DrawingPoint(x: cx - half, y: cy + half * 0.75),
+        DrawingPoint(x: cx - half, y: cy - half * 0.75),
+      ]));
+      break;
+
+    case 'circle':
+      final List<DrawingPoint> pts = [];
+      const int steps = 40;
+      for (int i = 0; i <= steps; i++) {
+        final double theta = (i * 2 * math.pi) / steps;
+        pts.add(DrawingPoint(
+          x: cx + half * math.cos(theta),
+          y: cy + half * math.sin(theta),
+        ));
+      }
+      newStrokes.add(createStroke(pts));
+      break;
+
+    case 'triangle':
+      newStrokes.add(createStroke([
+        DrawingPoint(x: cx, y: cy - half),
+        DrawingPoint(x: cx + half, y: cy + half),
+        DrawingPoint(x: cx - half, y: cy + half),
+        DrawingPoint(x: cx, y: cy - half),
+      ]));
+      break;
+
+    case 'star':
+      final List<DrawingPoint> pts = [];
+      const int pointsCount = 5;
+      for (int i = 0; i <= pointsCount * 2; i++) {
+        final double r = (i % 2 == 0) ? half : half * 0.45;
+        final double angle = -math.pi / 2 + (i * math.pi / pointsCount);
+        pts.add(DrawingPoint(
+          x: cx + r * math.cos(angle),
+          y: cy + r * math.sin(angle),
+        ));
+      }
+      newStrokes.add(createStroke(pts));
+      break;
+
+    case 'heart':
+      final List<DrawingPoint> pts = [];
+      const int steps = 48;
+      final double scale = half / 17;
+      for (int i = 0; i <= steps; i++) {
+        final double t = (i * 2 * math.pi) / steps;
+        final double x = 16 * math.pow(math.sin(t), 3).toDouble();
+        final double y = -(13 * math.cos(t) - 5 * math.cos(2 * t) - 2 * math.cos(3 * t) - math.cos(4 * t));
+        pts.add(DrawingPoint(x: cx + x * scale, y: cy + y * scale));
+      }
+      newStrokes.add(createStroke(pts));
+      break;
+
+    case 'diamond':
+      newStrokes.add(createStroke([
+        DrawingPoint(x: cx, y: cy - half),
+        DrawingPoint(x: cx + half * 0.8, y: cy),
+        DrawingPoint(x: cx, y: cy + half),
+        DrawingPoint(x: cx - half * 0.8, y: cy),
+        DrawingPoint(x: cx, y: cy - half),
+      ]));
+      break;
+
+    case 'arrow_right':
+      newStrokes.add(createStroke([
+        DrawingPoint(x: cx - half, y: cy),
+        DrawingPoint(x: cx + half, y: cy),
+      ]));
+      newStrokes.add(createStroke([
+        DrawingPoint(x: cx + half - 20, y: cy - 14),
+        DrawingPoint(x: cx + half, y: cy),
+        DrawingPoint(x: cx + half - 20, y: cy + 14),
+      ]));
+      break;
+
+    case 'arrow_double':
+      newStrokes.add(createStroke([
+        DrawingPoint(x: cx - half, y: cy),
+        DrawingPoint(x: cx + half, y: cy),
+      ]));
+      newStrokes.add(createStroke([
+        DrawingPoint(x: cx + half - 18, y: cy - 12),
+        DrawingPoint(x: cx + half, y: cy),
+        DrawingPoint(x: cx + half - 18, y: cy + 12),
+      ]));
+      newStrokes.add(createStroke([
+        DrawingPoint(x: cx - half + 18, y: cy - 12),
+        DrawingPoint(x: cx - half, y: cy),
+        DrawingPoint(x: cx - half + 18, y: cy + 12),
+      ]));
+      break;
+
+    case 'shield':
+      final List<DrawingPoint> pts = [
+        DrawingPoint(x: cx - half * 0.8, y: cy - half * 0.7),
+        DrawingPoint(x: cx + half * 0.8, y: cy - half * 0.7),
+        DrawingPoint(x: cx + half * 0.8, y: cy),
+        DrawingPoint(x: cx, y: cy + half * 0.8),
+        DrawingPoint(x: cx - half * 0.8, y: cy),
+        DrawingPoint(x: cx - half * 0.8, y: cy - half * 0.7),
+      ];
+      newStrokes.add(createStroke(pts));
+      break;
+
+    case 'cloud':
+      final List<DrawingPoint> pts = [];
+      const int steps = 36;
+      for (int i = 0; i <= steps; i++) {
+        final double t = (i * 2 * math.pi) / steps;
+        final double r = half * (0.7 + 0.25 * math.sin(3 * t).abs() + 0.1 * math.cos(5 * t));
+        pts.add(DrawingPoint(x: cx + r * math.cos(t), y: cy + r * 0.6 * math.sin(t)));
+      }
+      newStrokes.add(createStroke(pts));
+      break;
+
+    case 'bubble':
+      newStrokes.add(createStroke([
+        DrawingPoint(x: cx - half * 0.8, y: cy - half * 0.5),
+        DrawingPoint(x: cx + half * 0.8, y: cy - half * 0.5),
+        DrawingPoint(x: cx + half * 0.8, y: cy + half * 0.3),
+        DrawingPoint(x: cx - half * 0.2, y: cy + half * 0.3),
+        DrawingPoint(x: cx - half * 0.6, y: cy + half * 0.7),
+        DrawingPoint(x: cx - half * 0.5, y: cy + half * 0.3),
+        DrawingPoint(x: cx - half * 0.8, y: cy + half * 0.3),
+        DrawingPoint(x: cx - half * 0.8, y: cy - half * 0.5),
+      ]));
+      break;
+
+    case 'polygon':
+      final List<DrawingPoint> pts = [];
+      const int sides = 6;
+      for (int i = 0; i <= sides; i++) {
+        final double angle = (i * 2 * math.pi) / sides;
+        pts.add(DrawingPoint(
+          x: cx + half * math.cos(angle),
+          y: cy + half * math.sin(angle),
+        ));
+      }
+      newStrokes.add(createStroke(pts));
+      break;
+
+    // ── Icons & Symbols ──
+    case 'checkmark':
+      newStrokes.add(createStroke([
+        DrawingPoint(x: cx - half * 0.6, y: cy),
+        DrawingPoint(x: cx - half * 0.1, y: cy + half * 0.5),
+        DrawingPoint(x: cx + half * 0.7, y: cy - half * 0.6),
+      ]));
+      break;
+
+    case 'cross':
+      newStrokes.add(createStroke([
+        DrawingPoint(x: cx - half * 0.5, y: cy - half * 0.5),
+        DrawingPoint(x: cx + half * 0.5, y: cy + half * 0.5),
+      ]));
+      newStrokes.add(createStroke([
+        DrawingPoint(x: cx + half * 0.5, y: cy - half * 0.5),
+        DrawingPoint(x: cx - half * 0.5, y: cy + half * 0.5),
+      ]));
+      break;
+
+    case 'lightning':
+      newStrokes.add(createStroke([
+        DrawingPoint(x: cx + half * 0.1, y: cy - half * 0.8),
+        DrawingPoint(x: cx - half * 0.4, y: cy),
+        DrawingPoint(x: cx, y: cy),
+        DrawingPoint(x: cx - half * 0.2, y: cy + half * 0.8),
+        DrawingPoint(x: cx + half * 0.4, y: cy - half * 0.1),
+        DrawingPoint(x: cx + half * 0.05, y: cy - half * 0.1),
+        DrawingPoint(x: cx + half * 0.35, y: cy - half * 0.8),
+        DrawingPoint(x: cx + half * 0.1, y: cy - half * 0.8),
+      ]));
+      break;
+
+    case 'sparkle':
+      newStrokes.add(createStroke([
+        DrawingPoint(x: cx, y: cy - half * 0.8),
+        DrawingPoint(x: cx + half * 0.15, y: cy - half * 0.15),
+        DrawingPoint(x: cx + half * 0.8, y: cy),
+        DrawingPoint(x: cx + half * 0.15, y: cy + half * 0.15),
+        DrawingPoint(x: cx, y: cy + half * 0.8),
+        DrawingPoint(x: cx - half * 0.15, y: cy + half * 0.15),
+        DrawingPoint(x: cx - half * 0.8, y: cy),
+        DrawingPoint(x: cx - half * 0.15, y: cy - half * 0.15),
+        DrawingPoint(x: cx, y: cy - half * 0.8),
+      ]));
+      break;
+
+    case 'lightbulb':
+      final List<DrawingPoint> bulb = [];
+      const int steps = 24;
+      for (int i = 0; i <= steps; i++) {
+        final double t = -math.pi * 0.8 + (i * math.pi * 1.6) / steps;
+        bulb.add(DrawingPoint(x: cx + half * 0.5 * math.cos(t), y: cy - half * 0.2 + half * 0.5 * math.sin(t)));
+      }
+      bulb.add(DrawingPoint(x: cx + half * 0.2, y: cy + half * 0.4));
+      bulb.add(DrawingPoint(x: cx - half * 0.2, y: cy + half * 0.4));
+      bulb.add(bulb.first);
+      newStrokes.add(createStroke(bulb));
+      newStrokes.add(createStroke([
+        DrawingPoint(x: cx - half * 0.15, y: cy + half * 0.55),
+        DrawingPoint(x: cx + half * 0.15, y: cy + half * 0.55),
+      ]));
+      break;
+
+    case 'warning':
+      newStrokes.add(createStroke([
+        DrawingPoint(x: cx, y: cy - half * 0.7),
+        DrawingPoint(x: cx + half * 0.75, y: cy + half * 0.6),
+        DrawingPoint(x: cx - half * 0.75, y: cy + half * 0.6),
+        DrawingPoint(x: cx, y: cy - half * 0.7),
+      ]));
+      newStrokes.add(createStroke([
+        DrawingPoint(x: cx, y: cy - half * 0.2),
+        DrawingPoint(x: cx, y: cy + half * 0.15),
+      ]));
+      newStrokes.add(createStroke([
+        DrawingPoint(x: cx, y: cy + half * 0.38),
+        DrawingPoint(x: cx, y: cy + half * 0.42),
+      ]));
+      break;
+
+    case 'target':
+      final List<DrawingPoint> r1 = [];
+      final List<DrawingPoint> r2 = [];
+      const int steps = 30;
+      for (int i = 0; i <= steps; i++) {
+        final double t = (i * 2 * math.pi) / steps;
+        r1.add(DrawingPoint(x: cx + half * 0.7 * math.cos(t), y: cy + half * 0.7 * math.sin(t)));
+        r2.add(DrawingPoint(x: cx + half * 0.35 * math.cos(t), y: cy + half * 0.35 * math.sin(t)));
+      }
+      newStrokes.add(createStroke(r1));
+      newStrokes.add(createStroke(r2));
+      newStrokes.add(createStroke([
+        DrawingPoint(x: cx - half * 0.85, y: cy),
+        DrawingPoint(x: cx + half * 0.85, y: cy),
+      ]));
+      newStrokes.add(createStroke([
+        DrawingPoint(x: cx, y: cy - half * 0.85),
+        DrawingPoint(x: cx, y: cy + half * 0.85),
+      ]));
+      break;
+
+    case 'lock':
+      final List<DrawingPoint> shackle = [];
+      const int steps = 18;
+      for (int i = 0; i <= steps; i++) {
+        final double t = math.pi + (i * math.pi) / steps;
+        shackle.add(DrawingPoint(x: cx + half * 0.35 * math.cos(t), y: cy - half * 0.2 + half * 0.35 * math.sin(t)));
+      }
+      newStrokes.add(createStroke(shackle));
+      newStrokes.add(createStroke([
+        DrawingPoint(x: cx - half * 0.55, y: cy - half * 0.2),
+        DrawingPoint(x: cx + half * 0.55, y: cy - half * 0.2),
+        DrawingPoint(x: cx + half * 0.55, y: cy + half * 0.6),
+        DrawingPoint(x: cx - half * 0.55, y: cy + half * 0.6),
+        DrawingPoint(x: cx - half * 0.55, y: cy - half * 0.2),
+      ]));
+      newStrokes.add(createStroke([
+        DrawingPoint(x: cx, y: cy + half * 0.05),
+        DrawingPoint(x: cx, y: cy + half * 0.35),
+      ]));
+      break;
+
+    case 'key':
+      final List<DrawingPoint> head = [];
+      const int steps = 20;
+      for (int i = 0; i <= steps; i++) {
+        final double t = (i * 2 * math.pi) / steps;
+        head.add(DrawingPoint(x: cx - half * 0.4 + half * 0.25 * math.cos(t), y: cy + half * 0.25 * math.sin(t)));
+      }
+      newStrokes.add(createStroke(head));
+      newStrokes.add(createStroke([
+        DrawingPoint(x: cx - half * 0.15, y: cy),
+        DrawingPoint(x: cx + half * 0.6, y: cy),
+      ]));
+      newStrokes.add(createStroke([
+        DrawingPoint(x: cx + half * 0.35, y: cy),
+        DrawingPoint(x: cx + half * 0.35, y: cy + half * 0.2),
+      ]));
+      newStrokes.add(createStroke([
+        DrawingPoint(x: cx + half * 0.55, y: cy),
+        DrawingPoint(x: cx + half * 0.55, y: cy + half * 0.25),
+      ]));
+      break;
+
+    case 'pin':
+      newStrokes.add(createStroke([
+        DrawingPoint(x: cx - half * 0.35, y: cy - half * 0.5),
+        DrawingPoint(x: cx + half * 0.35, y: cy - half * 0.5),
+        DrawingPoint(x: cx + half * 0.2, y: cy - half * 0.1),
+        DrawingPoint(x: cx + half * 0.35, y: cy + half * 0.1),
+        DrawingPoint(x: cx - half * 0.35, y: cy + half * 0.1),
+        DrawingPoint(x: cx - half * 0.2, y: cy - half * 0.1),
+        DrawingPoint(x: cx - half * 0.35, y: cy - half * 0.5),
+      ]));
+      newStrokes.add(createStroke([
+        DrawingPoint(x: cx, y: cy + half * 0.1),
+        DrawingPoint(x: cx, y: cy + half * 0.65),
+      ]));
+      break;
+
+    case 'thumb_up':
+      newStrokes.add(createStroke([
+        DrawingPoint(x: cx - half * 0.4, y: cy + half * 0.5),
+        DrawingPoint(x: cx - half * 0.4, y: cy - half * 0.1),
+        DrawingPoint(x: cx - half * 0.1, y: cy - half * 0.6),
+        DrawingPoint(x: cx + half * 0.15, y: cy - half * 0.6),
+        DrawingPoint(x: cx + half * 0.05, y: cy - half * 0.1),
+        DrawingPoint(x: cx + half * 0.5, y: cy - half * 0.1),
+        DrawingPoint(x: cx + half * 0.5, y: cy + half * 0.15),
+        DrawingPoint(x: cx + half * 0.4, y: cy + half * 0.35),
+        DrawingPoint(x: cx + half * 0.3, y: cy + half * 0.5),
+        DrawingPoint(x: cx - half * 0.4, y: cy + half * 0.5),
+      ]));
+      break;
+
+    case 'smile':
+      final List<DrawingPoint> face = [];
+      const int steps = 32;
+      for (int i = 0; i <= steps; i++) {
+        final double t = (i * 2 * math.pi) / steps;
+        face.add(DrawingPoint(x: cx + half * 0.65 * math.cos(t), y: cy + half * 0.65 * math.sin(t)));
+      }
+      newStrokes.add(createStroke(face));
+      newStrokes.add(createStroke([
+        DrawingPoint(x: cx - half * 0.25, y: cy - half * 0.2),
+        DrawingPoint(x: cx - half * 0.25, y: cy - half * 0.15),
+      ]));
+      newStrokes.add(createStroke([
+        DrawingPoint(x: cx + half * 0.25, y: cy - half * 0.2),
+        DrawingPoint(x: cx + half * 0.25, y: cy - half * 0.15),
+      ]));
+      final List<DrawingPoint> smile = [];
+      const int smileSteps = 16;
+      for (int i = 0; i <= smileSteps; i++) {
+        final double t = (i * math.pi) / smileSteps;
+        smile.add(DrawingPoint(x: cx + half * 0.35 * math.cos(t), y: cy + half * 0.1 + half * 0.25 * math.sin(t)));
+      }
+      newStrokes.add(createStroke(smile));
+      break;
+  }
+
+  return newStrokes;
 }
 
 // ─── Drawing Painter ────────────────────────────────────────────────────────
 
 class NoteDrawingPainter extends CustomPainter {
   final List<DrawingStroke> strokes;
+  final List<ActiveShape> shapes;
   final bool scaleToFit;
 
-  NoteDrawingPainter({required this.strokes, this.scaleToFit = false});
+  NoteDrawingPainter({
+    required this.strokes,
+    this.shapes = const [],
+    this.scaleToFit = false,
+  });
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (strokes.isEmpty) return;
+    final List<DrawingStroke> allStrokes = List.from(strokes);
+    for (final shape in shapes) {
+      allStrokes.addAll(generateShapeStrokesForShape(shape));
+    }
+
+    if (allStrokes.isEmpty) return;
 
     canvas.save();
 
@@ -5541,7 +7273,7 @@ class NoteDrawingPainter extends CustomPainter {
       double minY = double.infinity;
       double maxY = double.negativeInfinity;
 
-      for (final stroke in strokes) {
+      for (final stroke in allStrokes) {
         for (final pt in stroke.points) {
           if (pt.x < minX) minX = pt.x;
           if (pt.x > maxX) maxX = pt.x;
@@ -5565,7 +7297,7 @@ class NoteDrawingPainter extends CustomPainter {
       }
     }
 
-    for (final stroke in strokes) {
+    for (final stroke in allStrokes) {
       if (stroke.points.isEmpty) continue;
 
       final paint = Paint()

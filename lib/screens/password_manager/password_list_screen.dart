@@ -8,6 +8,7 @@ import '../../services/firestore_service.dart';
 import '../../utils/app_theme.dart';
 import '../../utils/icon_helper.dart';
 import '../../widgets/enhanced_dialogs.dart';
+import '../../widgets/skeleton_loader.dart';
 
 class PasswordListScreen extends StatefulWidget {
   final CategoryModel category;
@@ -1003,11 +1004,7 @@ class _PasswordListScreenState extends State<PasswordListScreen> {
                         stream: _passwordsStream,
                         builder: (context, snapshot) {
                           if (snapshot.connectionState == ConnectionState.waiting && !snapshot.hasData) {
-                            return Center(
-                              child: CircularProgressIndicator(
-                                color: Theme.of(context).colorScheme.primary,
-                              ),
-                            );
+                            return const SkeletonPasswordsView(itemCount: 6);
                           }
 
                           if (snapshot.hasError) {

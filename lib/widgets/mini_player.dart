@@ -6,6 +6,7 @@ import 'package:personalcloud/services/audio_handler_manager.dart';
 import 'package:personalcloud/services/audio_handler_service.dart';
 import 'package:personalcloud/screens/music_player_screen.dart';
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:personalcloud/widgets/skeleton_loader.dart';
 
 class MiniPlayer extends StatefulWidget {
   const MiniPlayer({super.key});
@@ -213,15 +214,9 @@ class _MiniPlayerState extends State<MiniPlayer> with TickerProviderStateMixin {
                                                               imageUrl: mediaItem.artUri!.toString(),
                                                               fit: BoxFit.cover,
                                                               placeholder: (context, url) =>
-                                                                  Center(
-                                                                    child: SizedBox(
-                                                                      width: 16,
-                                                                      height: 16,
-                                                                      child: CircularProgressIndicator(
-                                                                        strokeWidth: 2,
-                                                                        color: Color(0xFF2196F3),
-                                                                      ),
-                                                                    ),
+                                                                  const ShimmerImagePlaceholder(
+                                                                    borderRadius: 8,
+                                                                    icon: Icons.music_note_rounded,
                                                                   ),
                                                               errorWidget: (context, url, error) =>
                                                                   _buildPlaceholderIcon(),

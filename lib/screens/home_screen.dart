@@ -15,6 +15,7 @@ import 'package:personalcloud/widgets/add_category_sheet.dart';
 import 'package:personalcloud/widgets/mini_player.dart';
 import 'package:personalcloud/widgets/enhanced_dialogs.dart';
 import 'package:personalcloud/widgets/home_clock.dart';
+import 'package:personalcloud/widgets/skeleton_loader.dart';
 import 'calendar_screen.dart';
 import 'category_detail_screen.dart';
 import 'category_forgot_password_screen.dart';
@@ -101,6 +102,19 @@ class _HomeScreenState extends State<HomeScreen> {
         .snapshots();
     _notificationsStream = _firestoreService.getNotifications(userId);
     _combinedSearchStream = _combineSearchStreams(userId);
+  }
+
+  final Map<String, String> _urlCache = {};
+
+  Future<String> _getCachedUrl(String path) async {
+    if (_urlCache.containsKey(path)) return _urlCache[path]!;
+    try {
+      final url = await _r2Service.getPresignedUrl(path);
+      _urlCache[path] = url;
+      return url;
+    } catch (_) {
+      return '';
+    }
   }
 
   @override
@@ -2161,7 +2175,30 @@ class _HomeScreenState extends State<HomeScreen> {
             builder: (context, snapshot) {
               if (snapshot.connectionState == ConnectionState.waiting && !snapshot.hasData) {
                 return SliverToBoxAdapter(
-                  child: Center(child: CircularProgressIndicator()),
+                  child: ShimmerLoading(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16.0),
+                      child: Column(
+                        children: const [
+                          Row(
+                            children: [
+                              Expanded(child: SkeletonBox(height: 110, borderRadius: 18)),
+                              SizedBox(width: 12),
+                              Expanded(child: SkeletonBox(height: 110, borderRadius: 18)),
+                            ],
+                          ),
+                          SizedBox(height: 12),
+                          Row(
+                            children: [
+                              Expanded(child: SkeletonBox(height: 110, borderRadius: 18)),
+                              SizedBox(width: 12),
+                              Expanded(child: SkeletonBox(height: 110, borderRadius: 18)),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
                 );
               }
 
@@ -2660,11 +2697,7 @@ class _HomeScreenState extends State<HomeScreen> {
       stream: _combinedSearchStream ?? _combineSearchStreams(user.uid),
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting && !snapshot.hasData) {
-          return Center(
-            child: CircularProgressIndicator(
-              color: Color(0xFF2196F3),
-            ),
-          );
+          return const SkeletonFilesList(itemCount: 6);
         }
 
         if (snapshot.hasError) {
@@ -2806,72 +2839,141 @@ class _HomeScreenState extends State<HomeScreen> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final bool isImage = file.type == FileType.image;
     final bool isVideo = file.type == FileType.video;
-    final String? mediaUrl = file.downloadUrl ?? (file.path.startsWith('http') ? file.path : null);
 
     Widget leadingWidget;
 
-    if (isImage && mediaUrl != null) {
-      // Show actual image thumbnail
-      leadingWidget = ClipRRect(
-        borderRadius: BorderRadius.circular(8),
-        child: CachedNetworkImage(
-          imageUrl: mediaUrl,
+    if (isImage) {
+      if (file.localFile != null) {
+        leadingWidget = ClipRRect(
+          borderRadius: BorderRadius.circular(8),
+          child: Image.file(file.localFile!, width: 52, height: 52, fit: BoxFit.cover),
+        );
+      } else if (file.path.isNotEmpty && !file.path.startsWith('http')) {
+        leadingWidget = ClipRRect(
+          borderRadius: BorderRadius.circular(8),
+          child: FutureBuilder<String>(
+            future: _getCachedUrl(file.path),
+            builder: (context, snap) {
+              if (snap.hasData && snap.data!.isNotEmpty) {
+                return CachedNetworkImage(
+                  imageUrl: snap.data!,
+                  cacheKey: file.path,
+                  width: 52,
+                  height: 52,
+                  fit: BoxFit.cover,
+                  memCacheWidth: 200,
+                  placeholder: (_, _) => const ShimmerImagePlaceholder(
+                    width: 52,
+                    height: 52,
+                    borderRadius: 8,
+                    icon: Icons.image_rounded,
+                  ),
+                  errorWidget: (_, _, _) {
+                    _urlCache.remove(file.path);
+                    return Container(
+                      width: 52,
+                      height: 52,
+                      color: Colors.blue.withValues(alpha: 0.08),
+                      child: Icon(Icons.broken_image_rounded, color: Colors.blue.withValues(alpha: 0.4), size: 22),
+                    );
+                  },
+                );
+              }
+              return const ShimmerImagePlaceholder(
+                width: 52,
+                height: 52,
+                borderRadius: 8,
+                icon: Icons.image_rounded,
+              );
+            },
+          ),
+        );
+      } else if (file.downloadUrl != null && file.downloadUrl!.isNotEmpty) {
+        leadingWidget = ClipRRect(
+          borderRadius: BorderRadius.circular(8),
+          child: CachedNetworkImage(
+            imageUrl: file.downloadUrl!,
+            cacheKey: file.path.isNotEmpty ? file.path : file.id,
+            width: 52,
+            height: 52,
+            fit: BoxFit.cover,
+            memCacheWidth: 200,
+            placeholder: (_, _) => const ShimmerImagePlaceholder(
+              width: 52,
+              height: 52,
+              borderRadius: 8,
+              icon: Icons.image_rounded,
+            ),
+            errorWidget: (_, _, _) => Container(
+              width: 52,
+              height: 52,
+              color: Colors.blue.withValues(alpha: 0.08),
+              child: Icon(Icons.broken_image_rounded, color: Colors.blue.withValues(alpha: 0.4), size: 22),
+            ),
+          ),
+        );
+      } else {
+        leadingWidget = Container(
           width: 52,
           height: 52,
-          fit: BoxFit.cover,
-          memCacheWidth: 200,
-          placeholder: (_, _) => Container(
-            width: 52,
-            height: 52,
-            color: Colors.blue.withOpacity(0.08),
-            child: Icon(Icons.image_rounded, color: Colors.blue.withOpacity(0.5), size: 22),
-          ),
-          errorWidget: (_, _, _) => Container(
-            width: 52,
-            height: 52,
-            color: Colors.blue.withOpacity(0.08),
-            child: Icon(Icons.broken_image_rounded, color: Colors.blue.withOpacity(0.4), size: 22),
-          ),
-        ),
-      );
-    } else if (isVideo && mediaUrl != null) {
-      // Show video thumbnail with play overlay
-      leadingWidget = FutureBuilder<String?>(
-        future: VideoThumbnailService.instance.getThumbnail(
-          url: mediaUrl,
-          cacheKey: file.path,
-        ),
-        builder: (context, snap) {
-          return ClipRRect(
+          decoration: BoxDecoration(
+            color: Colors.blue.withValues(alpha: 0.1),
             borderRadius: BorderRadius.circular(8),
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                if (snap.hasData && snap.data != null)
-                  Image.file(
-                    File(snap.data!),
-                    width: 52,
-                    height: 52,
-                    fit: BoxFit.cover,
-                  )
-                else
-                  Container(
-                    width: 52,
-                    height: 52,
-                    color: Colors.deepPurple.withOpacity(0.08),
-                    child: Icon(Icons.videocam_rounded, color: Colors.deepPurple.withOpacity(0.5), size: 22),
-                  ),
-                Container(
-                  width: 22,
-                  height: 22,
-                  decoration: BoxDecoration(
-                    color: Colors.black54,
-                    shape: BoxShape.circle,
-                  ),
-                  child: Icon(Icons.play_arrow_rounded, color: Colors.white, size: 14),
-                ),
-              ],
+          ),
+          child: const Icon(Icons.image_rounded, color: Colors.blue, size: 22),
+        );
+      }
+    } else if (isVideo) {
+      leadingWidget = FutureBuilder<String>(
+        future: file.path.isNotEmpty && !file.path.startsWith('http')
+            ? _getCachedUrl(file.path)
+            : Future.value(file.downloadUrl ?? file.path),
+        builder: (context, urlSnap) {
+          final effectiveUrl = urlSnap.data ?? '';
+          if (effectiveUrl.isEmpty) {
+            return const ShimmerVideoPlaceholder(
+              width: 52,
+              height: 52,
+              borderRadius: 8,
+            );
+          }
+          return FutureBuilder<String?>(
+            future: VideoThumbnailService.instance.getThumbnail(
+              url: effectiveUrl,
+              cacheKey: file.path,
             ),
+            builder: (context, snap) {
+              return ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    if (snap.hasData && snap.data != null)
+                      Image.file(
+                        File(snap.data!),
+                        width: 52,
+                        height: 52,
+                        fit: BoxFit.cover,
+                      )
+                    else
+                      const ShimmerVideoPlaceholder(
+                        width: 52,
+                        height: 52,
+                        borderRadius: 8,
+                      ),
+                    Container(
+                      width: 22,
+                      height: 22,
+                      decoration: const BoxDecoration(
+                        color: Colors.black54,
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(Icons.play_arrow_rounded, color: Colors.white, size: 14),
+                    ),
+                  ],
+                ),
+              );
+            },
           );
         },
       );

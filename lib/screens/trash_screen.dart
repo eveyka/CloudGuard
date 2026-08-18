@@ -2,6 +2,7 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:personalcloud/widgets/enhanced_dialogs.dart';
+import 'package:personalcloud/widgets/skeleton_loader.dart';
 import 'package:personalcloud/models/category_model.dart';
 import 'package:personalcloud/models/file_model.dart';
 import 'package:personalcloud/services/auth_service.dart';
@@ -633,12 +634,7 @@ class _TrashScreenState extends State<TrashScreen>
           ),
           body: snapshot.connectionState == ConnectionState.waiting &&
                   !snapshot.hasData
-              ? Center(
-                  child: CircularProgressIndicator(
-                    color: Colors.redAccent,
-                    strokeWidth: 2,
-                  ),
-                )
+              ? const SkeletonFilesList(itemCount: 6)
               : deletedFiles.isEmpty
                   ? _buildEmptyState().animate().fadeIn(duration: 400.ms).scale(begin: const Offset(0.9, 0.9), end: const Offset(1, 1))
                   : ListView(
@@ -781,11 +777,18 @@ class _TrashScreenState extends State<TrashScreen>
                                 cacheKey: file.path,
                                 fit: BoxFit.cover,
                                 memCacheWidth: 200,
+                                placeholder: (_, _) => const ShimmerImagePlaceholder(
+                                  borderRadius: 0,
+                                  icon: Icons.delete_outline_rounded,
+                                ),
                                 errorWidget: (_, _, _) =>
                                     _fileIconPlaceholder(file.type),
                               );
                             }
-                            return _fileIconPlaceholder(file.type);
+                            return const ShimmerImagePlaceholder(
+                              borderRadius: 0,
+                              icon: Icons.delete_outline_rounded,
+                            );
                           },
                         )
                       : _fileIconPlaceholder(file.type),

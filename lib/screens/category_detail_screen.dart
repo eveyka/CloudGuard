@@ -7,6 +7,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:personalcloud/models/category_model.dart';
 import 'package:personalcloud/models/file_model.dart';
 import 'package:personalcloud/widgets/enhanced_dialogs.dart';
+import 'package:personalcloud/widgets/skeleton_loader.dart';
 import '../services/auth_service.dart';
 import '../services/firestore_service.dart';
 import '../services/r2_service.dart';
@@ -1168,7 +1169,11 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
           stream: _firestoreService.getFiles(user.uid),
           builder: (context, snapshot) {
             if (snapshot.connectionState == ConnectionState.waiting && !snapshot.hasData) {
-              return Center(child: CircularProgressIndicator());
+              final isMediaGrid = widget.category.type == CategoryType.image ||
+                  widget.category.type == CategoryType.video;
+              return isMediaGrid
+                  ? const SkeletonFilesGrid(itemCount: 8)
+                  : const SkeletonFilesList(itemCount: 8);
             }
 
             if (snapshot.hasError) {
@@ -1888,7 +1893,7 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
             fadeInDuration: const Duration(milliseconds: 150),
             placeholder: (_, _) => file.localFile != null
                 ? Image.file(file.localFile!, fit: BoxFit.cover)
-                : Container(color: Theme.of(context).cardColor),
+                : const ShimmerImagePlaceholder(borderRadius: 0, icon: Icons.photo_outlined),
             errorWidget: (_, _, _) {
               if (file.path.isNotEmpty) _urlCache.remove(file.path);
               return Container(
@@ -1902,31 +1907,6 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                 ),
               );
             },
-          );
-        } else if (file.downloadUrl != null && file.downloadUrl!.isNotEmpty) {
-          if (file.path.isNotEmpty) {
-            _urlCache[file.path] = file.downloadUrl!;
-          }
-          imageContent = CachedNetworkImage(
-            key: ValueKey('cni_$effectiveCacheKey'),
-            imageUrl: file.downloadUrl!,
-            cacheKey: effectiveCacheKey,
-            fit: BoxFit.cover,
-            memCacheWidth: 350,
-            fadeInDuration: const Duration(milliseconds: 150),
-            placeholder: (_, _) => file.localFile != null
-                ? Image.file(file.localFile!, fit: BoxFit.cover)
-                : Container(color: Theme.of(context).cardColor),
-            errorWidget: (_, _, _) => Container(
-              color: Theme.of(context).cardColor,
-              child: Icon(
-                Icons.broken_image_outlined,
-                color: (Theme.of(context).brightness == Brightness.dark
-                    ? Colors.white24
-                    : Colors.black12),
-                size: 22,
-              ),
-            ),
           );
         } else if (file.path.isNotEmpty && !file.path.startsWith('http')) {
           imageContent = FutureBuilder<String>(
@@ -1943,35 +1923,48 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                   fadeInDuration: const Duration(milliseconds: 150),
                   placeholder: (_, _) => file.localFile != null
                       ? Image.file(file.localFile!, fit: BoxFit.cover)
-                      : Container(color: Theme.of(context).cardColor),
-                  errorWidget: (_, _, _) => Container(
-                    color: Theme.of(context).cardColor,
-                    child: Icon(
-                      Icons.broken_image_outlined,
-                      color: (Theme.of(context).brightness == Brightness.dark
-                          ? Colors.white24
-                          : Colors.black12),
-                      size: 22,
-                    ),
-                  ),
+                      : const ShimmerImagePlaceholder(borderRadius: 0, icon: Icons.photo_outlined),
+                  errorWidget: (_, _, _) {
+                    _urlCache.remove(file.path);
+                    return Container(
+                      color: Theme.of(context).cardColor,
+                      child: Icon(
+                        Icons.broken_image_outlined,
+                        color: (Theme.of(context).brightness == Brightness.dark
+                            ? Colors.white24
+                            : Colors.black12),
+                        size: 22,
+                      ),
+                    );
+                  },
                 );
               }
               return file.localFile != null
                   ? Image.file(file.localFile!, fit: BoxFit.cover)
-                  : Container(
-                      color: Theme.of(context).cardColor,
-                      child: Center(
-                        child: SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 1.5,
-                            color: Theme.of(context).colorScheme.primary,
-                          ),
-                        ),
-                      ),
-                    );
+                  : const ShimmerImagePlaceholder(borderRadius: 0, icon: Icons.photo_outlined);
             },
+          );
+        } else if (file.downloadUrl != null && file.downloadUrl!.isNotEmpty) {
+          imageContent = CachedNetworkImage(
+            key: ValueKey('cni_$effectiveCacheKey'),
+            imageUrl: file.downloadUrl!,
+            cacheKey: effectiveCacheKey,
+            fit: BoxFit.cover,
+            memCacheWidth: 350,
+            fadeInDuration: const Duration(milliseconds: 150),
+            placeholder: (_, _) => file.localFile != null
+                ? Image.file(file.localFile!, fit: BoxFit.cover)
+                : const ShimmerImagePlaceholder(borderRadius: 0, icon: Icons.photo_outlined),
+            errorWidget: (_, _, _) => Container(
+              color: Theme.of(context).cardColor,
+              child: Icon(
+                Icons.broken_image_outlined,
+                color: (Theme.of(context).brightness == Brightness.dark
+                    ? Colors.white24
+                    : Colors.black12),
+                size: 22,
+              ),
+            ),
           );
         } else if (file.localFile != null) {
           imageContent = Image.file(file.localFile!, fit: BoxFit.cover);
@@ -2164,14 +2157,7 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
 
   /// Dark placeholder shown while the thumbnail is loading or on failure.
   Widget _videoPlaceholder() {
-    return Container(
-      color: Theme.of(context).cardColor,
-      child: Icon(
-        Icons.videocam_rounded,
-        color: (Theme.of(context).brightness == Brightness.dark ? Colors.white10 : Colors.black12),
-        size: 42,
-      ),
-    );
+    return const ShimmerVideoPlaceholder(borderRadius: 0);
   }
 
 

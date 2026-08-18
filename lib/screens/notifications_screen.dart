@@ -4,6 +4,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:personalcloud/utils/app_theme.dart';
 import '../widgets/scale_tap.dart';
+import '../widgets/skeleton_loader.dart';
 import '../models/notification_model.dart';
 import '../services/firestore_service.dart';
 import '../services/auth_service.dart';
@@ -160,7 +161,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                 stream: _firestoreService.getNotifications(user.uid),
                 builder: (context, snapshot) {
                   if (snapshot.connectionState == ConnectionState.waiting) {
-                    return const Center(child: CircularProgressIndicator());
+                    return const SkeletonNotificationsView(itemCount: 6);
                   }
 
                   if (!snapshot.hasData || snapshot.data!.isEmpty) {

@@ -7,6 +7,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:personalcloud/models/category_model.dart';
 import 'package:personalcloud/models/file_model.dart';
 import 'package:personalcloud/widgets/enhanced_dialogs.dart';
+import 'package:personalcloud/widgets/skeleton_loader.dart';
 import '../services/auth_service.dart';
 import '../services/firestore_service.dart';
 import '../services/r2_service.dart';
@@ -662,9 +663,7 @@ class _HiddenFolderScreenState extends State<HiddenFolderScreen> {
         stream: _firestoreService.getFiles(user.uid),
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting && !snapshot.hasData) {
-            return Center(
-              child: CircularProgressIndicator(color: Colors.amber),
-            );
+            return const SkeletonFilesGrid(itemCount: 6);
           }
 
           if (snapshot.hasError) {
@@ -818,11 +817,9 @@ class _HiddenFolderScreenState extends State<HiddenFolderScreen> {
                               cacheKey: file.path,
                               fit: BoxFit.cover,
                               memCacheWidth: 350,
-                              placeholder: (context, url) => Container(
-                                color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withOpacity(0.05),
-                                child: Center(
-                                  child: CircularProgressIndicator(color: Colors.amber, strokeWidth: 2),
-                                ),
+                              placeholder: (context, url) => const ShimmerImagePlaceholder(
+                                borderRadius: 0,
+                                icon: Icons.photo_outlined,
                               ),
                               errorWidget: (context, url, error) => Icon(Icons.error_outline, color: Colors.red),
                             ),
@@ -834,10 +831,7 @@ class _HiddenFolderScreenState extends State<HiddenFolderScreen> {
                               if (snap.hasData && snap.data != null) {
                                 return Image.memory(snap.data!, fit: BoxFit.cover);
                               }
-                              return Container(
-                                color: const Color(0xFF0F172A),
-                                child: const Icon(Icons.videocam_rounded, color: Colors.white24, size: 36),
-                              );
+                              return const ShimmerVideoPlaceholder(borderRadius: 0);
                             },
                           )
                         else
