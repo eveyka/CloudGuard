@@ -114,57 +114,57 @@ class CategoryCard extends StatelessWidget {
 
   String _formatNumber(int n) {
     if (n < 1000) return n.toString();
-    final s = n.toString();
-    final buf = StringBuffer();
-    for (int i = 0; i < s.length; i++) {
-      if (i > 0 && (s.length - i) % 3 == 0) buf.write(',');
-      buf.write(s[i]);
+    if (n < 1000000) {
+      final double k = n / 1000.0;
+      final str = k.toStringAsFixed(k < 10 ? 1 : (k < 100 && n % 1000 != 0 ? 1 : 0));
+      return '${str.replaceAll(RegExp(r'\.0$'), '')}k';
     }
-    return buf.toString();
+    final double m = n / 1000000.0;
+    final str = m.toStringAsFixed(1);
+    return '${str.replaceAll(RegExp(r'\.0$'), '')}M';
   }
 
   @override
   Widget build(BuildContext context) {
-    final isDark   = Theme.of(context).brightness == Brightness.dark;
-    final p        = _palette(type, title);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final p = _palette(type, title);
     final iconData = _resolvedIcon(type, title);
     final countText = count != null
-        ? '${_formatNumber(count!)} items'
-        : (subtitle ?? '0 items');
-
-    double progressValue = 0.05;
-    if (count != null && count! > 0) {
-      progressValue = (count! / 50.0).clamp(0.15, 1.0);
-    }
+        ? (count == 1 ? '1 item' : '${_formatNumber(count!)} items')
+        : (subtitle != null && subtitle!.isNotEmpty ? subtitle! : '0 items');
 
     return ScaleTap(
       onTap: onTap,
       onLongPress: onLongPress,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
         decoration: BoxDecoration(
-          color: Theme.of(context).cardColor,
+          color: isDark ? const Color(0xFF1C1F28) : Colors.white,
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
-            color: isDark ? Colors.white.withValues(alpha: 0.04) : Colors.black.withValues(alpha: 0.06),
-            width: 1,
+            color: isDark
+                ? Colors.white.withValues(alpha: 0.07)
+                : const Color(0xFFE2E8F0),
+            width: 1.2,
           ),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withValues(alpha: isDark ? 0.35 : 0.06),
+              color: isDark
+                  ? Colors.black.withValues(alpha: 0.35)
+                  : const Color(0x0A0F172A),
               blurRadius: 10,
-              offset: const Offset(0, 4),
+              offset: const Offset(0, 3),
             ),
           ],
         ),
         child: Row(
           children: [
-            // Left: Icon Box with gradient background
+            // Left: Icon Box with vibrant gradient background
             Container(
-              width: 44,
-              height: 44,
+              width: 42,
+              height: 42,
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(13),
                 gradient: LinearGradient(
                   colors: [p.gradA, p.gradB],
                   begin: Alignment.topLeft,
@@ -172,7 +172,7 @@ class CategoryCard extends StatelessWidget {
                 ),
                 boxShadow: [
                   BoxShadow(
-                    color: p.glow.withValues(alpha: 0.2),
+                    color: p.glow.withValues(alpha: isDark ? 0.30 : 0.22),
                     blurRadius: 8,
                     offset: const Offset(0, 2),
                   ),
@@ -180,11 +180,11 @@ class CategoryCard extends StatelessWidget {
               ),
               child: Icon(
                 iconData,
-                size: 22,
+                size: 21,
                 color: Colors.white,
               ),
             ),
-            const SizedBox(width: 12),
+            const SizedBox(width: 9),
 
             // Middle: Text details
             Expanded(
@@ -195,54 +195,33 @@ class CategoryCard extends StatelessWidget {
                   Text(
                     title,
                     style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.bold,
-                      color: isDark ? Colors.white : Colors.black87,
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w700,
+                      color: isDark ? Colors.white : const Color(0xFF0F172A),
+                      letterSpacing: -0.2,
                     ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
-                  const SizedBox(height: 2),
-                  Text(
-                    countText,
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: isDark ? Colors.white60 : Colors.black54,
+                  const SizedBox(height: 3),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: p.glow.withValues(alpha: isDark ? 0.16 : 0.12),
+                      borderRadius: BorderRadius.circular(6),
                     ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  const SizedBox(height: 6),
-                  // Progress line
-                  SizedBox(
-                    width: 32,
-                    height: 2.5,
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(2),
-                      child: LinearProgressIndicator(
-                        value: progressValue,
-                        backgroundColor: isDark ? Colors.white12 : Colors.black12,
-                        valueColor: AlwaysStoppedAnimation<Color>(p.glow),
+                    child: Text(
+                      countText,
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.bold,
+                        color: isDark ? p.glow : p.gradB,
                       ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ),
                 ],
-              ),
-            ),
-            const SizedBox(width: 6),
-
-            // Right: Chevron arrow circle button
-            Container(
-              width: 24,
-              height: 24,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: isDark ? Colors.white.withValues(alpha: 0.04) : Colors.black.withValues(alpha: 0.04),
-              ),
-              child: Icon(
-                Icons.chevron_right_rounded,
-                size: 14,
-                color: isDark ? Colors.white38 : Colors.black38,
               ),
             ),
           ],

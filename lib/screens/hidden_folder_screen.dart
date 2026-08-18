@@ -219,14 +219,29 @@ class _HiddenFolderScreenState extends State<HiddenFolderScreen> {
 
       setState(() { _uploadingFiles.insert(0, tempFile); });
 
-      // Compress image if needed (skip for video/audio/doc)
-      final fileToUploadFinal = (uploadType == FileType.image)
-          ? await UploadQualityService.compressImageIfNeeded(fileToUpload, fileName)
-          : fileToUpload;
+      // Compress image/video if needed based on quality setting
+      final notificationId = tempId.hashCode;
+      File fileToUploadFinal = fileToUpload;
+      if (uploadType == FileType.image) {
+        fileToUploadFinal = await UploadQualityService.compressImageIfNeeded(fileToUpload, fileName);
+      } else if (uploadType == FileType.video) {
+        fileToUploadFinal = await UploadQualityService.compressVideoIfNeeded(
+          fileToUpload,
+          fileName,
+          onProgress: (progress) {
+            NotificationService().showProgressNotification(
+              id: notificationId,
+              title: 'Optimizing $finalFileName',
+              body: '${progress.toInt()}%',
+              progress: progress.toInt(),
+              maxProgress: 100,
+            );
+          },
+        );
+      }
       final compressedSize = await fileToUploadFinal.length();
 
       // Upload to R2
-      final notificationId = tempId.hashCode;
       await NotificationService().showProgressNotification(
         id: notificationId,
         title: 'Uploading $finalFileName to Hidden Folder',
@@ -1097,11 +1112,11 @@ class _HiddenFolderScreenState extends State<HiddenFolderScreen> {
         onPressed: _showUploadOptions,
         backgroundColor: Colors.amber.shade600,
         elevation: 4,
-        icon: Icon(Icons.add_rounded, color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87)),
-        label: Text(
+        icon: const Icon(Icons.add_rounded, color: Colors.white),
+        label: const Text(
           'Upload',
           style: TextStyle(
-            color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
+            color: Colors.white,
             fontWeight: FontWeight.bold,
           ),
         ),

@@ -43,19 +43,32 @@ class NoteModel {
   }
 
   factory NoteModel.fromSnapshot(DocumentSnapshot doc) {
-    final data = doc.data() as Map<String, dynamic>;
+    final rawData = doc.data();
+    if (rawData == null || rawData is! Map<String, dynamic>) {
+      return NoteModel(
+        id: doc.id,
+        title: '',
+        content: '',
+        dateAdded: DateTime.now(),
+      );
+    }
+    final data = rawData;
     return NoteModel(
       id: doc.id,
-      title: data['title'] ?? '',
-      content: data['content'] ?? '',
-      dateAdded: (data['dateAdded'] as Timestamp).toDate(),
-      color: data['color'] ?? 0xFF1E1E1E,
-      isArchived: data['isArchived'] ?? false,
-      isPinned: data['isPinned'] ?? false,
-      tags: List<String>.from(data['tags'] ?? []),
-      pattern: data['pattern'] ?? 0,
-      drawingData: data['drawingData'],
-      theme: data['theme'],
+      title: (data['title'] as String?) ?? '',
+      content: (data['content'] as String?) ?? '',
+      dateAdded: (data['dateAdded'] is Timestamp)
+          ? (data['dateAdded'] as Timestamp).toDate()
+          : DateTime.now(),
+      color: (data['color'] as num?)?.toInt() ?? 0xFF1E1E1E,
+      isArchived: (data['isArchived'] as bool?) ?? false,
+      isPinned: (data['isPinned'] as bool?) ?? false,
+      tags: (data['tags'] is List)
+          ? (data['tags'] as List).map((e) => e.toString()).toList()
+          : const [],
+      pattern: (data['pattern'] as num?)?.toInt() ?? 0,
+      drawingData: data['drawingData'] as String?,
+      theme: data['theme'] as String?,
     );
   }
 }

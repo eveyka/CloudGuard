@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 enum AppThemeType {
+  systemCute,
   cutePenguinDark,
   cutePenguinLight,
   classicDark,
@@ -12,7 +13,7 @@ enum AppThemeType {
 class AppTheme {
   static const String _prefKey = 'app_theme_type';
   static final ValueNotifier<AppThemeType> themeNotifier =
-      ValueNotifier<AppThemeType>(AppThemeType.cutePenguinDark);
+      ValueNotifier<AppThemeType>(AppThemeType.systemCute);
 
   // ─── Penguin Brand Color Palette (Derived from Logo Image) ─────────────────
   static const Color sunshineYellow = Color(0xFFFFDE59);     // Main Image Yellow
@@ -24,9 +25,9 @@ class AppTheme {
   static const Color penguinCharcoal = Color(0xFF13151B);    // Penguin Charcoal Black
   static const Color penguinCardDark = Color(0xFF1C1F28);    // Soft Dark Card
   static const Color penguinSurfaceDark = Color(0xFF252A36); // Elevated Card / Nav
-  static const Color cuteCreamBg = Color(0xFFFFFDF5);        // Belly Cream Light BG
-  static const Color cuteCreamCard = Color(0xFFFFFFFF);      // Crisp White Card
-  static const Color cuteCreamAccent = Color(0xFFFFF8E7);    // Soft Warm Light Tint
+  static const Color cuteCreamBg = Color(0xFFF8FAFC);        // Crisp Modern Slate Light BG
+  static const Color cuteCreamCard = Color(0xFFFFFFFF);      // Pure Crisp White Card
+  static const Color cuteCreamAccent = Color(0xFFF1F5F9);    // Crisp Light Slate Accent
 
   // ─── Gradients ─────────────────────────────────────────────────────────────
   static const LinearGradient cutePrimaryGradient = LinearGradient(
@@ -66,18 +67,18 @@ class AppTheme {
     if (saved != null) {
       final match = AppThemeType.values.firstWhere(
         (e) => e.name == saved,
-        orElse: () => AppThemeType.cutePenguinDark,
+        orElse: () => AppThemeType.systemCute,
       );
       themeNotifier.value = match;
     } else {
-      // Check legacy is_dark_mode
+      // Check legacy is_dark_mode if previously saved
       final isDark = prefs.getBool('is_dark_mode');
       if (isDark != null) {
         themeNotifier.value =
             isDark ? AppThemeType.cutePenguinDark : AppThemeType.cutePenguinLight;
       } else {
-        // Default is Cute Penguin Dark
-        themeNotifier.value = AppThemeType.cutePenguinDark;
+        // Default is Match Phone System with Cute aesthetic
+        themeNotifier.value = AppThemeType.systemCute;
       }
     }
     updateSystemOverlay(themeNotifier.value);
@@ -88,15 +89,45 @@ class AppTheme {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_prefKey, type.name);
     // Maintain backwards compatibility with is_dark_mode flag
-    final isDark = (type == AppThemeType.cutePenguinDark ||
-        type == AppThemeType.classicDark);
-    await prefs.setBool('is_dark_mode', isDark);
+    if (type == AppThemeType.systemCute) {
+      await prefs.remove('is_dark_mode');
+    } else {
+      final isDark = (type == AppThemeType.cutePenguinDark ||
+          type == AppThemeType.classicDark);
+      await prefs.setBool('is_dark_mode', isDark);
+    }
     updateSystemOverlay(type);
   }
 
-  static void updateSystemOverlay(AppThemeType type) {
-    final isDark = isDarkTheme(type);
-    final theme = getThemeData(type);
+  static AppThemeType resolveEffectiveTheme(AppThemeType type, [Brightness? brightness]) {
+    if (type == AppThemeType.systemCute) {
+      final currentBrightness = brightness ??
+          WidgetsBinding.instance.platformDispatcher.platformBrightness;
+      return currentBrightness == Brightness.dark
+          ? AppThemeType.cutePenguinDark
+          : AppThemeType.cutePenguinLight;
+    }
+    return type;
+  }
+
+  static ThemeMode getThemeMode(AppThemeType type) {
+    switch (type) {
+      case AppThemeType.systemCute:
+        return ThemeMode.system;
+      case AppThemeType.cutePenguinDark:
+      case AppThemeType.classicDark:
+        return ThemeMode.dark;
+      case AppThemeType.cutePenguinLight:
+      case AppThemeType.classicLight:
+        return ThemeMode.light;
+    }
+  }
+
+  static void updateSystemOverlay([AppThemeType? type]) {
+    final currentType = type ?? themeNotifier.value;
+    final effectiveType = resolveEffectiveTheme(currentType);
+    final isDark = isDarkTheme(effectiveType);
+    final theme = getThemeData(effectiveType);
     SystemChrome.setSystemUIOverlayStyle(
       SystemUiOverlayStyle(
         statusBarColor: Colors.transparent,
@@ -111,37 +142,66 @@ class AppTheme {
 
   // ─── Helpers ───────────────────────────────────────────────────────────────
   static bool isDarkTheme(AppThemeType type) {
+    if (type == AppThemeType.systemCute) {
+      return WidgetsBinding.instance.platformDispatcher.platformBrightness ==
+          Brightness.dark;
+    }
     return type == AppThemeType.cutePenguinDark ||
         type == AppThemeType.classicDark;
   }
 
   static bool isCuteTheme(AppThemeType type) {
-    return type == AppThemeType.cutePenguinDark ||
+    return type == AppThemeType.systemCute ||
+        type == AppThemeType.cutePenguinDark ||
         type == AppThemeType.cutePenguinLight;
   }
 
   static Color getPrimaryColor(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final type = themeNotifier.value;
-    if (isCuteTheme(type)) {
+    if (type == AppThemeType.systemCute) {
+      return isDark ? sunshineYellow : const Color(0xFFD97706);
+    } else if (type == AppThemeType.cutePenguinDark) {
       return sunshineYellow;
+    } else if (type == AppThemeType.cutePenguinLight) {
+      return const Color(0xFFD97706); // Rich amber gold with high contrast on white
+    } else if (type == AppThemeType.classicDark) {
+      return const Color(0xFF007DFF);
+    } else {
+      return const Color(0xFF0284C7);
     }
-    return isDarkTheme(type) ? const Color(0xFF007DFF) : const Color(0xFF2196F3);
   }
 
   static Color getAccentColor(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final type = themeNotifier.value;
-    if (isCuteTheme(type)) {
+    if (type == AppThemeType.systemCute) {
+      return isDark ? cuteBlossomPink : const Color(0xFFE11D48);
+    } else if (type == AppThemeType.cutePenguinDark) {
       return cuteBlossomPink;
+    } else if (type == AppThemeType.cutePenguinLight) {
+      return const Color(0xFFE11D48); // Deep vibrant rose for crisp readability
+    } else if (type == AppThemeType.classicDark) {
+      return const Color(0xFF8A00FF);
+    } else {
+      return const Color(0xFF7C3AED);
     }
-    return const Color(0xFF8A00FF);
   }
 
   static Color getSecondaryColor(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final type = themeNotifier.value;
-    if (isCuteTheme(type)) {
+    if (type == AppThemeType.systemCute) {
+      return isDark ? cuteBeakOrange : const Color(0xFFEA580C);
+    } else if (type == AppThemeType.cutePenguinDark) {
       return cuteBeakOrange;
+    } else if (type == AppThemeType.cutePenguinLight) {
+      return const Color(0xFFEA580C); // Warm rich tangerine
+    } else if (type == AppThemeType.classicDark) {
+      return const Color(0xFF0055FF);
+    } else {
+      return const Color(0xFF1D4ED8);
     }
-    return const Color(0xFF0055FF);
   }
 
   // ─── ThemeData Builders ───────────────────────────────────────────────────
@@ -153,7 +213,7 @@ class AppTheme {
       brightness: Brightness.dark,
       scaffoldBackgroundColor: penguinCharcoal,
       cardColor: penguinCardDark,
-      dividerColor: Colors.white.withOpacity(0.06),
+      dividerColor: Colors.white.withValues(alpha: 0.06),
       colorScheme: const ColorScheme.dark(
         primary: sunshineYellow,
         secondary: cuteBlossomPink,
@@ -182,7 +242,7 @@ class AppTheme {
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(24),
           side: BorderSide(
-            color: Colors.white.withOpacity(0.06),
+            color: Colors.white.withValues(alpha: 0.06),
             width: 1.2,
           ),
         ),
@@ -192,7 +252,7 @@ class AppTheme {
           backgroundColor: sunshineYellow,
           foregroundColor: const Color(0xFF1A1500),
           elevation: 4,
-          shadowColor: sunshineYellow.withOpacity(0.4),
+          shadowColor: sunshineYellow.withValues(alpha: 0.4),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(18),
           ),
@@ -206,8 +266,11 @@ class AppTheme {
         backgroundColor: penguinCardDark,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(28),
-          side: BorderSide(color: sunshineYellow.withOpacity(0.15)),
+          side: BorderSide(color: sunshineYellow.withValues(alpha: 0.15)),
         ),
+      ),
+      iconTheme: const IconThemeData(
+        color: Colors.white,
       ),
       pageTransitionsTheme: const PageTransitionsTheme(
         builders: {
@@ -218,20 +281,20 @@ class AppTheme {
     );
   }
 
-  /// Cute Penguin Light Theme (Sunshine Yellow + Cream White + Flower Pink)
+  /// Cute Penguin Light Theme (Sunshine Amber + Clean Crisp White + Blossom Pink)
   static ThemeData get cutePenguinLightTheme {
     return ThemeData(
       useMaterial3: true,
       brightness: Brightness.light,
-      scaffoldBackgroundColor: cuteCreamBg,
-      cardColor: cuteCreamCard,
-      dividerColor: Colors.black.withOpacity(0.05),
+      scaffoldBackgroundColor: const Color(0xFFF8FAFC),
+      cardColor: Colors.white,
+      dividerColor: const Color(0xFFE2E8F0),
       colorScheme: const ColorScheme.light(
-        primary: Color(0xFFE5A800),
-        secondary: cuteBlossomPink,
-        tertiary: cuteBeakOrange,
-        surface: cuteCreamCard,
-        onSurface: Color(0xFF1E2026),
+        primary: Color(0xFFD97706),
+        secondary: Color(0xFFE11D48),
+        tertiary: Color(0xFFEA580C),
+        surface: Colors.white,
+        onSurface: Color(0xFF0F172A),
         onPrimary: Colors.white,
         error: Color(0xFFEF4444),
       ),
@@ -240,32 +303,32 @@ class AppTheme {
         elevation: 0,
         backgroundColor: Colors.transparent,
         systemOverlayStyle: SystemUiOverlayStyle.dark,
-        iconTheme: IconThemeData(color: Color(0xFF1E2026)),
+        iconTheme: IconThemeData(color: Color(0xFF0F172A)),
         titleTextStyle: TextStyle(
-          color: Color(0xFF1E2026),
+          color: Color(0xFF0F172A),
           fontSize: 20,
           fontWeight: FontWeight.bold,
           letterSpacing: 0.5,
         ),
       ),
       cardTheme: CardThemeData(
-        color: cuteCreamCard,
-        elevation: 2,
-        shadowColor: sunshineYellow.withOpacity(0.15),
+        color: Colors.white,
+        elevation: 0,
+        shadowColor: const Color(0x0A0F172A),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(24),
-          side: BorderSide(
-            color: sunshineYellow.withOpacity(0.3),
+          side: const BorderSide(
+            color: Color(0xFFE2E8F0),
             width: 1.2,
           ),
         ),
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
-          backgroundColor: warmYellow,
-          foregroundColor: const Color(0xFF1A1500),
-          elevation: 4,
-          shadowColor: warmYellow.withOpacity(0.35),
+          backgroundColor: const Color(0xFFD97706),
+          foregroundColor: Colors.white,
+          elevation: 2,
+          shadowColor: const Color(0xFFD97706).withValues(alpha: 0.35),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(18),
           ),
@@ -279,8 +342,11 @@ class AppTheme {
         backgroundColor: Colors.white,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(28),
-          side: BorderSide(color: sunshineYellow.withOpacity(0.25)),
+          side: const BorderSide(color: Color(0xFFE2E8F0)),
         ),
+      ),
+      iconTheme: const IconThemeData(
+        color: Color(0xFF0F172A),
       ),
       pageTransitionsTheme: const PageTransitionsTheme(
         builders: {
@@ -333,14 +399,14 @@ class AppTheme {
     return ThemeData(
       useMaterial3: true,
       brightness: Brightness.light,
-      scaffoldBackgroundColor: const Color(0xFFF5F7FA),
+      scaffoldBackgroundColor: const Color(0xFFF8FAFC),
       cardColor: Colors.white,
-      dividerColor: Colors.black12,
+      dividerColor: const Color(0xFFE2E8F0),
       colorScheme: const ColorScheme.light(
-        primary: Color(0xFF2196F3),
-        secondary: Color(0xFF1976D2),
+        primary: Color(0xFF0284C7),
+        secondary: Color(0xFF0369A1),
         surface: Colors.white,
-        onSurface: Colors.black87,
+        onSurface: Color(0xFF0F172A),
         error: Colors.redAccent,
       ),
       fontFamily: 'Roboto',
@@ -348,12 +414,24 @@ class AppTheme {
         elevation: 0,
         backgroundColor: Colors.transparent,
         systemOverlayStyle: SystemUiOverlayStyle.dark,
-        iconTheme: IconThemeData(color: Colors.black87),
+        iconTheme: IconThemeData(color: Color(0xFF0F172A)),
         titleTextStyle: TextStyle(
-          color: Colors.black87,
+          color: Color(0xFF0F172A),
           fontSize: 20,
           fontWeight: FontWeight.bold,
           letterSpacing: 0.5,
+        ),
+      ),
+      cardTheme: CardThemeData(
+        color: Colors.white,
+        elevation: 0,
+        shadowColor: const Color(0x0A0F172A),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(24),
+          side: const BorderSide(
+            color: Color(0xFFE2E8F0),
+            width: 1.2,
+          ),
         ),
       ),
       pageTransitionsTheme: const PageTransitionsTheme(
@@ -367,7 +445,9 @@ class AppTheme {
 
   /// Resolves ThemeData from AppThemeType
   static ThemeData getThemeData(AppThemeType type) {
-    switch (type) {
+    final effectiveType = resolveEffectiveTheme(type);
+    switch (effectiveType) {
+      case AppThemeType.systemCute:
       case AppThemeType.cutePenguinDark:
         return cutePenguinDarkTheme;
       case AppThemeType.cutePenguinLight:
@@ -381,6 +461,8 @@ class AppTheme {
 
   static String getThemeTitle(AppThemeType type) {
     switch (type) {
+      case AppThemeType.systemCute:
+        return 'Match System (Cute)';
       case AppThemeType.cutePenguinDark:
         return 'Cute Penguin Dark';
       case AppThemeType.cutePenguinLight:
@@ -394,6 +476,8 @@ class AppTheme {
 
   static String getThemeSubtitle(AppThemeType type) {
     switch (type) {
+      case AppThemeType.systemCute:
+        return 'Auto adapts to your phone Light/Dark theme';
       case AppThemeType.cutePenguinDark:
         return 'Warm Yellow & Charcoal Dark';
       case AppThemeType.cutePenguinLight:
@@ -407,6 +491,8 @@ class AppTheme {
 
   static String getThemeIcon(AppThemeType type) {
     switch (type) {
+      case AppThemeType.systemCute:
+        return '✨';
       case AppThemeType.cutePenguinDark:
         return '🐧';
       case AppThemeType.cutePenguinLight:
@@ -420,9 +506,8 @@ class AppTheme {
 }
 
 /// Seamless, zero-flicker slide page transition.
-/// The entering route slides smoothly in from the right, while the underlying
-/// page (e.g. HomeScreen) remains 100% stationary and solid with no parallax,
-/// dimming, zoom, or blink when returning.
+/// The entering route slides smoothly in from the right with a subtle fade, while the underlying
+/// page recedes slightly without flashing or blank frames.
 class SlideOverPageTransitionsBuilder extends PageTransitionsBuilder {
   const SlideOverPageTransitionsBuilder();
 
@@ -440,12 +525,29 @@ class SlideOverPageTransitionsBuilder extends PageTransitionsBuilder {
       reverseCurve: Curves.easeInCubic,
     );
 
-    return SlideTransition(
+    final secondaryCurved = CurvedAnimation(
+      parent: secondaryAnimation,
+      curve: Curves.easeOutCubic,
+      reverseCurve: Curves.easeInCubic,
+    );
+
+    final enteringPage = SlideTransition(
       position: Tween<Offset>(
-        begin: const Offset(1.0, 0.0),
+        begin: const Offset(0.20, 0.0),
         end: Offset.zero,
       ).animate(curved),
-      child: child,
+      child: FadeTransition(
+        opacity: Tween<double>(begin: 0.0, end: 1.0).animate(curved),
+        child: child,
+      ),
+    );
+
+    return SlideTransition(
+      position: Tween<Offset>(
+        begin: Offset.zero,
+        end: const Offset(-0.06, 0.0),
+      ).animate(secondaryCurved),
+      child: enteringPage,
     );
   }
 }

@@ -522,12 +522,16 @@ class _PasswordSubcategoryScreenState
             backgroundColor: accentColor,
             icon: Icon(
               Icons.create_new_folder_rounded,
-              color: Theme.of(context).brightness == Brightness.dark ? Colors.black : Colors.white,
+              color: ThemeData.estimateBrightnessForColor(accentColor) == Brightness.dark
+                  ? Colors.white
+                  : const Color(0xFF1F1B00),
             ),
             label: Text(
               'Add Subcategory',
               style: TextStyle(
-                color: Theme.of(context).brightness == Brightness.dark ? Colors.black : Colors.white,
+                color: ThemeData.estimateBrightnessForColor(accentColor) == Brightness.dark
+                    ? Colors.white
+                    : const Color(0xFF1F1B00),
                 fontWeight: FontWeight.bold,
                 letterSpacing: 0.5,
               ),

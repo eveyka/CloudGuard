@@ -42,6 +42,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
   bool _isLandscape = false;
   bool _isMuted = false;
   bool _isSaving = false;
+  double _downloadProgress = 0.0;
 
   void _showSnackBar(String message, {bool isError = false}) {
     if (!mounted) return;
@@ -68,7 +69,10 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
         return;
       }
 
-      setState(() => _isSaving = true);
+      setState(() {
+        _isSaving = true;
+        _downloadProgress = 0.0;
+      });
 
       String? videoPath;
       if (widget.file.localFile != null) {
@@ -99,6 +103,11 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
           onReceiveProgress: (received, total) {
             if (total > 0) {
               final progress = (received / total * 100).toInt();
+              if (mounted) {
+                setState(() {
+                  _downloadProgress = received / total;
+                });
+              }
               NotificationService().showProgressNotification(
                 id: notificationId,
                 title: 'Downloading ${widget.file.name}',
@@ -135,7 +144,10 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
       }
     } finally {
       if (mounted) {
-        setState(() => _isSaving = false);
+        setState(() {
+          _isSaving = false;
+          _downloadProgress = 0.0;
+        });
       }
     }
   }
@@ -201,7 +213,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
         _startControlsTimer();
       }
     } catch (e) {
-      print("Error initializing video player: $e");
+      debugPrint("Error initializing video player: $e");
       if (mounted) {
         setState(() {
           _errorMessage = e.toString();
@@ -341,73 +353,76 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     
     return Scaffold(
       backgroundColor: Colors.black,
-      body: SafeArea(
-        top: !_isLandscape,
-        bottom: !_isLandscape,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            // ── 1. Pure Video Layer ──
-            if (_isInitialized && _controller != null)
-              Center(
-                child: AspectRatio(
-                  aspectRatio: _controller!.value.aspectRatio,
-                  child: VideoPlayer(_controller!),
+      body: RepaintBoundary(
+        child: SafeArea(
+          top: !_isLandscape,
+          bottom: !_isLandscape,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              // ── 1. Pure Video Layer ──
+              if (_isInitialized && _controller != null)
+                RepaintBoundary(
+                  child: Center(
+                    child: AspectRatio(
+                      aspectRatio: _controller!.value.aspectRatio,
+                      child: VideoPlayer(_controller!),
+                    ),
+                  ),
+                ),
+
+              // ── 2. Invisible Gesture Layer (Double tap to seek, Tap to toggle controls) ──
+              Positioned.fill(
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.translucent,
+                        onDoubleTap: () => _seekRelative(const Duration(seconds: -10)),
+                        onTap: _toggleControlsVisibility,
+                      ),
+                    ),
+                    Expanded(
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.translucent,
+                        onDoubleTap: () => _seekRelative(const Duration(seconds: 10)),
+                        onTap: _toggleControlsVisibility,
+                      ),
+                    ),
+                  ],
                 ),
               ),
 
-            // ── 2. Invisible Gesture Layer (Double tap to seek, Tap to toggle controls) ──
-            Positioned.fill(
-              child: Row(
-                children: [
-                  Expanded(
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.translucent,
-                      onDoubleTap: () => _seekRelative(const Duration(seconds: -10)),
-                      onTap: _toggleControlsVisibility,
-                    ),
-                  ),
-                  Expanded(
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.translucent,
-                      onDoubleTap: () => _seekRelative(const Duration(seconds: 10)),
-                      onTap: _toggleControlsVisibility,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-
-            // ── 3. High-Tech Seek Animations Overlay ──
-            if (_showLeftSeekOverlay)
-              Center(
-                child: Padding(
-                  padding: const EdgeInsets.only(right: 140.0),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(24),
-                    child: BackdropFilter(
-                      filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
-                      child: Container(
-                        padding: const EdgeInsets.all(20),
-                        decoration: BoxDecoration(
-                          color: primaryColor.withOpacity(0.12),
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: primaryColor.withOpacity(0.35),
-                            width: 1.5,
-                          ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: primaryColor.withOpacity(0.15),
-                              blurRadius: 16,
-                              spreadRadius: 2,
+              // ── 3. High-Tech Seek Animations Overlay ──
+              if (_showLeftSeekOverlay)
+                Center(
+                  child: Padding(
+                    padding: const EdgeInsets.only(right: 140.0),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(24),
+                      child: BackdropFilter(
+                        filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+                        child: Container(
+                          padding: const EdgeInsets.all(20),
+                          decoration: BoxDecoration(
+                            color: primaryColor.withValues(alpha: 0.12),
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: primaryColor.withValues(alpha: 0.35),
+                              width: 1.5,
                             ),
-                          ],
-                        ),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(Icons.fast_rewind_rounded, color: primaryColor, size: 42),
+                            boxShadow: [
+                              BoxShadow(
+                                color: primaryColor.withValues(alpha: 0.15),
+                                blurRadius: 16,
+                                spreadRadius: 2,
+                              ),
+                            ],
+                          ),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.fast_rewind_rounded, color: primaryColor, size: 42),
                             const SizedBox(height: 6),
                             Text(
                               "-10s",
@@ -436,15 +451,15 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                       child: Container(
                         padding: const EdgeInsets.all(20),
                         decoration: BoxDecoration(
-                          color: primaryColor.withOpacity(0.12),
+                          color: primaryColor.withValues(alpha: 0.12),
                           shape: BoxShape.circle,
                           border: Border.all(
-                            color: primaryColor.withOpacity(0.35),
+                            color: primaryColor.withValues(alpha: 0.35),
                             width: 1.5,
                           ),
                           boxShadow: [
                             BoxShadow(
-                              color: primaryColor.withOpacity(0.15),
+                              color: primaryColor.withValues(alpha: 0.15),
                               blurRadius: 16,
                               spreadRadius: 2,
                             ),
@@ -484,7 +499,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                       height: 76,
                       child: CircularProgressIndicator(
                         valueColor: AlwaysStoppedAnimation<Color>(
-                          primaryColor.withOpacity(0.2),
+                          primaryColor.withValues(alpha: 0.2),
                         ),
                         strokeWidth: 2,
                       ),
@@ -513,15 +528,15 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                       padding: const EdgeInsets.all(28),
                       margin: const EdgeInsets.symmetric(horizontal: 24),
                       decoration: BoxDecoration(
-                        color: Colors.black.withOpacity(0.75),
+                        color: Colors.black.withValues(alpha: 0.75),
                         borderRadius: BorderRadius.circular(24),
                         border: Border.all(
-                          color: Colors.redAccent.withOpacity(0.4),
+                          color: Colors.redAccent.withValues(alpha: 0.4),
                           width: 1.5,
                         ),
                         boxShadow: [
                           BoxShadow(
-                            color: Colors.redAccent.withOpacity(0.12),
+                            color: Colors.redAccent.withValues(alpha: 0.12),
                             blurRadius: 24,
                             spreadRadius: 2,
                           ),
@@ -533,7 +548,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                           Container(
                             padding: const EdgeInsets.all(12),
                             decoration: BoxDecoration(
-                              color: Colors.redAccent.withOpacity(0.12),
+                              color: Colors.redAccent.withValues(alpha: 0.12),
                               shape: BoxShape.circle,
                             ),
                             child: const Icon(
@@ -565,7 +580,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                           const SizedBox(height: 24),
                           ElevatedButton.icon(
                             style: ElevatedButton.styleFrom(
-                              backgroundColor: Colors.redAccent.withOpacity(0.2),
+                              backgroundColor: Colors.redAccent.withValues(alpha: 0.2),
                               foregroundColor: Colors.white,
                               side: const BorderSide(color: Colors.redAccent, width: 1),
                               shape: RoundedRectangleBorder(
@@ -598,100 +613,114 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
               top: 16,
               left: 16,
               right: 16,
-              child: AnimatedOpacity(
-                duration: const Duration(milliseconds: 300),
-                opacity: _showControls ? 1.0 : 0.0,
-                child: IgnorePointer(
-                  ignoring: !_showControls,
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(20),
-                    child: BackdropFilter(
-                      filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                        decoration: BoxDecoration(
-                          color: Colors.black.withOpacity(0.4),
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(
-                            color: Colors.white.withOpacity(0.12),
-                            width: 1,
+              child: RepaintBoundary(
+                child: AnimatedOpacity(
+                  duration: const Duration(milliseconds: 300),
+                  opacity: _showControls ? 1.0 : 0.0,
+                  child: IgnorePointer(
+                    ignoring: !_showControls,
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(20),
+                      child: BackdropFilter(
+                        filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: 0.4),
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(
+                              color: Colors.white.withValues(alpha: 0.12),
+                              width: 1,
+                            ),
                           ),
-                        ),
-                        child: Row(
-                          children: [
-                            // Back Button
-                            GestureDetector(
-                              onTap: () => Navigator.pop(context),
-                              child: Container(
-                                padding: const EdgeInsets.all(10),
-                                decoration: BoxDecoration(
-                                  color: Colors.white.withOpacity(0.06),
-                                  shape: BoxShape.circle,
-                                  border: Border.all(
-                                    color: Colors.white.withOpacity(0.15),
-                                    width: 1,
-                                  ),
-                                ),
-                                child: const Icon(
-                                  Icons.arrow_back_ios_new_rounded,
-                                  color: Colors.white,
-                                  size: 16,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 14),
-                            
-                            // Video Title
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    widget.file.name,
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 15,
-                                      fontWeight: FontWeight.bold,
-                                      letterSpacing: 0.3,
-                                    ),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    widget.file.size,
-                                    style: TextStyle(
-                                      color: Colors.white.withOpacity(0.5),
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.w500,
+                          child: Row(
+                            children: [
+                              // Back Button
+                              GestureDetector(
+                                onTap: () => Navigator.pop(context),
+                                child: Container(
+                                  padding: const EdgeInsets.all(10),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white.withValues(alpha: 0.06),
+                                    shape: BoxShape.circle,
+                                    border: Border.all(
+                                      color: Colors.white.withValues(alpha: 0.15),
+                                      width: 1,
                                     ),
                                   ),
-                                ],
+                                  child: const Icon(
+                                    Icons.arrow_back_ios_new_rounded,
+                                    color: Colors.white,
+                                    size: 16,
+                                  ),
+                                ),
                               ),
-                            ),
-                            const SizedBox(width: 14),
+                              const SizedBox(width: 14),
+                              
+                              // Video Title
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      widget.file.name,
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.bold,
+                                        letterSpacing: 0.3,
+                                      ),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      widget.file.size,
+                                      style: TextStyle(
+                                        color: Colors.white.withValues(alpha: 0.5),
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w500,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 14),
 
-                            // Download Button
-                            GestureDetector(
-                              onTap: _downloadVideo,
-                              child: Container(
-                                padding: const EdgeInsets.all(10),
-                                decoration: BoxDecoration(
-                                  color: primaryColor.withOpacity(0.1),
-                                  shape: BoxShape.circle,
-                                  border: Border.all(
-                                    color: primaryColor.withOpacity(0.35),
-                                    width: 1,
+                              // Download Button
+                              GestureDetector(
+                                onTap: _isSaving ? null : _downloadVideo,
+                                child: Container(
+                                  width: 36,
+                                  height: 36,
+                                  alignment: Alignment.center,
+                                  decoration: BoxDecoration(
+                                    color: primaryColor.withValues(alpha: _isSaving ? 0.2 : 0.1),
+                                    shape: BoxShape.circle,
+                                    border: Border.all(
+                                      color: primaryColor.withValues(alpha: _isSaving ? 0.6 : 0.35),
+                                      width: 1,
+                                    ),
                                   ),
-                                ),
-                                child: Icon(
-                                  Icons.download_rounded,
-                                  color: primaryColor,
-                                  size: 16,
+                                  child: _isSaving
+                                      ? SizedBox(
+                                          width: 16,
+                                          height: 16,
+                                          child: CircularProgressIndicator(
+                                            value: _downloadProgress > 0 ? _downloadProgress : null,
+                                            strokeWidth: 2,
+                                            valueColor: AlwaysStoppedAnimation<Color>(primaryColor),
+                                          ),
+                                        )
+                                      : Icon(
+                                          Icons.download_rounded,
+                                          color: primaryColor,
+                                          size: 16,
+                                        ),
                                 ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
                     ),
@@ -703,109 +732,111 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
             // ── 7. Floating Glassmorphic Center Controls ──
             if (_isInitialized && _controller != null)
               Center(
-                child: AnimatedOpacity(
-                  duration: const Duration(milliseconds: 300),
-                  opacity: _showControls ? 1.0 : 0.0,
-                  child: IgnorePointer(
-                    ignoring: !_showControls,
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        // Seek Backward 10s
-                        ClipOval(
-                          child: BackdropFilter(
-                            filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
-                            child: GestureDetector(
-                              onTap: () => _seekRelative(const Duration(seconds: -10)),
-                              child: Container(
-                                width: 50,
-                                height: 50,
-                                decoration: BoxDecoration(
-                                  color: Colors.white.withOpacity(0.06),
-                                  shape: BoxShape.circle,
-                                  border: Border.all(
-                                    color: Colors.white.withOpacity(0.12),
-                                    width: 1.0,
+                child: RepaintBoundary(
+                  child: AnimatedOpacity(
+                    duration: const Duration(milliseconds: 300),
+                    opacity: _showControls ? 1.0 : 0.0,
+                    child: IgnorePointer(
+                      ignoring: !_showControls,
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          // Seek Backward 10s
+                          ClipOval(
+                            child: BackdropFilter(
+                              filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+                              child: GestureDetector(
+                                onTap: () => _seekRelative(const Duration(seconds: -10)),
+                                child: Container(
+                                  width: 50,
+                                  height: 50,
+                                  decoration: BoxDecoration(
+                                    color: Colors.white.withValues(alpha: 0.06),
+                                    shape: BoxShape.circle,
+                                    border: Border.all(
+                                      color: Colors.white.withValues(alpha: 0.12),
+                                      width: 1.0,
+                                    ),
                                   ),
-                                ),
-                                child: const Icon(
-                                  Icons.replay_10_rounded,
-                                  color: Colors.white,
-                                  size: 26,
+                                  child: const Icon(
+                                    Icons.replay_10_rounded,
+                                    color: Colors.white,
+                                    size: 26,
+                                  ),
                                 ),
                               ),
                             ),
                           ),
-                        ),
-                        const SizedBox(width: 32),
+                          const SizedBox(width: 32),
 
-                        // Center Play / Pause with Cyber Ring Glow
-                        GestureDetector(
-                          onTap: _togglePlayPause,
-                          child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 200),
-                            width: 80,
-                            height: 80,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: Colors.black.withOpacity(0.55),
-                              border: Border.all(
-                                color: primaryColor,
-                                width: 2,
-                              ),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: primaryColor.withOpacity(0.4),
-                                  blurRadius: 20,
-                                  spreadRadius: 2,
+                          // Center Play / Pause with Cyber Ring Glow
+                          GestureDetector(
+                            onTap: _togglePlayPause,
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 200),
+                              width: 80,
+                              height: 80,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: Colors.black.withValues(alpha: 0.55),
+                                border: Border.all(
+                                  color: primaryColor,
+                                  width: 2,
                                 ),
-                              ],
-                            ),
-                            child: ClipOval(
-                              child: BackdropFilter(
-                                filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-                                child: Center(
-                                  child: Icon(
-                                    _controller!.value.isPlaying
-                                        ? Icons.pause_rounded
-                                        : Icons.play_arrow_rounded,
-                                    color: primaryColor,
-                                    size: 46,
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: primaryColor.withValues(alpha: 0.4),
+                                    blurRadius: 20,
+                                    spreadRadius: 2,
+                                  ),
+                                ],
+                              ),
+                              child: ClipOval(
+                                child: BackdropFilter(
+                                  filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+                                  child: Center(
+                                    child: Icon(
+                                      _controller!.value.isPlaying
+                                          ? Icons.pause_rounded
+                                          : Icons.play_arrow_rounded,
+                                      color: primaryColor,
+                                      size: 46,
+                                    ),
                                   ),
                                 ),
                               ),
                             ),
                           ),
-                        ),
-                        const SizedBox(width: 32),
+                          const SizedBox(width: 32),
 
-                        // Seek Forward 10s
-                        ClipOval(
-                          child: BackdropFilter(
-                            filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
-                            child: GestureDetector(
-                              onTap: () => _seekRelative(const Duration(seconds: 10)),
-                              child: Container(
-                                width: 50,
-                                height: 50,
-                                decoration: BoxDecoration(
-                                  color: Colors.white.withOpacity(0.06),
-                                  shape: BoxShape.circle,
-                                  border: Border.all(
-                                    color: Colors.white.withOpacity(0.12),
-                                    width: 1.0,
+                          // Seek Forward 10s
+                          ClipOval(
+                            child: BackdropFilter(
+                              filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+                              child: GestureDetector(
+                                onTap: () => _seekRelative(const Duration(seconds: 10)),
+                                child: Container(
+                                  width: 50,
+                                  height: 50,
+                                  decoration: BoxDecoration(
+                                    color: Colors.white.withValues(alpha: 0.06),
+                                    shape: BoxShape.circle,
+                                    border: Border.all(
+                                      color: Colors.white.withValues(alpha: 0.12),
+                                      width: 1.0,
+                                    ),
                                   ),
-                                ),
-                                child: const Icon(
-                                  Icons.forward_10_rounded,
-                                  color: Colors.white,
-                                  size: 26,
+                                  child: const Icon(
+                                    Icons.forward_10_rounded,
+                                    color: Colors.white,
+                                    size: 26,
+                                  ),
                                 ),
                               ),
                             ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -817,135 +848,137 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                 bottom: 16,
                 left: 16,
                 right: 16,
-                child: AnimatedOpacity(
-                  duration: const Duration(milliseconds: 300),
-                  opacity: _showControls ? 1.0 : 0.0,
-                  child: IgnorePointer(
-                    ignoring: !_showControls,
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(20),
-                      child: BackdropFilter(
-                        filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-                        child: Container(
-                          padding: const EdgeInsets.all(16),
-                          decoration: BoxDecoration(
-                            color: Colors.black.withOpacity(0.4),
-                            borderRadius: BorderRadius.circular(20),
-                            border: Border.all(
-                              color: Colors.white.withOpacity(0.12),
-                              width: 1,
+                child: RepaintBoundary(
+                  child: AnimatedOpacity(
+                    duration: const Duration(milliseconds: 300),
+                    opacity: _showControls ? 1.0 : 0.0,
+                    child: IgnorePointer(
+                      ignoring: !_showControls,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(20),
+                        child: BackdropFilter(
+                          filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+                          child: Container(
+                            padding: const EdgeInsets.all(16),
+                            decoration: BoxDecoration(
+                              color: Colors.black.withValues(alpha: 0.4),
+                              borderRadius: BorderRadius.circular(20),
+                              border: Border.all(
+                                color: Colors.white.withValues(alpha: 0.12),
+                                width: 1,
+                              ),
                             ),
-                          ),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              // Elegant Custom Seek Slider
-                              SliderTheme(
-                                data: SliderTheme.of(context).copyWith(
-                                  trackHeight: 3,
-                                  thumbShape: const RoundSliderThumbShape(
-                                    enabledThumbRadius: 6,
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                // Elegant Custom Seek Slider
+                                SliderTheme(
+                                  data: SliderTheme.of(context).copyWith(
+                                    trackHeight: 3,
+                                    thumbShape: const RoundSliderThumbShape(
+                                      enabledThumbRadius: 6,
+                                    ),
+                                    overlayShape: const RoundSliderOverlayShape(overlayRadius: 16),
+                                    activeTrackColor: primaryColor,
+                                    inactiveTrackColor: Colors.white.withValues(alpha: 0.15),
+                                    thumbColor: Colors.white,
+                                    overlayColor: primaryColor.withValues(alpha: 0.2),
+                                    trackShape: const RoundedRectSliderTrackShape(),
                                   ),
-                                  overlayShape: const RoundSliderOverlayShape(overlayRadius: 16),
-                                  activeTrackColor: primaryColor,
-                                  inactiveTrackColor: Colors.white.withOpacity(0.15),
-                                  thumbColor: Colors.white,
-                                  overlayColor: primaryColor.withOpacity(0.2),
-                                  trackShape: const RoundedRectSliderTrackShape(),
+                                  child: Slider(
+                                    value: _position.inSeconds.toDouble(),
+                                    max: _duration.inSeconds.toDouble() > 0
+                                        ? _duration.inSeconds.toDouble()
+                                        : 1.0,
+                                    onChanged: (val) {
+                                      _userInteraction();
+                                      _controller?.seekTo(Duration(seconds: val.toInt()));
+                                    },
+                                  ),
                                 ),
-                                child: Slider(
-                                  value: _position.inSeconds.toDouble(),
-                                  max: _duration.inSeconds.toDouble() > 0
-                                      ? _duration.inSeconds.toDouble()
-                                      : 1.0,
-                                  onChanged: (val) {
-                                    _userInteraction();
-                                    _controller?.seekTo(Duration(seconds: val.toInt()));
-                                  },
-                                ),
-                              ),
 
-                              const SizedBox(height: 4),
+                                const SizedBox(height: 4),
 
-                              Row(
-                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                children: [
-                                  // Time Display
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                                    decoration: BoxDecoration(
-                                      color: Colors.white.withOpacity(0.06),
-                                      borderRadius: BorderRadius.circular(8),
-                                      border: Border.all(
-                                        color: Colors.white.withOpacity(0.1),
-                                        width: 0.75,
+                                Row(
+                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    // Time Display
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                      decoration: BoxDecoration(
+                                        color: Colors.white.withValues(alpha: 0.06),
+                                        borderRadius: BorderRadius.circular(8),
+                                        border: Border.all(
+                                          color: Colors.white.withValues(alpha: 0.1),
+                                          width: 0.75,
+                                        ),
+                                      ),
+                                      child: Text(
+                                        "${_formatDuration(_position)} / ${_formatDuration(_duration)}",
+                                        style: const TextStyle(
+                                          color: Colors.white70,
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.bold,
+                                          fontFamily: 'Courier',
+                                        ),
                                       ),
                                     ),
-                                    child: Text(
-                                      "${_formatDuration(_position)} / ${_formatDuration(_duration)}",
-                                      style: const TextStyle(
-                                        color: Colors.white70,
-                                        fontSize: 11.5,
-                                        fontWeight: FontWeight.bold,
-                                        fontFamily: 'Courier',
-                                      ),
-                                    ),
-                                  ),
 
-                                  Row(
-                                    children: [
-                                      // Mute / Unmute Button
-                                      GestureDetector(
-                                        onTap: _toggleMute,
-                                        child: Container(
-                                          margin: const EdgeInsets.only(right: 10),
-                                          padding: const EdgeInsets.all(8),
-                                          decoration: BoxDecoration(
-                                            color: _isMuted 
-                                                ? primaryColor.withOpacity(0.1) 
-                                                : Colors.white.withOpacity(0.04),
-                                            shape: BoxShape.circle,
-                                            border: Border.all(
+                                    Row(
+                                      children: [
+                                        // Mute / Unmute Button
+                                        GestureDetector(
+                                          onTap: _toggleMute,
+                                          child: Container(
+                                            margin: const EdgeInsets.only(right: 10),
+                                            padding: const EdgeInsets.all(8),
+                                            decoration: BoxDecoration(
                                               color: _isMuted 
-                                                  ? primaryColor.withOpacity(0.3) 
-                                                  : Colors.white.withOpacity(0.08),
+                                                  ? primaryColor.withValues(alpha: 0.1) 
+                                                  : Colors.white.withValues(alpha: 0.04),
+                                              shape: BoxShape.circle,
+                                              border: Border.all(
+                                                color: _isMuted 
+                                                    ? primaryColor.withValues(alpha: 0.3) 
+                                                    : Colors.white.withValues(alpha: 0.08),
+                                              ),
+                                            ),
+                                            child: Icon(
+                                              _isMuted
+                                                  ? Icons.volume_off_rounded
+                                                  : Icons.volume_up_rounded,
+                                              color: _isMuted ? primaryColor : Colors.white,
+                                              size: 18,
                                             ),
                                           ),
-                                          child: Icon(
-                                            _isMuted
-                                                ? Icons.volume_off_rounded
-                                                : Icons.volume_up_rounded,
-                                            color: _isMuted ? primaryColor : Colors.white,
-                                            size: 18,
-                                          ),
                                         ),
-                                      ),
-                                      // Orientation Toggle Button
-                                      GestureDetector(
-                                        onTap: _toggleOrientation,
-                                        child: Container(
-                                          padding: const EdgeInsets.all(8),
-                                          decoration: BoxDecoration(
-                                            color: Colors.white.withOpacity(0.04),
-                                            shape: BoxShape.circle,
-                                            border: Border.all(
-                                              color: Colors.white.withOpacity(0.08),
+                                        // Orientation Toggle Button
+                                        GestureDetector(
+                                          onTap: _toggleOrientation,
+                                          child: Container(
+                                            padding: const EdgeInsets.all(8),
+                                            decoration: BoxDecoration(
+                                              color: Colors.white.withValues(alpha: 0.04),
+                                              shape: BoxShape.circle,
+                                              border: Border.all(
+                                                color: Colors.white.withValues(alpha: 0.08),
+                                              ),
+                                            ),
+                                            child: Icon(
+                                              _isLandscape
+                                                  ? Icons.fullscreen_exit_rounded
+                                                  : Icons.fullscreen_rounded,
+                                              color: Colors.white,
+                                              size: 18,
                                             ),
                                           ),
-                                          child: Icon(
-                                            _isLandscape
-                                                ? Icons.fullscreen_exit_rounded
-                                                : Icons.fullscreen_rounded,
-                                            color: Colors.white,
-                                            size: 18,
-                                          ),
                                         ),
-                                      ),
-                                    ],
-                                  ),
-                                ],
-                              ),
-                            ],
+                                      ],
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ),
@@ -953,7 +986,8 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                   ),
                 ),
               ),
-          ],
+            ],
+          ),
         ),
       ),
     );

@@ -11,8 +11,7 @@ class SplashScreen extends StatefulWidget {
 }
 
 class _SplashScreenState extends State<SplashScreen> {
-  static const String _gifAsset =
-      'assets/icon/Yellow and Black Cute Penguin WhatsApp Profile Picture.gif';
+  static const String _gifAsset = 'assets/icon/Splash.gif';
 
   Widget? _targetScreen;
   bool _precached = false;

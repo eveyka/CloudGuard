@@ -877,9 +877,9 @@ class EnhancedDialog {
                         ),
                       ],
                     ),
-                    child: Icon(
+                    child: const Icon(
                       Icons.delete_outline_rounded,
-                      color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
+                      color: Colors.white,
                       size: 34,
                     ),
                   ),
@@ -993,18 +993,18 @@ class EnhancedDialog {
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            Icon(
+                            const Icon(
                               Icons.delete_rounded,
-                              color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
+                              color: Colors.white,
                               size: 17,
                             ),
                             SizedBox(width: 6),
                             Text(
                               confirmText,
-                              style: TextStyle(
+                              style: const TextStyle(
                                 fontSize: 15,
                                 fontWeight: FontWeight.bold,
-                                color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
+                                color: Colors.white,
                               ),
                             ),
                           ],

@@ -25,13 +25,25 @@ class ImportantDateModel {
   }
 
   factory ImportantDateModel.fromSnapshot(DocumentSnapshot doc) {
-    final data = doc.data() as Map<String, dynamic>;
+    final rawData = doc.data();
+    if (rawData == null || rawData is! Map<String, dynamic>) {
+      return ImportantDateModel(
+        id: doc.id,
+        title: '',
+        date: DateTime.now(),
+        type: 'Other',
+        description: '',
+      );
+    }
+    final data = rawData;
     return ImportantDateModel(
       id: doc.id,
-      title: data['title'] ?? '',
-      date: (data['date'] as Timestamp).toDate(),
-      type: data['type'] ?? 'Other',
-      description: data['description'] ?? '',
+      title: (data['title'] as String?) ?? '',
+      date: (data['date'] is Timestamp)
+          ? (data['date'] as Timestamp).toDate()
+          : DateTime.now(),
+      type: (data['type'] as String?) ?? 'Other',
+      description: (data['description'] as String?) ?? '',
     );
   }
 }

@@ -12,6 +12,20 @@ class ThemeAppearanceScreen extends StatefulWidget {
 class _ThemeAppearanceScreenState extends State<ThemeAppearanceScreen> {
   final List<Map<String, dynamic>> _themeList = [
     {
+      'type': AppThemeType.systemCute,
+      'title': 'Match System (Cute)',
+      'subtitle': 'Auto follows your phone Light / Dark theme',
+      'icon': '✨',
+      'colors': [
+        AppTheme.sunshineYellow,
+        AppTheme.cuteBlossomPink,
+        AppTheme.cuteCreamBg,
+      ],
+      'badge': 'AUTO • DEFAULT',
+      'badgeColor': AppTheme.sunshineYellow,
+      'description': 'Automatically matches your phone system theme while keeping the lovely cute penguin style.',
+    },
+    {
       'type': AppThemeType.cutePenguinDark,
       'title': 'Cute Penguin Dark',
       'subtitle': 'Warm Yellow & Blossom Pink on Charcoal Dark',
@@ -21,7 +35,7 @@ class _ThemeAppearanceScreenState extends State<ThemeAppearanceScreen> {
         AppTheme.cuteBlossomPink,
         AppTheme.penguinCharcoal,
       ],
-      'badge': 'CUTE • DEFAULT',
+      'badge': 'CUTE DARK',
       'badgeColor': AppTheme.sunshineYellow,
       'description': 'Dark aesthetic featuring our signature yellow & pink palette, designed for eye comfort at night.',
     },
@@ -35,7 +49,7 @@ class _ThemeAppearanceScreenState extends State<ThemeAppearanceScreen> {
         AppTheme.cuteBlossomPink,
         AppTheme.cuteCreamBg,
       ],
-      'badge': 'CUTE • VIBRANT',
+      'badge': 'CUTE LIGHT',
       'badgeColor': AppTheme.cuteBlossomPink,
       'description': 'Bright and cheerful cream-white theme with warm pastel penguin highlights.',
     },
@@ -158,12 +172,12 @@ class _ThemeAppearanceScreenState extends State<ThemeAppearanceScreen> {
         color: Theme.of(context).cardColor,
         borderRadius: BorderRadius.circular(22),
         border: Border.all(
-          color: primaryColor.withOpacity(0.25),
+          color: primaryColor.withValues(alpha: 0.25),
           width: 1.2,
         ),
         boxShadow: [
           BoxShadow(
-            color: primaryColor.withOpacity(0.08),
+            color: primaryColor.withValues(alpha: 0.08),
             blurRadius: 20,
             offset: const Offset(0, 6),
           ),
@@ -183,7 +197,7 @@ class _ThemeAppearanceScreenState extends State<ThemeAppearanceScreen> {
               shape: BoxShape.circle,
               boxShadow: [
                 BoxShadow(
-                  color: primaryColor.withOpacity(0.35),
+                  color: primaryColor.withValues(alpha: 0.35),
                   blurRadius: 12,
                   offset: const Offset(0, 4),
                 ),
@@ -268,8 +282,8 @@ class _ThemeAppearanceScreenState extends State<ThemeAppearanceScreen> {
       },
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 250),
-        margin: const EdgeInsets.only(bottom: 14),
-        padding: const EdgeInsets.all(16),
+        margin: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         decoration: BoxDecoration(
           color: Theme.of(context).cardColor,
           borderRadius: BorderRadius.circular(20),
@@ -282,152 +296,139 @@ class _ThemeAppearanceScreenState extends State<ThemeAppearanceScreen> {
           boxShadow: isSelected
               ? [
                   BoxShadow(
-                    color: primaryColor.withOpacity(0.16),
-                    blurRadius: 18,
-                    offset: const Offset(0, 6),
+                    color: primaryColor.withValues(alpha: 0.16),
+                    blurRadius: 16,
+                    offset: const Offset(0, 4),
                   ),
                 ]
-              : [],
+              : [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: isDark ? 0.25 : 0.03),
+                    blurRadius: 8,
+                    offset: const Offset(0, 2),
+                  ),
+                ],
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        child: Row(
           children: [
-            Row(
-              children: [
-                // Icon Avatar
-                Container(
-                  width: 46,
-                  height: 46,
-                  decoration: BoxDecoration(
-                    color: colors[0].withOpacity(0.18),
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: colors[0].withOpacity(0.4),
-                      width: 1.2,
-                    ),
-                  ),
-                  alignment: Alignment.center,
-                  child: Text(
-                    themeData['icon'] as String,
-                    style: const TextStyle(fontSize: 22),
-                  ),
+            // Icon Avatar
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: colors[0].withValues(alpha: 0.18),
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: colors[0].withValues(alpha: 0.4),
+                  width: 1.2,
                 ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+              ),
+              alignment: Alignment.center,
+              child: Text(
+                themeData['icon'] as String,
+                style: const TextStyle(fontSize: 20),
+              ),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
                     children: [
-                      Row(
-                        children: [
-                          Flexible(
-                            child: Text(
-                              themeData['title'] as String,
-                              style: TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.bold,
-                                color: isDark ? Colors.white : Colors.black87,
-                              ),
+                      Flexible(
+                        child: Text(
+                          themeData['title'] as String,
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.bold,
+                            color: isDark ? Colors.white : Colors.black87,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      if (badge != null) ...[
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: badgeColor.withValues(alpha: 0.15),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            badge,
+                            style: TextStyle(
+                              fontSize: 8.5,
+                              fontWeight: FontWeight.bold,
+                              color: badgeColor,
+                              letterSpacing: 0.5,
                             ),
                           ),
-                          if (badge != null) ...[
-                            const SizedBox(width: 8),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 7,
-                                vertical: 2.5,
-                              ),
-                              decoration: BoxDecoration(
-                                color: badgeColor.withOpacity(0.16),
-                                borderRadius: BorderRadius.circular(6),
-                                border: Border.all(
-                                  color: badgeColor.withOpacity(0.5),
-                                  width: 0.8,
-                                ),
-                              ),
-                              child: Text(
-                                badge,
-                                style: TextStyle(
-                                  fontSize: 9,
-                                  fontWeight: FontWeight.bold,
-                                  color: badgeColor,
-                                  letterSpacing: 0.5,
-                                ),
+                        ),
+                      ],
+                    ],
+                  ),
+                  const SizedBox(height: 5),
+                  Row(
+                    children: [
+                      ...colors.map((c) => Container(
+                            width: 12,
+                            height: 12,
+                            margin: const EdgeInsets.only(right: 5),
+                            decoration: BoxDecoration(
+                              color: c,
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: isDark ? Colors.white24 : Colors.black26,
+                                width: 0.8,
                               ),
                             ),
-                          ],
-                        ],
-                      ),
-                      const SizedBox(height: 3),
-                      Text(
-                        themeData['subtitle'] as String,
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: isDark ? Colors.white60 : Colors.black54,
+                          )),
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: Text(
+                          themeData['subtitle'] as String,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            color: isDark ? Colors.white54 : Colors.black45,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
                     ],
                   ),
-                ),
-                const SizedBox(width: 8),
-                // Radio Selection Indicator
-                Container(
-                  width: 24,
-                  height: 24,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: isSelected ? primaryColor : Colors.transparent,
-                    border: Border.all(
-                      color: isSelected
-                          ? primaryColor
-                          : (isDark ? Colors.white30 : Colors.black26),
-                      width: 2,
-                    ),
-                  ),
-                  child: isSelected
-                      ? const Icon(
-                          Icons.check,
-                          color: Color(0xFF13151B),
-                          size: 14,
-                        )
-                      : null,
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            // Description & Swatch row
-            Text(
-              themeData['description'] as String,
-              style: TextStyle(
-                fontSize: 12,
-                color: isDark ? Colors.white38 : Colors.black45,
-                height: 1.35,
+                ],
               ),
             ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Text(
-                  'Palette: ',
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w600,
-                    color: isDark ? Colors.white38 : Colors.black45,
-                  ),
+            const SizedBox(width: 10),
+            // Radio Selection Indicator
+            Container(
+              width: 22,
+              height: 22,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: isSelected ? primaryColor : Colors.transparent,
+                border: Border.all(
+                  color: isSelected
+                      ? primaryColor
+                      : (isDark ? Colors.white30 : Colors.black26),
+                  width: 2,
                 ),
-                ...colors.map((c) => Container(
-                      width: 18,
-                      height: 18,
-                      margin: const EdgeInsets.only(right: 6),
-                      decoration: BoxDecoration(
-                        color: c,
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: isDark ? Colors.white24 : Colors.black26,
-                          width: 1,
-                        ),
-                      ),
-                    )),
-              ],
+              ),
+              child: isSelected
+                  ? Icon(
+                      Icons.check,
+                      color: isDark && AppTheme.isCuteTheme(type)
+                          ? const Color(0xFF13151B)
+                          : Colors.white,
+                      size: 13,
+                    )
+                  : null,
             ),
           ],
         ),
@@ -440,7 +441,8 @@ class _ThemeAppearanceScreenState extends State<ThemeAppearanceScreen> {
     final primaryColor = Theme.of(context).colorScheme.primary;
     final secondaryColor = Theme.of(context).colorScheme.secondary;
     final isCute = AppTheme.isCuteTheme(currentTheme);
-    final buttonTextColor = isCute ? const Color(0xFF13151B) : Colors.white;
+    final buttonTextColor =
+        isDark && isCute ? const Color(0xFF13151B) : Colors.white;
 
     return Container(
       padding: const EdgeInsets.all(20),
@@ -448,7 +450,7 @@ class _ThemeAppearanceScreenState extends State<ThemeAppearanceScreen> {
         color: Theme.of(context).cardColor,
         borderRadius: BorderRadius.circular(22),
         border: Border.all(
-          color: isDark ? Colors.white.withOpacity(0.05) : Colors.black.withOpacity(0.05),
+          color: isDark ? Colors.white.withValues(alpha: 0.05) : Colors.black.withValues(alpha: 0.05),
           width: 1.2,
         ),
       ),
@@ -498,9 +500,9 @@ class _ThemeAppearanceScreenState extends State<ThemeAppearanceScreen> {
                 child: Container(
                   height: 44,
                   decoration: BoxDecoration(
-                    color: primaryColor.withOpacity(0.12),
+                    color: primaryColor.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: primaryColor.withOpacity(0.35)),
+                    border: Border.all(color: primaryColor.withValues(alpha: 0.35)),
                   ),
                   alignment: Alignment.center,
                   child: Text(
@@ -523,7 +525,7 @@ class _ThemeAppearanceScreenState extends State<ThemeAppearanceScreen> {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                 decoration: BoxDecoration(
-                  color: primaryColor.withOpacity(0.14),
+                  color: primaryColor.withValues(alpha: 0.14),
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: Row(
@@ -545,7 +547,7 @@ class _ThemeAppearanceScreenState extends State<ThemeAppearanceScreen> {
               Switch(
                 value: true,
                 onChanged: (_) {},
-                activeColor: primaryColor,
+                activeThumbColor: primaryColor,
               ),
             ],
           ),

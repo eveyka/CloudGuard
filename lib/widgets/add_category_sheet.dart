@@ -304,7 +304,7 @@ class _AddCategorySheetState extends State<AddCategorySheet> {
             ),
             child: Text(
               widget.editingCategory == null ? 'Create Category' : 'Save Changes',
-              style: TextStyle(fontSize: 16, color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87), fontWeight: FontWeight.bold),
+              style: const TextStyle(fontSize: 16, color: Colors.white, fontWeight: FontWeight.bold),
             ),
           ),
           // Add extra padding for bottom safe area

@@ -330,7 +330,7 @@ class _PasswordListScreenState extends State<PasswordListScreen> {
                                   child: ElevatedButton(
                                     style: ElevatedButton.styleFrom(
                                       backgroundColor: Theme.of(context).colorScheme.primary,
-                                      foregroundColor: Theme.of(context).brightness == Brightness.dark ? Colors.black : Colors.white,
+                                      foregroundColor: ThemeData.estimateBrightnessForColor(Theme.of(context).colorScheme.primary) == Brightness.dark ? Colors.white : const Color(0xFF1F1B00),
                                       padding: EdgeInsets.symmetric(
                                         vertical: 16,
                                       ),
@@ -1095,12 +1095,12 @@ class _PasswordListScreenState extends State<PasswordListScreen> {
                 backgroundColor: primaryColor,
                 icon: Icon(
                   Icons.add_rounded,
-                  color: Theme.of(context).brightness == Brightness.dark ? Colors.black : Colors.white,
+                  color: ThemeData.estimateBrightnessForColor(primaryColor) == Brightness.dark ? Colors.white : const Color(0xFF1F1B00),
                 ),
                 label: Text(
                   'Add Entry',
                   style: TextStyle(
-                    color: Theme.of(context).brightness == Brightness.dark ? Colors.black : Colors.white,
+                    color: ThemeData.estimateBrightnessForColor(primaryColor) == Brightness.dark ? Colors.white : const Color(0xFF1F1B00),
                     fontWeight: FontWeight.bold,
                     letterSpacing: 1,
                   ),

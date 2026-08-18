@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_animate/flutter_animate.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../models/category_model.dart';
 import '../../models/contact_model.dart';
@@ -521,7 +522,7 @@ class _ContactListScreenState extends State<ContactListScreen> {
                   ),
                 ],
               ),
-            );
+            ).animate().fadeIn(duration: 400.ms).scale(begin: const Offset(0.9, 0.9), end: const Offset(1, 1));
           }
 
           return ListView.separated(
@@ -591,7 +592,10 @@ class _ContactListScreenState extends State<ContactListScreen> {
                     ),
                   ),
                 ),
-              );
+              )
+                  .animate()
+                  .fadeIn(delay: Duration(milliseconds: 40 * index))
+                  .slideX(begin: 0.08, end: 0);
             },
           );
         },
@@ -599,11 +603,24 @@ class _ContactListScreenState extends State<ContactListScreen> {
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _showAddContactDialog,
         backgroundColor: widget.category.color,
-        icon: Icon(Icons.person_add_alt_1, color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87)),
+        icon: Icon(
+          Icons.person_add_alt_1,
+          color: ThemeData.estimateBrightnessForColor(widget.category.color) == Brightness.dark
+              ? Colors.white
+              : const Color(0xFF1F1B00),
+        ),
         label: Text(
           'Add Contact',
-          style: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87), fontWeight: FontWeight.bold),
+          style: TextStyle(
+            color: ThemeData.estimateBrightnessForColor(widget.category.color) == Brightness.dark
+                ? Colors.white
+                : const Color(0xFF1F1B00),
+            fontWeight: FontWeight.bold,
+          ),
         ),
+      ).animate().scale(
+        delay: const Duration(milliseconds: 300),
+        curve: Curves.easeOutBack,
       ),
     );
   }

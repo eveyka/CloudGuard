@@ -1,5 +1,6 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import 'package:flutter_animate/flutter_animate.dart';
 import 'package:personalcloud/widgets/enhanced_dialogs.dart';
 import 'package:personalcloud/models/category_model.dart';
 import 'package:personalcloud/models/file_model.dart';
@@ -145,9 +146,9 @@ class _TrashScreenState extends State<TrashScreen>
                     ),
                   ],
                 ),
-                child: Icon(
+                child: const Icon(
                   Icons.delete_forever_rounded,
-                  color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
+                  color: Colors.white,
                   size: 32,
                 ),
               ),
@@ -216,10 +217,10 @@ class _TrashScreenState extends State<TrashScreen>
                           ],
                         ),
                         alignment: Alignment.center,
-                        child: Text(
+                        child: const Text(
                           'Empty Trash',
                           style: TextStyle(
-                            color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
+                            color: Colors.white,
                             fontWeight: FontWeight.bold,
                           ),
                         ),
@@ -314,9 +315,9 @@ class _TrashScreenState extends State<TrashScreen>
                         ),
                       ],
                     ),
-                    child: Icon(
+                    child: const Icon(
                       Icons.delete_forever_rounded,
-                      color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
+                      color: Colors.white,
                       size: 28,
                     ),
                   ),
@@ -390,16 +391,16 @@ class _TrashScreenState extends State<TrashScreen>
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            Icon(
+                            const Icon(
                               Icons.delete_rounded,
-                              color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
+                              color: Colors.white,
                               size: 16,
                             ),
                             SizedBox(width: 6),
-                            Text(
+                            const Text(
                               'Delete',
                               style: TextStyle(
-                                color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
+                                color: Colors.white,
                                 fontWeight: FontWeight.bold,
                               ),
                             ),
@@ -639,16 +640,19 @@ class _TrashScreenState extends State<TrashScreen>
                   ),
                 )
               : deletedFiles.isEmpty
-                  ? _buildEmptyState()
+                  ? _buildEmptyState().animate().fadeIn(duration: 400.ms).scale(begin: const Offset(0.9, 0.9), end: const Offset(1, 1))
                   : ListView(
                       padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
                       children: [
-                        _buildSummaryCard(deletedFiles),
+                        _buildSummaryCard(deletedFiles).animate().fadeIn(delay: 100.ms).slideY(begin: 0.1, end: 0),
                         const SizedBox(height: 12),
-                        ...deletedFiles.map(
-                          (file) => Padding(
+                        ...deletedFiles.asMap().entries.map(
+                          (entry) => Padding(
                             padding: const EdgeInsets.only(bottom: 12),
-                            child: _buildFileCard(file),
+                            child: _buildFileCard(entry.value)
+                                .animate()
+                                .fadeIn(delay: Duration(milliseconds: 40 * entry.key))
+                                .slideX(begin: 0.08, end: 0),
                           ),
                         ),
                       ],

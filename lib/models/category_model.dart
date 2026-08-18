@@ -66,7 +66,13 @@ class CategoryModel {
     }
 
     // Repair logic for default categories to correct legacy/corrupt database values
-    final title = data['title'] as String? ?? '';
+    String title = data['title'] as String? ?? '';
+    if (title.toLowerCase() == 'save passwords') {
+      title = 'Passwords';
+    } else if (title.toLowerCase() == 'save contacts') {
+      title = 'Contacts';
+    }
+
     if (iconName == 'star') {
       if (title == 'Images') {
         iconName = 'image';
@@ -78,16 +84,16 @@ class CategoryModel {
         iconName = 'music_note';
       } else if (title == 'Videos') {
         iconName = 'videocam';
-      } else if (title == 'Save Passwords') {
+      } else if (title == 'Passwords' || title == 'Save Passwords') {
         iconName = 'lock';
-      } else if (title == 'Save Contacts') {
+      } else if (title == 'Contacts' || title == 'Save Contacts') {
         iconName = 'contacts';
       }
     }
 
     return CategoryModel(
       id: id,
-      title: data['title'] ?? '',
+      title: title,
       iconName: iconName,
       color: Color(data['colorValue'] ?? 0xFF000000),
       subtitle: data['subtitle'] ?? '',

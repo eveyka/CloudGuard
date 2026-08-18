@@ -31,28 +31,59 @@ void main() async {
   runApp(const MyApp());
 }
 
-class MyApp extends StatelessWidget {
-  static ValueNotifier<ThemeMode> get themeNotifier =>
-      ValueNotifier(AppTheme.isDarkTheme(AppTheme.themeNotifier.value)
-          ? ThemeMode.dark
-          : ThemeMode.light);
-
+class MyApp extends StatefulWidget {
   const MyApp({super.key});
+
+  @override
+  State<MyApp> createState() => _MyAppState();
+}
+
+class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangePlatformBrightness() {
+    super.didChangePlatformBrightness();
+    if (AppTheme.themeNotifier.value == AppThemeType.systemCute) {
+      AppTheme.updateSystemOverlay(AppThemeType.systemCute);
+      setState(() {});
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     return ValueListenableBuilder<AppThemeType>(
       valueListenable: AppTheme.themeNotifier,
       builder: (context, AppThemeType currentThemeType, child) {
-        final currentTheme = AppTheme.getThemeData(currentThemeType);
+        final ThemeData lightTheme;
+        final ThemeData darkTheme;
+
+        if (currentThemeType == AppThemeType.classicLight ||
+            currentThemeType == AppThemeType.classicDark) {
+          lightTheme = AppTheme.classicLightTheme;
+          darkTheme = AppTheme.classicDarkTheme;
+        } else {
+          // Cute Penguin Themes (Light, Dark, and SystemCute default)
+          lightTheme = AppTheme.cutePenguinLightTheme;
+          darkTheme = AppTheme.cutePenguinDarkTheme;
+        }
+
         return MaterialApp(
           debugShowCheckedModeBanner: false,
           title: 'CloudGuard',
-          theme: currentTheme,
-          darkTheme: currentTheme,
-          themeMode: AppTheme.isDarkTheme(currentThemeType)
-              ? ThemeMode.dark
-              : ThemeMode.light,
+          theme: lightTheme,
+          darkTheme: darkTheme,
+          themeMode: AppTheme.getThemeMode(currentThemeType),
           home: const SplashScreen(),
         );
       },

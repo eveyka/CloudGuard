@@ -150,7 +150,11 @@ class UploadQualityService {
 
   /// Compress video file based on saved upload quality preference.
   /// Returns the original file if quality = original, or if compression fails.
-  static Future<File> compressVideoIfNeeded(File file, String fileName) async {
+  static Future<File> compressVideoIfNeeded(
+    File file,
+    String fileName, {
+    void Function(double progress)? onProgress,
+  }) async {
     final ext = fileName.split('.').last.toLowerCase();
     final isVideo = ['mp4', 'mov', 'avi', 'mkv', 'webm', '3gp', 'm4v'].contains(ext);
     if (!isVideo) return file;
@@ -158,14 +162,34 @@ class UploadQualityService {
     final quality = await getVideoQuality();
     if (quality == UploadQuality.original) return file;
 
+    // Skip compression for tiny videos (< 2 MB) to save time and battery
+    try {
+      final originalSize = await file.length();
+      if (originalSize < 2 * 1024 * 1024) {
+        debugPrint('Video is under 2MB (${_formatBytes(originalSize)}), skipping compression');
+        return file;
+      }
+    } catch (_) {}
+
+    dynamic subscription;
     try {
       debugPrint('Compressing video: ${file.path} at quality ${quality.videoQuality}');
+
+      if (onProgress != null) {
+        subscription = VideoCompress.compressProgress$.subscribe((progress) {
+          onProgress(progress);
+        });
+      }
+
+      // Optimize encoding: 30fps for medium, 24fps for low to maximize compression speed
+      final int targetFrameRate = quality == UploadQuality.low ? 24 : 30;
 
       final MediaInfo? info = await VideoCompress.compressVideo(
         file.path,
         quality: quality.videoQuality,
         deleteOrigin: false,
         includeAudio: true,
+        frameRate: targetFrameRate,
       );
 
       if (info != null && info.file != null) {
@@ -174,7 +198,7 @@ class UploadQualityService {
         final newSize = await compressedFile.length();
 
         debugPrint(
-          'Video compression: ${_formatBytes(originalSize)} → ${_formatBytes(newSize)}',
+          'Video compression completed: ${_formatBytes(originalSize)} → ${_formatBytes(newSize)}',
         );
 
         // If compression increased the file size, use the original
@@ -186,6 +210,10 @@ class UploadQualityService {
       }
     } catch (e) {
       debugPrint('Video compression failed, using original: $e');
+    } finally {
+      try {
+        subscription?.unsubscribe();
+      } catch (_) {}
     }
     return file;
   }

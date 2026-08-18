@@ -28,6 +28,7 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:gal/gal.dart';
 import 'package:personalcloud/screens/purchase_storage_screen.dart';
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:personalcloud/widgets/scale_tap.dart';
 
 class CategoryDetailScreen extends StatefulWidget {
   final CategoryModel category;
@@ -361,11 +362,21 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
       // ----------------------
 
       // 1. Compress image/video if needed based on quality setting
+      final notificationId = tempId.hashCode;
       File fileToUpload;
       if (fileType == FileType.video) {
         fileToUpload = await UploadQualityService.compressVideoIfNeeded(
           file,
           fileName,
+          onProgress: (progress) {
+            NotificationService().showProgressNotification(
+              id: notificationId,
+              title: 'Optimizing $fileName',
+              body: '${progress.toInt()}%',
+              progress: progress.toInt(),
+              maxProgress: 100,
+            );
+          },
         );
       } else {
         fileToUpload = await UploadQualityService.compressImageIfNeeded(
@@ -374,7 +385,6 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
         );
       }
       final actualSize = await fileToUpload.length();
-      final notificationId = tempId.hashCode;
 
       // Initialize upload progress notification
       await NotificationService().showProgressNotification(
@@ -1319,7 +1329,9 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
       ),
       icon: Icon(Icons.add_rounded, size: 22),
       backgroundColor: widget.category.color,
-      foregroundColor: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
+      foregroundColor: ThemeData.estimateBrightnessForColor(widget.category.color) == Brightness.dark
+          ? Colors.white
+          : const Color(0xFF1F1B00),
       elevation: 6,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
@@ -2024,8 +2036,8 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
       gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
         crossAxisCount: 2,
         crossAxisSpacing: 12,
-        mainAxisSpacing: 12,
-        childAspectRatio: 1.2,
+        mainAxisSpacing: 14,
+        childAspectRatio: 0.76, // Portrait Aspect Ratio
       ),
       itemCount: files.length,
       itemBuilder: (context, index) {
@@ -2047,18 +2059,20 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
 
   Widget _buildVideoUploadingCard(FileModel file) {
     final localPath = file.localFile?.path;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     
     return Container(
       key: ValueKey('up_vid_${file.id}'),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(16),
+        color: Theme.of(context).cardColor,
+        borderRadius: BorderRadius.circular(18),
         border: Border.all(
-          color: Theme.of(context).colorScheme.primary.withOpacity(0.3),
+          color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.4),
           width: 1.5,
         ),
       ),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(15),
+        borderRadius: BorderRadius.circular(17),
         child: Stack(
           fit: StackFit.expand,
           children: [
@@ -2082,9 +2096,7 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                     color: Theme.of(context).cardColor,
                     child: Icon(
                       Icons.videocam_rounded,
-                      color: (Theme.of(context).brightness == Brightness.dark
-                          ? Colors.white24
-                          : Colors.black26),
+                      color: isDark ? Colors.white24 : Colors.black26,
                       size: 40,
                     ),
                   );
@@ -2095,13 +2107,11 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                 color: Theme.of(context).cardColor,
                 child: Icon(
                   Icons.videocam_rounded,
-                  color: (Theme.of(context).brightness == Brightness.dark
-                      ? Colors.white24
-                      : Colors.black26),
+                  color: isDark ? Colors.white24 : Colors.black26,
                   size: 40,
                 ),
               ),
-            Container(color: Colors.black.withOpacity(0.5)),
+            Container(color: Colors.black.withValues(alpha: 0.5)),
             
             // Loading grid visual
             Center(
@@ -2120,7 +2130,7 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                   Text(
                     "UPLOADING...",
                     style: TextStyle(
-                      color: Theme.of(context).colorScheme.primary.withOpacity(0.9),
+                      color: Theme.of(context).colorScheme.primary,
                       fontSize: 10,
                       fontWeight: FontWeight.bold,
                       letterSpacing: 1.0,
@@ -2147,6 +2157,7 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
         ),
       ),
       onLongPress: () => _showFileOptionsBottomSheet(context, file),
+      onOptionsTap: () => _showFileOptionsBottomSheet(context, file),
       placeholder: _videoPlaceholder(),
     );
   }
@@ -2256,12 +2267,9 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                         );
                       }
                     } else if (file.downloadUrl != null) {
-                      // 2. Open Documents externally
-                      if (await canLaunchUrl(Uri.parse(file.downloadUrl!))) {
-                        await launchUrl(
-                          Uri.parse(file.downloadUrl!),
-                          mode: LaunchMode.externalApplication,
-                        );
+                      final uri = Uri.parse(file.downloadUrl!);
+                      if (await canLaunchUrl(uri)) {
+                        await launchUrl(uri, mode: LaunchMode.externalApplication);
                       }
                     }
                   },
@@ -2278,6 +2286,7 @@ class _VideoCard extends StatefulWidget {
   final Future<String> Function(String) getCachedUrl;
   final VoidCallback onTap;
   final VoidCallback onLongPress;
+  final VoidCallback onOptionsTap;
   final Widget placeholder;
 
   const _VideoCard({
@@ -2286,6 +2295,7 @@ class _VideoCard extends StatefulWidget {
     required this.getCachedUrl,
     required this.onTap,
     required this.onLongPress,
+    required this.onOptionsTap,
     required this.placeholder,
   });
 
@@ -2326,235 +2336,179 @@ class _VideoCardState extends State<_VideoCard> {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final ext = widget.file.name.split('.').last.toUpperCase();
+
+    return ScaleTap(
       onTap: widget.onTap,
       onLongPress: widget.onLongPress,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
+      child: Container(
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(16),
-          gradient: LinearGradient(
-            colors: [
-              Theme.of(context).colorScheme.primary.withOpacity(0.35),
-              Theme.of(context).colorScheme.secondary.withOpacity(0.15),
-            ],
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-          ),
+          color: Theme.of(context).cardColor,
+          borderRadius: BorderRadius.circular(18),
           border: Border.all(
-            color: Theme.of(context).colorScheme.primary.withOpacity(0.25),
+            color: isDark
+                ? Colors.white.withValues(alpha: 0.06)
+                : Colors.black.withValues(alpha: 0.06),
             width: 1.2,
           ),
           boxShadow: [
             BoxShadow(
-              color: Theme.of(context).colorScheme.primary.withOpacity(0.06),
+              color: Colors.black.withValues(alpha: isDark ? 0.35 : 0.05),
               blurRadius: 10,
-              spreadRadius: 1,
               offset: const Offset(0, 4),
             ),
           ],
         ),
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(15),
-          child: Stack(
-            fit: StackFit.expand,
+          borderRadius: BorderRadius.circular(17),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // ── 1. Thumbnail / Image layer ──
-              _thumbnailFuture != null
-                  ? FutureBuilder<String?>(
-                      future: _thumbnailFuture,
-                      builder: (context, thumbSnap) {
-                        if (thumbSnap.connectionState == ConnectionState.waiting) {
-                          return widget.placeholder;
-                        }
-                        if (thumbSnap.hasData && thumbSnap.data != null) {
-                          return Image.file(
-                            File(thumbSnap.data!),
-                            fit: BoxFit.cover,
-                            errorBuilder: (context, error, stack) => widget.placeholder,
-                          );
-                        }
-                        return widget.placeholder;
-                      },
-                    )
-                  : widget.placeholder,
+              // ── 1. Video Thumbnail in Portrait Aspect ──
+              Expanded(
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    // Thumbnail
+                    _thumbnailFuture != null
+                        ? FutureBuilder<String?>(
+                            future: _thumbnailFuture,
+                            builder: (context, thumbSnap) {
+                              if (thumbSnap.hasData && thumbSnap.data != null) {
+                                return Image.file(
+                                  File(thumbSnap.data!),
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (context, error, stackTrace) => widget.placeholder,
+                                );
+                              }
+                              return widget.placeholder;
+                            },
+                          )
+                        : widget.placeholder,
 
-              // ── 2. Subtle Widescreen Gradient Tint Layer ──
-              Container(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [
-                      Colors.black.withOpacity(0.1),
-                      Colors.black.withOpacity(0.45),
-                    ],
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                  ),
-                ),
-              ),
-
-              // ── 3. Floating Play Button Overlay ──
-              Center(
-                child: ClipOval(
-                  child: BackdropFilter(
-                    filter: ImageFilter.blur(sigmaX: 5, sigmaY: 5),
-                    child: Container(
-                      padding: const EdgeInsets.all(10),
+                    // Soft Gradient Tint Layer
+                    Container(
                       decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: Colors.black.withOpacity(0.4),
-                        border: Border.all(
-                          color: Theme.of(context).colorScheme.primary.withOpacity(0.7),
-                          width: 1.5,
-                        ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Theme.of(context).colorScheme.primary.withOpacity(0.2),
-                            blurRadius: 12,
-                          ),
-                        ],
-                      ),
-                      child: Icon(
-                        Icons.play_arrow_rounded,
-                        color: Theme.of(context).colorScheme.primary,
-                        size: 28,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-
-              // ── 4. Format Capsule (Top-Left) ──
-              Positioned(
-                top: 8,
-                left: 8,
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(8),
-                  child: BackdropFilter(
-                    filter: ImageFilter.blur(sigmaX: 4, sigmaY: 4),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                      decoration: BoxDecoration(
-                        color: Colors.black.withOpacity(0.55),
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(
-                          color: Theme.of(context).colorScheme.primary.withOpacity(0.4),
-                          width: 0.8,
+                        gradient: LinearGradient(
+                          colors: [
+                            Colors.black.withValues(alpha: 0.3),
+                            Colors.transparent,
+                            Colors.black.withValues(alpha: 0.4),
+                          ],
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
                         ),
                       ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.videocam_rounded,
-                            color: Theme.of(context).colorScheme.primary,
-                            size: 10,
-                          ),
-                          const SizedBox(width: 4),
-                          Text(
-                            "MP4",
-                            style: TextStyle(
-                              color: Theme.of(context).colorScheme.primary,
-                              fontSize: 8.5,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: 0.5,
-                            ),
-                          ),
-                        ],
-                      ),
                     ),
-                  ),
-                ),
-              ),
 
-              // ── 5. Glassmorphic Actionable Footer ──
-              Positioned(
-                bottom: 0,
-                left: 0,
-                right: 0,
-                child: ClipRRect(
-                  child: BackdropFilter(
-                    filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                      decoration: BoxDecoration(
-                        color: Colors.black.withOpacity(0.45),
-                        border: Border(
-                          top: BorderSide(
-                            color: Colors.white.withOpacity(0.08),
-                            width: 0.75,
-                          ),
-                        ),
-                      ),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            widget.file.name,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.bold,
-                              letterSpacing: 0.2,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          const SizedBox(height: 2),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Text(
-                                widget.file.size,
-                                style: TextStyle(
-                                  color: Colors.white.withOpacity(0.45),
-                                  fontSize: 8.5,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                              Icon(
-                                Icons.bolt_rounded,
-                                color: Theme.of(context).colorScheme.primary.withOpacity(0.6),
-                                size: 10,
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-
-              // ── 6. Glass-Encased Star Badge (Top-Right) ──
-              if (widget.file.isImportant)
-                Positioned(
-                  top: 8,
-                  right: 8,
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(8),
-                    child: BackdropFilter(
-                      filter: ImageFilter.blur(sigmaX: 4, sigmaY: 4),
+                    // Top-Left Format Pill
+                    Positioned(
+                      top: 8,
+                      left: 8,
                       child: Container(
-                        padding: const EdgeInsets.all(4),
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
                         decoration: BoxDecoration(
-                          color: Colors.black.withOpacity(0.55),
-                          shape: BoxShape.circle,
+                          color: Colors.black.withValues(alpha: 0.6),
+                          borderRadius: BorderRadius.circular(6),
                           border: Border.all(
-                            color: Colors.amber.withOpacity(0.4),
+                            color: Colors.white.withValues(alpha: 0.15),
                             width: 0.8,
                           ),
                         ),
-                        child: const Icon(
-                          Icons.star_rounded,
-                          color: Colors.amber,
-                          size: 11,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              Icons.videocam_rounded,
+                              color: Colors.white,
+                              size: 10,
+                            ),
+                            const SizedBox(width: 3),
+                            Text(
+                              ext.isNotEmpty ? ext : 'VID',
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 9,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ),
-                  ),
+
+                    // Top-Right: 3-Dot Menu Button
+                    Positioned(
+                      top: 6,
+                      right: 6,
+                      child: GestureDetector(
+                        onTap: widget.onOptionsTap,
+                        behavior: HitTestBehavior.opaque,
+                        child: Container(
+                          width: 28,
+                          height: 28,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: Colors.black.withValues(alpha: 0.55),
+                            border: Border.all(
+                              color: Colors.white.withValues(alpha: 0.2),
+                              width: 0.8,
+                            ),
+                          ),
+                          child: const Icon(
+                            Icons.more_vert_rounded,
+                            color: Colors.white,
+                            size: 16,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
+              ),
+
+              // ── 2. Bottom Details Footer ──
+              Container(
+                padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+                color: Theme.of(context).cardColor,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      widget.file.name,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                        color: isDark ? Colors.white : Colors.black87,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(height: 2),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          widget.file.size,
+                          style: TextStyle(
+                            fontSize: 10,
+                            color: isDark ? Colors.white54 : Colors.black54,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                        if (widget.file.isImportant)
+                          const Icon(
+                            Icons.star_rounded,
+                            color: Colors.amber,
+                            size: 13,
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
             ],
           ),
         ),

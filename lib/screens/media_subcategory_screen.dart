@@ -1,6 +1,7 @@
 
 
 import 'package:flutter/material.dart';
+import 'package:flutter_animate/flutter_animate.dart';
 import 'package:personalcloud/models/category_model.dart';
 import 'package:personalcloud/models/file_model.dart';
 import 'package:personalcloud/services/auth_service.dart';
@@ -10,6 +11,7 @@ import 'package:personalcloud/screens/category_detail_screen.dart';
 import 'package:personalcloud/screens/category_forgot_password_screen.dart';
 import 'package:personalcloud/widgets/enhanced_dialogs.dart';
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:personalcloud/utils/app_router.dart';
 
 /// A model representing a subcategory tile shown on the landing page.
 class _SubcategoryItem {
@@ -214,8 +216,8 @@ class _MediaSubcategoryScreenState extends State<MediaSubcategoryScreen> {
         // Fallback: open current category filtered to important
         Navigator.push(
           context,
-          MaterialPageRoute(
-            builder: (_) => CategoryDetailScreen(
+          AppRouter.slide(
+            CategoryDetailScreen(
               category: widget.category,
               subcategoryFilter: 'important',
             ),
@@ -228,8 +230,8 @@ class _MediaSubcategoryScreenState extends State<MediaSubcategoryScreen> {
           : item.key; // 'custom_XYZ'
       Navigator.push(
         context,
-        MaterialPageRoute(
-          builder: (_) => CategoryDetailScreen(
+        AppRouter.slide(
+          CategoryDetailScreen(
             category: widget.category,
             subcategoryFilter: subcategoryFilter,
           ),
@@ -244,9 +246,7 @@ class _MediaSubcategoryScreenState extends State<MediaSubcategoryScreen> {
     } else {
       Navigator.push(
         context,
-        MaterialPageRoute(
-          builder: (_) => CategoryDetailScreen(category: importantCat),
-        ),
+        AppRouter.slide(CategoryDetailScreen(category: importantCat)),
       );
     }
   }
@@ -388,7 +388,7 @@ class _MediaSubcategoryScreenState extends State<MediaSubcategoryScreen> {
                       fontWeight: FontWeight.bold,
                     ),
                   ),
-                ),
+                ).animate().fadeIn(delay: 150.ms),
               ),
 
               // Subcategory list
@@ -420,6 +420,7 @@ class _MediaSubcategoryScreenState extends State<MediaSubcategoryScreen> {
                           fileCount: count,
                           previewFiles: preview,
                           allFiles: allFiles,
+                          index: index,
                         ),
                       );
                     },
@@ -596,7 +597,7 @@ class _MediaSubcategoryScreenState extends State<MediaSubcategoryScreen> {
           ],
         ),
       ),
-    );
+    ).animate().fadeIn(delay: 100.ms).slideY(begin: 0.1, end: 0);
   }
 
   int _countFilesForSubcategory(String key, List<FileModel> all) {
@@ -636,6 +637,7 @@ class _MediaSubcategoryScreenState extends State<MediaSubcategoryScreen> {
     required int fileCount,
     required List<FileModel> previewFiles,
     required List<FileModel> allFiles,
+    required int index,
   }) {
     final isImage = widget.category.type == CategoryType.image;
 
@@ -720,7 +722,10 @@ class _MediaSubcategoryScreenState extends State<MediaSubcategoryScreen> {
           ],
         ),
       ),
-    );
+    )
+        .animate()
+        .fadeIn(delay: Duration(milliseconds: 50 * index))
+        .slideX(begin: 0.08, end: 0);
   }
 
   Widget _buildImagePreviewStrip(List<FileModel> files, int totalCount, Color themeColor) {

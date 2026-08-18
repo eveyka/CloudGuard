@@ -505,7 +505,9 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen>
                                         width: 30,
                                         height: 30,
                                         child: CircularProgressIndicator(
-                                          color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
+                                          color: ThemeData.estimateBrightnessForColor(Theme.of(context).colorScheme.primary) == Brightness.dark
+                                              ? Colors.white
+                                              : const Color(0xFF1F1B00),
                                           strokeWidth: 3,
                                         ),
                                       )
@@ -513,7 +515,9 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen>
                                         _isPlaying
                                             ? Icons.pause_rounded
                                             : Icons.play_arrow_rounded,
-                                        color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
+                                        color: ThemeData.estimateBrightnessForColor(Theme.of(context).colorScheme.primary) == Brightness.dark
+                                            ? Colors.white
+                                            : const Color(0xFF1F1B00),
                                         size: 40,
                                       ),
                                 onPressed: _isLoading ? null : _playPause,

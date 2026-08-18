@@ -24,10 +24,13 @@ class AppRouter {
         );
         return SlideTransition(
           position: Tween<Offset>(
-            begin: const Offset(0, 0.08),
+            begin: const Offset(0, 0.07),
             end: Offset.zero,
           ).animate(curved),
-          child: FadeTransition(opacity: curved, child: child),
+          child: FadeTransition(
+            opacity: curved,
+            child: RepaintBoundary(child: child),
+          ),
         );
       },
     );
@@ -36,7 +39,7 @@ class AppRouter {
   // ─── Slide from right (standard forward navigation) ──────────────────
   static PageRouteBuilder slide(
     Widget page, {
-    Duration duration = const Duration(milliseconds: 260),
+    Duration duration = const Duration(milliseconds: 280),
   }) {
     return PageRouteBuilder(
       transitionDuration: duration,
@@ -49,16 +52,19 @@ class AppRouter {
           reverseCurve: Curves.easeInCubic,
         );
 
-        // Primary page slides in from the right
+        // Primary page slides in from the right with smooth fade
         final slideIn = SlideTransition(
           position: Tween<Offset>(
-            begin: const Offset(0.06, 0),
+            begin: const Offset(0.08, 0),
             end: Offset.zero,
           ).animate(curved),
-          child: FadeTransition(opacity: curved, child: child),
+          child: FadeTransition(
+            opacity: curved,
+            child: RepaintBoundary(child: child),
+          ),
         );
 
-        // Previous page slides out slightly to the left
+        // Previous page slides out slightly to the left (parallax effect)
         return SlideTransition(
           position:
               Tween<Offset>(
@@ -99,7 +105,7 @@ class AppRouter {
             curve: Curves.easeOut,
             reverseCurve: Curves.easeIn,
           ),
-          child: child,
+          child: RepaintBoundary(child: child),
         );
       },
     );

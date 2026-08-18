@@ -26,6 +26,7 @@ import 'password_manager/password_subcategory_screen.dart';
 import 'contact_manager/contact_list_screen.dart';
 import 'dart:async';
 import 'settings_screen.dart';
+import 'profile_screen.dart';
 import 'image_viewer_screen.dart';
 import 'music_player_screen.dart';
 import 'video_player_screen.dart';
@@ -36,7 +37,6 @@ import '../services/auth_service.dart';
 import '../services/firestore_service.dart';
 import '../services/r2_service.dart';
 import '../services/notification_service.dart';
-import 'package:personalcloud/screens/purchase_storage_screen.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'trash_screen.dart';
@@ -44,7 +44,6 @@ import 'lock_screen.dart';
 import 'notifications_screen.dart';
 import '../services/lock_service.dart';
 import '../models/notification_model.dart';
-import '../models/user_storage_model.dart';
 import 'package:personalcloud/utils/app_theme.dart';
 
 
@@ -76,7 +75,6 @@ class _HomeScreenState extends State<HomeScreen> {
   List<String> _dismissedAnnouncements = [];
 
   // Cached streams to prevent re-subscriptions, flicker & reload on route pop
-  Stream<UserStorageInfo>? _storageStream;
   Stream<List<ImportantDateModel>>? _importantDatesStream;
   Stream<List<AnnouncementModel>>? _announcementsStream;
   Stream<List<CategoryModel>>? _categoriesStream;
@@ -91,7 +89,6 @@ class _HomeScreenState extends State<HomeScreen> {
   void _initStreamsForUser(String userId) {
     if (_lastStreamUserId == userId) return;
     _lastStreamUserId = userId;
-    _storageStream = _firestoreService.getUserStorageDetailsStream(userId);
     _importantDatesStream = _firestoreService.getImportantDates(userId);
     _announcementsStream = _firestoreService.getAnnouncements();
     _categoriesStream = _firestoreService.getCategories(userId);
@@ -302,25 +299,19 @@ class _HomeScreenState extends State<HomeScreen> {
     if (category.type == CategoryType.password) {
       Navigator.push(
         context,
-        MaterialPageRoute(
-          builder: (context) => PasswordSubcategoryScreen(category: category),
-        ),
+        AppRouter.slide(PasswordSubcategoryScreen(category: category)),
       );
     } else if (category.type == CategoryType.contact) {
       Navigator.push(
         context,
-        MaterialPageRoute(
-          builder: (context) => ContactListScreen(category: category),
-        ),
+        AppRouter.slide(ContactListScreen(category: category)),
       );
     } else if (category.type == CategoryType.video ||
         category.type == CategoryType.music) {
       // Video & Music → open CategoryDetailScreen directly
       Navigator.push(
         context,
-        MaterialPageRoute(
-          builder: (context) => CategoryDetailScreen(category: category),
-        ),
+        AppRouter.slide(CategoryDetailScreen(category: category)),
       );
     } else if (category.type == CategoryType.image ||
         category.type == CategoryType.document) {
@@ -328,16 +319,14 @@ class _HomeScreenState extends State<HomeScreen> {
         // Intercept Cards category for a specialized wallet interface
         Navigator.push(
           context,
-          MaterialPageRoute(
-            builder: (context) => CardsWalletScreen(category: category),
-          ),
+          AppRouter.slide(CardsWalletScreen(category: category)),
         );
       } else {
         // Image & Document categories open the subcategory landing screen
         Navigator.push(
           context,
-          MaterialPageRoute(
-            builder: (context) => MediaSubcategoryScreen(
+          AppRouter.slide(
+            MediaSubcategoryScreen(
               category: category,
               allCategories: allCategories,
             ),
@@ -347,9 +336,7 @@ class _HomeScreenState extends State<HomeScreen> {
     } else {
       Navigator.push(
         context,
-        MaterialPageRoute(
-          builder: (context) => CategoryDetailScreen(category: category),
-        ),
+        AppRouter.slide(CategoryDetailScreen(category: category)),
       );
     }
   }
@@ -700,21 +687,21 @@ class _HomeScreenState extends State<HomeScreen> {
                             ),
                           ),
                           // Sparkles
-                          const Positioned(
+                          Positioned(
                             top: 0,
                             right: 8,
                             child: Icon(
                               Icons.auto_awesome_rounded,
-                              color: Colors.cyanAccent,
+                              color: isDark ? Colors.cyanAccent : Theme.of(context).colorScheme.primary,
                               size: 12,
                             ),
                           ),
-                          const Positioned(
+                          Positioned(
                             bottom: 12,
                             left: 0,
                             child: Icon(
                               Icons.star_rounded,
-                              color: Colors.cyanAccent,
+                              color: isDark ? Colors.cyanAccent : Theme.of(context).colorScheme.secondary,
                               size: 8,
                             ),
                           ),
@@ -1014,325 +1001,113 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  String _formatBytes(int bytes, int decimals) {
-    if (bytes <= 0) return "0 B";
-    if (bytes < 1024) return "$bytes B";
-    if (bytes < 1048576) {
-      return "${(bytes / 1024).toStringAsFixed(decimals)} KB";
-    }
-    if (bytes < 1073741824) {
-      return "${(bytes / 1048576).toStringAsFixed(decimals)} MB";
-    }
-    return "${(bytes / 1073741824).toStringAsFixed(decimals)} GB";
-  }
-
-  void _showStorageDetailsSheet(BuildContext context, UserStorageInfo storage) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final primaryColor = Theme.of(context).colorScheme.primary;
-    final isExpired = storage.isExpired;
-    final inGrace = storage.isInGracePeriod;
-
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) {
-        return Container(
-          padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
-          decoration: BoxDecoration(
-            color: isDark ? const Color(0xFF0F1528) : Colors.white,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-            border: Border.all(
-              color: isExpired
-                  ? Colors.redAccent.withOpacity(0.4)
-                  : primaryColor.withOpacity(0.2),
-              width: 1.5,
-            ),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Drag handle
-              Center(
-                child: Container(
-                  width: 44,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: isDark ? Colors.white24 : Colors.black12,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 18),
-
-              // Title & Status
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    'Storage Details',
-                    style: TextStyle(
-                      fontSize: 19,
-                      fontWeight: FontWeight.bold,
-                      color: isDark ? Colors.white : Colors.black87,
-                    ),
-                  ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: isExpired
-                          ? Colors.red.withOpacity(0.18)
-                          : primaryColor.withOpacity(0.12),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: isExpired
-                            ? Colors.redAccent.withOpacity(0.5)
-                            : primaryColor.withOpacity(0.3),
-                        width: 1,
-                      ),
-                    ),
-                    child: Text(
-                      isExpired
-                          ? '⚠️ Plan Expired'
-                          : (storage.planExpiresAt != null ? 'Active Plan' : 'Free Tier'),
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
-                        color: isExpired ? Colors.redAccent : primaryColor,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-
-              // Storage Metrics Box
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: isDark ? const Color(0xFF161E38) : const Color(0xFFF6F8FD),
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(
-                    color: isDark ? Colors.white10 : Colors.black.withOpacity(0.06),
-                  ),
-                ),
-                child: Column(
-                  children: [
-                    _buildStorageDetailRow(
-                      'Used Storage',
-                      _formatBytes(storage.usedStorage, 2),
-                      isDark ? Colors.white : Colors.black87,
-                    ),
-                    const Divider(height: 16),
-                    _buildStorageDetailRow(
-                      'Available (Free) Storage',
-                      _formatBytes(storage.availableStorage, 2),
-                      isExpired ? Colors.redAccent : Colors.green,
-                    ),
-                    const Divider(height: 16),
-                    _buildStorageDetailRow(
-                      'Total Storage Limit',
-                      _formatBytes(storage.maxStorage, 0),
-                      primaryColor,
-                    ),
-                    const Divider(height: 16),
-                    _buildStorageDetailRow(
-                      'Free Tier Quota',
-                      _formatBytes(storage.baseStorage, 0),
-                      isDark ? Colors.white60 : Colors.black54,
-                    ),
-                    if (storage.planExpiresAt != null) ...[
-                      const Divider(height: 16),
-                      _buildStorageDetailRow(
-                        'Plan Expiration Date',
-                        '${storage.planExpiresAt!.day}/${storage.planExpiresAt!.month}/${storage.planExpiresAt!.year}',
-                        isExpired ? Colors.redAccent : Colors.blueAccent,
-                      ),
-                    ],
-                    if (isExpired && inGrace) ...[
-                      const Divider(height: 16),
-                      _buildStorageDetailRow(
-                        '1-Month Grace Period Ends',
-                        storage.gracePeriodExpiresAt != null
-                            ? '${storage.gracePeriodExpiresAt!.day}/${storage.gracePeriodExpiresAt!.month}/${storage.gracePeriodExpiresAt!.year} (${storage.gracePeriodDaysRemaining} days)'
-                            : '${storage.gracePeriodDaysRemaining} days left',
-                        Colors.redAccent,
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-              const SizedBox(height: 14),
-
-              // Policy notice
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: isExpired
-                      ? Colors.red.withOpacity(isDark ? 0.15 : 0.08)
-                      : primaryColor.withOpacity(isDark ? 0.1 : 0.05),
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(
-                    color: isExpired
-                        ? Colors.redAccent.withOpacity(0.35)
-                        : primaryColor.withOpacity(0.2),
-                  ),
-                ),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Icon(
-                      isExpired ? Icons.warning_amber_rounded : Icons.info_outline_rounded,
-                      color: isExpired ? Colors.redAccent : primaryColor,
-                      size: 18,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        isExpired
-                          ? 'Your plan is expired. If payment is not updated within the 1-month grace period, all extra files exceeding the ${_formatBytes(storage.baseStorage, 0)} free tier will be permanently deleted.'
-                          : 'Subscriptions include a 1-month grace period upon expiry to renew payment before excess storage is permanently removed.',
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          height: 1.35,
-                          color: isDark ? Colors.white70 : Colors.black87,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 20),
-
-              // Action button
-              ScaleTap(
-                onTap: () {
-                  Navigator.pop(ctx);
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => const PurchaseStorageScreen(),
-                    ),
-                  );
-                },
-                child: Container(
-                  width: double.infinity,
-                  height: 50,
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: isExpired
-                          ? [const Color(0xFFE53935), const Color(0xFFFF5252)]
-                          : [primaryColor, Theme.of(context).colorScheme.secondary],
-                    ),
-                    borderRadius: BorderRadius.circular(16),
-                    boxShadow: [
-                      BoxShadow(
-                        color: (isExpired ? Colors.red : primaryColor).withOpacity(0.3),
-                        blurRadius: 12,
-                        offset: const Offset(0, 4),
-                      ),
-                    ],
-                  ),
-                  child: Center(
-                    child: Text(
-                      isExpired ? 'Renew Plan Now' : 'Upgrade Storage Plan',
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 15,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _buildStorageDetailRow(String label, String value, Color valueColor) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        Text(
-          label,
-          style: TextStyle(
-            fontSize: 13,
-            color: isDark ? Colors.white60 : Colors.black54,
-          ),
-        ),
-        Text(
-          value,
-          style: TextStyle(
-            fontSize: 13.5,
-            fontWeight: FontWeight.bold,
-            color: valueColor,
-          ),
-        ),
-      ],
-    );
-  }
 
 
 
-  Widget _buildCategoryListRow(CategoryModel category, int? count, dynamic user, List<CategoryModel> allCategories) {
-    Color glowColor = category.color;
-    Color iconBgColor = category.color;
-    Color gradientStart = Theme.of(context).cardColor;
-    Color gradientEnd = Theme.of(context).cardColor;
+  int _getCategoryItemCount(
+    CategoryModel category,
+    List<FileModel> files,
+    List<CategoryModel> allCategories,
+  ) {
+    final titleLower = category.title.toLowerCase().trim();
+    final isImportant = titleLower.contains('important');
 
-    switch (category.type) {
-      case CategoryType.image:
-        gradientStart = Color(0xFF0B192E);
-        gradientEnd = Color(0xFF152945);
-        glowColor = Color(0xFF2196F3);
-        iconBgColor = Color(0xFF2196F3);
-        break;
-      case CategoryType.password:
-        gradientStart = Color(0xFF1E0C30);
-        gradientEnd = Color(0xFF2E1748);
-        glowColor = Color(0xFF1976D2);
-        iconBgColor = Color(0xFF1976D2);
-        break;
-      case CategoryType.music:
-        gradientStart = Color(0xFF2E0A24);
-        gradientEnd = Color(0xFF3F1436);
-        glowColor = Color(0xFFD946EF);
-        iconBgColor = Color(0xFFD946EF);
-        break;
-      case CategoryType.document:
-        if (category.title.toLowerCase() == 'cards') {
-          gradientStart = Color(0xFF28180A);
-          gradientEnd = Color(0xFF3E2713);
-          glowColor = Color(0xFFD97706);
-          iconBgColor = Color(0xFFD97706);
-        } else {
-          gradientStart = Color(0xFF0A2215);
-          gradientEnd = Color(0xFF153823);
-          glowColor = Color(0xFF10B981);
-          iconBgColor = Color(0xFF10B981);
+    return files.where((f) {
+      if (f.isDeleted) return false;
+
+      // 1. Direct Category ID match
+      if (f.categoryId != null &&
+          f.categoryId!.isNotEmpty &&
+          f.categoryId == category.id) {
+        return true;
+      }
+
+      // 2. Images Category
+      if (category.type == CategoryType.image) {
+        if (f.type == FileType.image) {
+          if (isImportant) {
+            return f.isImportant;
+          } else {
+            // Main Images category includes all user images or unassigned/matching categoryId
+            if (titleLower == 'images' ||
+                titleLower == 'all photos' ||
+                titleLower == 'photos') {
+              return f.categoryId == null ||
+                  f.categoryId!.isEmpty ||
+                  f.categoryId == category.id;
+            }
+          }
         }
-        break;
-      case CategoryType.video:
-        gradientStart = Color(0xFF100E2B);
-        gradientEnd = Color(0xFF1B1B47);
-        glowColor = Color(0xFF6366F1);
-        iconBgColor = Color(0xFF6366F1);
-        break;
-      case CategoryType.contact:
-        gradientStart = Color(0xFF082126);
-        gradientEnd = Color(0xFF12363D);
-        glowColor = Color(0xFF0EA5E9);
-        iconBgColor = Color(0xFF0EA5E9);
-        break;
+      }
+
+      // 3. Videos Category
+      if (category.type == CategoryType.video) {
+        if (f.type == FileType.video) {
+          return f.categoryId == null ||
+              f.categoryId!.isEmpty ||
+              f.categoryId == category.id;
+        }
+      }
+
+      // 4. Music Category
+      if (category.type == CategoryType.music) {
+        if (f.type == FileType.music) {
+          return f.categoryId == null ||
+              f.categoryId!.isEmpty ||
+              f.categoryId == category.id;
+        }
+      }
+
+      // 5. Documents / Cards Category
+      if (category.type == CategoryType.document) {
+        if (titleLower == 'cards') {
+          return f.categoryId == category.id || f.section == 'cards';
+        }
+        if (f.type == FileType.document) {
+          if (isImportant) {
+            return f.isImportant;
+          } else {
+            if (titleLower == 'documents' ||
+                titleLower == 'docs' ||
+                titleLower == 'all docs') {
+              return f.categoryId == null ||
+                  f.categoryId!.isEmpty ||
+                  f.categoryId == category.id;
+            }
+          }
+        }
+      }
+
+      return false;
+    }).length;
+  }
+
+  String _formatItemCount(int count) {
+    if (count == 1) return '1 item';
+    if (count < 1000) return '$count items';
+    if (count < 1000000) {
+      final double k = count / 1000.0;
+      final str = k.toStringAsFixed(k < 10 ? 1 : (k < 100 && count % 1000 != 0 ? 1 : 0));
+      return '${str.replaceAll(RegExp(r'\.0$'), '')}k items';
     }
+    final double m = count / 1000000.0;
+    final str = m.toStringAsFixed(1);
+    return '${str.replaceAll(RegExp(r'\.0$'), '')}M items';
+  }
+
+  Widget _buildCategoryListRow(
+    CategoryModel category,
+    int? count,
+    dynamic user,
+    List<CategoryModel> allCategories,
+  ) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final countText = count != null
+        ? _formatItemCount(count)
+        : category.subtitle;
 
     return Padding(
-      padding: EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.only(bottom: 10),
       child: ScaleTap(
         onTap: () {
           if (category.password != null && category.password!.isNotEmpty) {
@@ -1345,33 +1120,38 @@ class _HomeScreenState extends State<HomeScreen> {
           _showCategoryOptions(category);
         },
         child: Container(
-          padding: EdgeInsets.all(12),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           decoration: BoxDecoration(
-            gradient: LinearGradient(colors: [gradientStart, gradientEnd]),
+            color: Theme.of(context).cardColor,
             borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withOpacity(0.08)),
+            border: Border.all(
+              color: isDark
+                  ? Colors.white.withValues(alpha: 0.05)
+                  : Colors.black.withValues(alpha: 0.06),
+              width: 1,
+            ),
             boxShadow: [
               BoxShadow(
-                color: glowColor.withOpacity(0.08),
-                blurRadius: 12,
-                offset: Offset(0, 4),
+                color: Colors.black.withValues(alpha: isDark ? 0.35 : 0.04),
+                blurRadius: 10,
+                offset: const Offset(0, 3),
               ),
             ],
           ),
           child: Row(
             children: [
-              // Left: Icon
+              // Left: Icon Box
               Container(
-                padding: EdgeInsets.all(10),
+                padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: iconBgColor,
-                  borderRadius: BorderRadius.circular(12),
+                  color: category.color.withValues(alpha: 0.15),
+                  borderRadius: BorderRadius.circular(14),
                 ),
-                child: Icon(category.icon, color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87), size: 20),
+                child: Icon(category.icon, color: category.color, size: 22),
               ),
-              SizedBox(width: 14),
+              const SizedBox(width: 14),
 
-              // Middle: Text details
+              // Middle: Text details (Short & Clean)
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -1381,52 +1161,51 @@ class _HomeScreenState extends State<HomeScreen> {
                       style: TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.bold,
-                        color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
+                        color: isDark ? Colors.white : Colors.black87,
                       ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
-                    SizedBox(height: 2),
+                    const SizedBox(height: 2),
                     Text(
-                      category.subtitle,
+                      countText,
                       style: TextStyle(
-                        fontSize: 11,
-                        color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withOpacity(0.5),
+                        fontSize: 12,
+                        color: isDark ? Colors.white54 : Colors.black54,
                       ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ],
                 ),
               ),
 
-              // Right: Count and Chevron
-              if (count != null) ...[
-                Container(
-                  padding: EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              // Right: Info (i) button
+              GestureDetector(
+                onTap: () {
+                  _showCategoryInfoSheet(
+                    context,
+                    category,
+                    count,
+                    allCategories: allCategories,
+                  );
+                },
+                child: Container(
+                  width: 30,
+                  height: 30,
                   decoration: BoxDecoration(
-                    color: Colors.black38,
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withOpacity(0.06)),
-                  ),
-                  child: Text(
-                    count.toString(),
-                    style: TextStyle(
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.bold,
-                      color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withOpacity(0.8),
+                    shape: BoxShape.circle,
+                    color: category.color.withValues(alpha: isDark ? 0.15 : 0.10),
+                    border: Border.all(
+                      color: category.color.withValues(alpha: 0.25),
+                      width: 1,
                     ),
                   ),
-                ),
-                SizedBox(width: 10),
-              ],
-
-              Container(
-                padding: EdgeInsets.all(4),
-                decoration: BoxDecoration(
-                  color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withOpacity(0.08),
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(
-                  Icons.chevron_right_rounded,
-                  color: (Theme.of(context).brightness == Brightness.dark ? Colors.white70 : Colors.black54),
-                  size: 16,
+                  child: Icon(
+                    Icons.info_outline_rounded,
+                    size: 16,
+                    color: category.color,
+                  ),
                 ),
               ),
             ],
@@ -1436,33 +1215,347 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  void _showCategoryInfoSheet(
+    BuildContext context,
+    CategoryModel category,
+    int? count, {
+    required List<CategoryModel> allCategories,
+  }) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final primaryColor = Theme.of(context).colorScheme.primary;
+
+    String description;
+    String allowedFormats;
+    switch (category.type) {
+      case CategoryType.image:
+        description = 'Photos & Images Vault: Ultra-high quality image storage with auto-thumbnails and gallery viewer.';
+        allowedFormats = 'JPG, PNG, WEBP, GIF, HEIC';
+        break;
+      case CategoryType.video:
+        description = 'Video Streaming Vault: Fast cloud video player with instant buffering and fullscreen support.';
+        allowedFormats = 'MP4, MOV, MKV, AVI, WEBM';
+        break;
+      case CategoryType.music:
+        description = 'Music & Audio Player: Background audio player with playlist queue and presigned streaming.';
+        allowedFormats = 'MP3, AAC, WAV, FLAC, M4A';
+        break;
+      case CategoryType.document:
+        if (category.title.toLowerCase() == 'cards') {
+          description = 'Wallet & Digital Cards: Securely store and quickly copy credit, debit, and ID cards.';
+          allowedFormats = 'Card numbers, Expiry, CVV, Cardholder';
+        } else {
+          description = 'Documents & PDF Vault: Secure document storage with PDF reader and metadata viewer.';
+          allowedFormats = 'PDF, DOCX, XLSX, TXT, PPTX';
+        }
+        break;
+      case CategoryType.password:
+        description = 'Encrypted Passwords Vault: Zero-knowledge stored credentials with copy and search.';
+        allowedFormats = 'Logins, PINs, Passwords, Notes';
+        break;
+      case CategoryType.contact:
+        description = 'Contacts Backup Vault: Private phonebook with one-tap calling, messaging, and search.';
+        allowedFormats = 'Names, Phone numbers, Emails';
+        break;
+    }
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) {
+        return Container(
+          padding: EdgeInsets.fromLTRB(
+            22,
+            14,
+            22,
+            MediaQuery.of(context).padding.bottom + 20,
+          ),
+          decoration: BoxDecoration(
+            color: Theme.of(context).cardColor,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+            border: Border.all(
+              color: isDark ? Colors.white12 : Colors.black12,
+            ),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Handle
+              Center(
+                child: Container(
+                  width: 38,
+                  height: 4,
+                  margin: const EdgeInsets.only(bottom: 18),
+                  decoration: BoxDecoration(
+                    color: isDark ? Colors.white30 : Colors.black26,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+
+              // Header Row
+              Row(
+                children: [
+                  Container(
+                    width: 48,
+                    height: 48,
+                    decoration: BoxDecoration(
+                      color: category.color.withValues(alpha: 0.15),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Icon(
+                      category.icon,
+                      color: category.color,
+                      size: 24,
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          category.title,
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                            color: isDark ? Colors.white : Colors.black87,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          '${count ?? 0} total saved items',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w500,
+                            color: category.color,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    icon: Icon(
+                      Icons.close_rounded,
+                      color: isDark ? Colors.white54 : Colors.black54,
+                    ),
+                    onPressed: () => Navigator.pop(ctx),
+                  ),
+                ],
+              ),
+
+              const SizedBox(height: 18),
+              Divider(
+                height: 1,
+                color: isDark ? Colors.white12 : Colors.black12,
+              ),
+              const SizedBox(height: 16),
+
+              // Description Box
+              Text(
+                'Description & Features',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.bold,
+                  color: isDark ? Colors.white70 : Colors.black87,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                description,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  height: 1.4,
+                  color: isDark ? Colors.white60 : Colors.black54,
+                ),
+              ),
+
+              const SizedBox(height: 14),
+
+              // Formats / Content Type Box
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                decoration: BoxDecoration(
+                  color: isDark ? Colors.white.withValues(alpha: 0.05) : Colors.black.withValues(alpha: 0.03),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: isDark ? Colors.white.withValues(alpha: 0.08) : Colors.black.withValues(alpha: 0.06),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.format_shapes_rounded,
+                      size: 16,
+                      color: category.color,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Supported: $allowedFormats',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w500,
+                          color: isDark ? Colors.white70 : Colors.black87,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+              const SizedBox(height: 16),
+
+              // Privacy & Security Status Row
+              Row(
+                children: [
+                  Expanded(
+                    child: _buildInfoStatusBadge(
+                      icon: category.password != null && category.password!.isNotEmpty
+                          ? Icons.lock_rounded
+                          : Icons.lock_open_rounded,
+                      title: 'Folder Lock',
+                      subtitle: category.password != null && category.password!.isNotEmpty
+                          ? 'Password Protected'
+                          : 'Unlocked',
+                      color: category.password != null && category.password!.isNotEmpty
+                          ? Colors.orangeAccent
+                          : Colors.green,
+                      isDark: isDark,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _buildInfoStatusBadge(
+                      icon: category.hasHiddenFolder
+                          ? Icons.visibility_off_rounded
+                          : Icons.visibility_rounded,
+                      title: 'Hidden Vault',
+                      subtitle: category.hasHiddenFolder ? 'Active & PIN locked' : 'Not Active',
+                      color: category.hasHiddenFolder ? Colors.purpleAccent : Colors.blueGrey,
+                      isDark: isDark,
+                    ),
+                  ),
+                ],
+              ),
+
+              const SizedBox(height: 20),
+
+              // Primary Action: Open Folder Button
+              ScaleTap(
+                onTap: () {
+                  Navigator.pop(ctx);
+                  if (category.password != null && category.password!.isNotEmpty) {
+                    _showPasswordDialog(category, allCategories: allCategories);
+                  } else {
+                    _navigateToCategory(category, allCategories: allCategories);
+                  }
+                },
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [category.color, primaryColor],
+                    ),
+                    borderRadius: BorderRadius.circular(16),
+                    boxShadow: [
+                      BoxShadow(
+                        color: category.color.withValues(alpha: 0.3),
+                        blurRadius: 10,
+                        offset: const Offset(0, 4),
+                      ),
+                    ],
+                  ),
+                  alignment: Alignment.center,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const Icon(
+                        Icons.folder_open_rounded,
+                        color: Colors.white,
+                        size: 18,
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        'Open ${category.title}',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildInfoStatusBadge({
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required Color color,
+    required bool isDark,
+  }) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: isDark ? Colors.white.withValues(alpha: 0.05) : Colors.black.withValues(alpha: 0.03),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: isDark ? Colors.white.withValues(alpha: 0.08) : Colors.black.withValues(alpha: 0.06),
+        ),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, size: 18, color: color),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: isDark ? Colors.white54 : Colors.black45,
+                  ),
+                ),
+                const SizedBox(height: 1),
+                Text(
+                  subtitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.bold,
+                    color: isDark ? Colors.white : Colors.black87,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildHomeBody(dynamic user) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return GestureDetector(
       onHorizontalDragEnd: (details) {
         // Swipe Left to open Calendar & Notes
         if (details.primaryVelocity! < 0) {
           Navigator.push(
             context,
-            PageRouteBuilder(
-              pageBuilder: (context, animation, secondaryAnimation) =>
-                  CalendarScreen(),
-              transitionsBuilder:
-                  (context, animation, secondaryAnimation, child) {
-                    const begin = Offset(1.0, 0.0);
-                    const end = Offset.zero;
-                    const curve = Curves.easeInOutCubic;
-
-                    var tween = Tween(
-                      begin: begin,
-                      end: end,
-                    ).chain(CurveTween(curve: curve));
-
-                    return SlideTransition(
-                      position: animation.drive(tween),
-                      child: child,
-                    );
-                  },
-            ),
+            AppRouter.slide(const CalendarScreen()),
           );
         }
       },
@@ -1472,60 +1565,66 @@ class _HomeScreenState extends State<HomeScreen> {
             floating: true,
             backgroundColor: Colors.transparent,
             elevation: 0,
+            toolbarHeight: 72,
             centerTitle: false,
-            title: Padding(
-              padding: const EdgeInsets.only(left: 4.0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: [
-                      // Cute Penguin App Logo
-                      Container(
-                        width: 40,
-                        height: 40,
-                        margin: const EdgeInsets.only(top: 4),
-                        padding: const EdgeInsets.all(2),
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          gradient: const LinearGradient(
-                            colors: [Color(0xFFFFDE59), Color(0xFFFF85A1), Color(0xFFFF9F1C)],
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                          ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: const Color(0xFFFFDE59).withOpacity(0.35),
-                              blurRadius: 10,
-                              offset: const Offset(0, 2),
-                            ),
-                          ],
-                        ),
-                        child: ClipOval(
-                          child: Image.asset(
-                            'assets/icon/icon.png',
-                            fit: BoxFit.cover,
-                            errorBuilder: (_, __, ___) => const Icon(
-                              Icons.cloud_rounded,
-                              color: Color(0xFFFFDE59),
-                              size: 24,
-                            ),
-                          ),
-                        ),
+            titleSpacing: 20,
+            title: Row(
+              children: [
+                // Cute Penguin App Logo
+                Container(
+                  width: 42,
+                  height: 42,
+                  padding: const EdgeInsets.all(2),
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: const LinearGradient(
+                      colors: [
+                        Color(0xFFFFDE59),
+                        Color(0xFFFF85A1),
+                        Color(0xFFFF9F1C),
+                      ],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: const Color(0xFFFFDE59).withValues(alpha: 0.35),
+                        blurRadius: 10,
+                        offset: const Offset(0, 2),
                       ),
-                      const SizedBox(width: 12),
+                    ],
+                  ),
+                  child: ClipOval(
+                    child: Image.asset(
+                      'assets/icon/icon.png',
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => const Icon(
+                        Icons.cloud_rounded,
+                        color: Color(0xFFFFDE59),
+                        size: 24,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
                       RichText(
                         text: TextSpan(
                           style: const TextStyle(
-                            fontSize: 24,
+                            fontSize: 21,
                             fontWeight: FontWeight.bold,
                             fontFamily: 'Roboto',
                           ),
                           children: [
                             TextSpan(
                               text: 'Cloud',
-                              style: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87)),
+                              style: TextStyle(
+                                color: isDark ? Colors.white : Colors.black87,
+                              ),
                             ),
                             TextSpan(
                               text: 'Guard 🐧',
@@ -1536,26 +1635,58 @@ class _HomeScreenState extends State<HomeScreen> {
                           ],
                         ),
                       ),
+                      const SizedBox(height: 2),
+                      Text(
+                        'Welcome, ${user.displayName?.split(' ')[0] ?? 'Friend'} ✨',
+                        style: TextStyle(
+                          color: isDark ? Colors.white60 : Colors.black54,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w500,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ],
                   ),
-                  const SizedBox(height: 2),
-                  Text(
-                    'Welcome, ${user.displayName?.split(' ')[0] ?? 'Friend'} ✨',
-                    style: TextStyle(
-                      color: (Theme.of(context).brightness == Brightness.dark ? Colors.white60 : Colors.black54),
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                ],
-              ),
+                ),
+              ],
             ),
             actions: [
+              // Search button
+              ScaleTap(
+                onTap: () {
+                  setState(() {
+                    _currentTab = 1; // Switch to Search tab
+                  });
+                },
+                child: Container(
+                  width: 38,
+                  height: 38,
+                  margin: const EdgeInsets.only(right: 10),
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: isDark
+                        ? Colors.white.withValues(alpha: 0.06)
+                        : Colors.black.withValues(alpha: 0.04),
+                    border: Border.all(
+                      color: isDark
+                          ? Colors.white.withValues(alpha: 0.08)
+                          : Colors.black.withValues(alpha: 0.06),
+                    ),
+                  ),
+                  child: Icon(
+                    Icons.search_rounded,
+                    size: 19,
+                    color: isDark ? Colors.white70 : Colors.black87,
+                  ),
+                ),
+              ),
+              // Profile Avatar
               ScaleTap(
                 onTap: () => Navigator.push(
                   context,
                   MaterialPageRoute(
-                    builder: (context) => const SettingsScreen(),
+                    builder: (context) => const ProfileScreen(),
                   ),
                 ),
                 child: StreamBuilder<DocumentSnapshot>(
@@ -1588,7 +1719,10 @@ class _HomeScreenState extends State<HomeScreen> {
                         ),
                         boxShadow: [
                           BoxShadow(
-                            color: Theme.of(context).colorScheme.primary.withOpacity(0.3),
+                            color: Theme.of(context)
+                                .colorScheme
+                                .primary
+                                .withValues(alpha: 0.3),
                             blurRadius: 8,
                             offset: const Offset(0, 2),
                           ),
@@ -1596,8 +1730,10 @@ class _HomeScreenState extends State<HomeScreen> {
                       ),
                       child: CircleAvatar(
                         radius: 18,
-                        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-                        backgroundImage: (livePhoto != null && livePhoto.isNotEmpty)
+                        backgroundColor:
+                            Theme.of(context).scaffoldBackgroundColor,
+                        backgroundImage: (livePhoto != null &&
+                                livePhoto.isNotEmpty)
                             ? CachedNetworkImageProvider(livePhoto)
                             : null,
                         child: (livePhoto == null || livePhoto.isEmpty)
@@ -1606,7 +1742,8 @@ class _HomeScreenState extends State<HomeScreen> {
                                     ? liveName.substring(0, 1).toUpperCase()
                                     : 'U',
                                 style: TextStyle(
-                                  color: Theme.of(context).colorScheme.primary,
+                                  color:
+                                      Theme.of(context).colorScheme.primary,
                                   fontWeight: FontWeight.bold,
                                 ),
                               )
@@ -1620,320 +1757,6 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
           const SliverToBoxAdapter(
             child: HomeClock(),
-          ),
-          SliverToBoxAdapter(
-            child: StreamBuilder<UserStorageInfo>(
-              stream: _storageStream ??
-                  _firestoreService.getUserStorageDetailsStream(user.uid),
-              builder: (context, snapshot) {
-                final storage = snapshot.data ??
-                    UserStorageInfo(
-                      usedStorage: 0,
-                      maxStorage: 100 * 1024 * 1024,
-                      baseStorage: 100 * 1024 * 1024,
-                    );
-
-                final int usedBytes = storage.usedStorage;
-                final int maxBytes = storage.maxStorage;
-                final int availableBytes = storage.availableStorage;
-                final double percentage = storage.usagePercentage;
-                final String percentageText = storage.usagePercentageText;
-
-                final String usedStorageStr = _formatBytes(usedBytes, 1);
-                final String maxStorageStr = _formatBytes(maxBytes, 0);
-                final String availableStorageStr = _formatBytes(availableBytes, 1);
-
-                final isDark = Theme.of(context).brightness == Brightness.dark;
-                final primaryColor = Theme.of(context).colorScheme.primary;
-                final isExpired = storage.isExpired;
-                final inGrace = storage.isInGracePeriod;
-
-                final Color activeAccentColor = isExpired
-                    ? Colors.redAccent
-                    : (percentage > 0.9
-                        ? Colors.redAccent
-                        : (percentage > 0.8 ? Colors.amber : primaryColor));
-
-                return Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Row(
-                            children: [
-                              Text(
-                                'Storage Overview',
-                                style: TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.bold,
-                                  color: isDark ? Colors.white : Colors.black87,
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                                decoration: BoxDecoration(
-                                  color: isExpired
-                                      ? Colors.red.withOpacity(0.18)
-                                      : primaryColor.withOpacity(0.12),
-                                  borderRadius: BorderRadius.circular(12),
-                                  border: Border.all(
-                                    color: isExpired
-                                        ? Colors.redAccent.withOpacity(0.5)
-                                        : primaryColor.withOpacity(0.25),
-                                    width: 1,
-                                  ),
-                                ),
-                                child: Text(
-                                  isExpired
-                                      ? '⚠️ Expired'
-                                      : (storage.planExpiresAt != null
-                                          ? storage.planName
-                                          : 'Free Tier'),
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.bold,
-                                    color: isExpired ? Colors.redAccent : primaryColor,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          GestureDetector(
-                            onTap: () {
-                              _showStorageDetailsSheet(context, storage);
-                            },
-                            child: Row(
-                              children: [
-                                Text(
-                                  'View Details',
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w600,
-                                    color: primaryColor,
-                                  ),
-                                ),
-                                const SizedBox(width: 4),
-                                Icon(
-                                  Icons.chevron_right_rounded,
-                                  size: 14,
-                                  color: primaryColor,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-                      Container(
-                        padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(
-                          color: isExpired
-                              ? (isDark ? const Color(0xFF1E0E12) : const Color(0xFFFFF5F5))
-                              : (isDark ? const Color(0xFF0C1020).withOpacity(0.8) : Colors.white),
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(
-                            color: activeAccentColor.withOpacity(isDark ? 0.35 : 0.25),
-                            width: isExpired ? 1.5 : 1.2,
-                          ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: activeAccentColor.withOpacity(isDark ? 0.12 : 0.06),
-                              blurRadius: 16,
-                              offset: const Offset(0, 4),
-                            ),
-                          ],
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Container(
-                                  width: 38,
-                                  height: 38,
-                                  decoration: BoxDecoration(
-                                    shape: BoxShape.circle,
-                                    color: activeAccentColor.withOpacity(0.15),
-                                  ),
-                                  child: Icon(
-                                    isExpired
-                                        ? Icons.warning_amber_rounded
-                                        : Icons.cloud_sync_rounded,
-                                    color: activeAccentColor,
-                                    size: 20,
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Row(
-                                        children: [
-                                          Text(
-                                            usedStorageStr,
-                                            style: TextStyle(
-                                              fontSize: 15,
-                                              fontWeight: FontWeight.bold,
-                                              color: isExpired
-                                                  ? Colors.redAccent
-                                                  : (isDark ? Colors.white : Colors.black87),
-                                            ),
-                                          ),
-                                          Text(
-                                            ' / $maxStorageStr',
-                                            style: TextStyle(
-                                              fontSize: 13.5,
-                                              color: isDark ? Colors.white60 : Colors.black54,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        '$availableStorageStr Available (Free)',
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.w600,
-                                          color: isExpired
-                                              ? Colors.red.shade300
-                                              : (isDark ? Colors.greenAccent.shade400 : Colors.green.shade700),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                                  decoration: BoxDecoration(
-                                    color: activeAccentColor.withOpacity(0.12),
-                                    borderRadius: BorderRadius.circular(10),
-                                  ),
-                                  child: Text(
-                                    percentageText,
-                                    style: TextStyle(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.bold,
-                                      color: activeAccentColor,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 14),
-                            SizedBox(
-                              height: 7,
-                              child: ClipRRect(
-                                borderRadius: BorderRadius.circular(4),
-                                child: LinearProgressIndicator(
-                                  value: percentage,
-                                  backgroundColor: isDark ? Colors.white10 : Colors.black12,
-                                  valueColor: AlwaysStoppedAnimation<Color>(activeAccentColor),
-                                ),
-                              ),
-                            ),
-
-                            // Expired Grace Period Warning Box
-                            if (isExpired) ...[
-                              const SizedBox(height: 14),
-                              Container(
-                                padding: const EdgeInsets.all(12),
-                                decoration: BoxDecoration(
-                                  color: Colors.red.withOpacity(isDark ? 0.18 : 0.08),
-                                  borderRadius: BorderRadius.circular(14),
-                                  border: Border.all(
-                                    color: Colors.redAccent.withOpacity(0.4),
-                                    width: 1,
-                                  ),
-                                ),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Row(
-                                      children: [
-                                        const Icon(
-                                          Icons.access_time_filled_rounded,
-                                          color: Colors.redAccent,
-                                          size: 16,
-                                        ),
-                                        const SizedBox(width: 6),
-                                        Expanded(
-                                          child: Text(
-                                            inGrace
-                                                ? 'Grace Period: ${storage.gracePeriodDaysRemaining} Days Left to Renew'
-                                                : 'Grace Period Ended — Quota Reset',
-                                            style: const TextStyle(
-                                              fontSize: 12.5,
-                                              fontWeight: FontWeight.bold,
-                                              color: Colors.redAccent,
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                    const SizedBox(height: 6),
-                                    Text(
-                                      'Your storage plan has expired. Please update payment or renew. If not updated within 1 month, extra files exceeding your free quota (${_formatBytes(storage.baseStorage, 0)}) will be permanently deleted.',
-                                      style: TextStyle(
-                                        fontSize: 11.5,
-                                        height: 1.35,
-                                        color: isDark ? Colors.white70 : Colors.black87,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 10),
-                                    ScaleTap(
-                                      onTap: () {
-                                        Navigator.push(
-                                          context,
-                                          MaterialPageRoute(
-                                            builder: (_) => const PurchaseStorageScreen(),
-                                          ),
-                                        );
-                                      },
-                                      child: Container(
-                                        width: double.infinity,
-                                        padding: const EdgeInsets.symmetric(vertical: 8),
-                                        decoration: BoxDecoration(
-                                          gradient: const LinearGradient(
-                                            colors: [Color(0xFFE53935), Color(0xFFFF5252)],
-                                          ),
-                                          borderRadius: BorderRadius.circular(10),
-                                          boxShadow: [
-                                            BoxShadow(
-                                              color: Colors.red.withOpacity(0.3),
-                                              blurRadius: 8,
-                                              offset: const Offset(0, 3),
-                                            ),
-                                          ],
-                                        ),
-                                        child: const Center(
-                                          child: Text(
-                                            'Renew Plan Now',
-                                            style: TextStyle(
-                                              color: Colors.white,
-                                              fontSize: 13,
-                                              fontWeight: FontWeight.bold,
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                );
-              },
-            ),
           ),
 
           // Important Dates Section (Today Only)
@@ -2364,13 +2187,13 @@ class _HomeScreenState extends State<HomeScreen> {
                 return true;
               }).toList();
 
-              // Sort visible categories to match user preference: images -> videos -> save contacts -> documents -> others
+              // Sort visible categories to match user preference: images -> videos -> contacts -> documents -> others
               final List<String> referenceOrder = [
                 'images',
                 'videos',
-                'save contacts',
+                'contacts',
                 'documents',
-                'save passwords',
+                'passwords',
                 'music',
                 'cards',
               ];
@@ -2473,9 +2296,12 @@ class _HomeScreenState extends State<HomeScreen> {
                               _firestoreService.getFiles(user.uid),
                           builder: (context, countSnapshot) {
                             final files = countSnapshot.data ?? [];
-                            final count = files.where((f) => f.categoryId == category.id && !f.isDeleted).length;
-                            final displayCount = category.title.toLowerCase() == 'cards' ? null : count;
-                            return buildCategoryCard(displayCount);
+                            final count = _getCategoryItemCount(
+                              category,
+                              files,
+                              categories,
+                            );
+                            return buildCategoryCard(count);
                           },
                         );
                       }
@@ -2522,9 +2348,12 @@ class _HomeScreenState extends State<HomeScreen> {
                               _firestoreService.getFiles(user.uid),
                           builder: (context, countSnapshot) {
                             final files = countSnapshot.data ?? [];
-                            final count = files.where((f) => f.categoryId == category.id && !f.isDeleted).length;
-                            final displayCount = category.title.toLowerCase() == 'cards' ? null : count;
-                            return buildListRow(displayCount);
+                            final count = _getCategoryItemCount(
+                              category,
+                              files,
+                              categories,
+                            );
+                            return buildListRow(count);
                           },
                         );
                       }
@@ -2556,7 +2385,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     children: [
                       _buildQuickActionItem(
                         icon: Icons.cloud_upload_rounded,
-                        label: 'Upload Files',
+                        label: 'Upload',
                         color: Theme.of(context).colorScheme.primary,
                         onTap: () {
                           _triggerQuickUpload(context);
@@ -2565,23 +2394,23 @@ class _HomeScreenState extends State<HomeScreen> {
                       _buildQuickActionItem(
                         icon: Icons.lock_outline_rounded,
                         label: 'Lock Vault',
-                        color: Colors.purpleAccent,
+                        color: isDark ? Colors.purpleAccent : const Color(0xFF9333EA),
                         onTap: () {
                           _lockVault(context);
                         },
                       ),
                       _buildQuickActionItem(
                         icon: Icons.security_rounded,
-                        label: 'Security Scan',
-                        color: Colors.greenAccent,
+                        label: 'Security',
+                        color: isDark ? Colors.greenAccent : const Color(0xFF059669),
                         onTap: () {
                           _runSecurityScan(context);
                         },
                       ),
                       _buildQuickActionItem(
                         icon: Icons.delete_outline_rounded,
-                        label: 'Recently Deleted',
-                        color: Colors.orangeAccent,
+                        label: 'Trash Bin',
+                        color: isDark ? Colors.orangeAccent : const Color(0xFFD97706),
                         onTap: () {
                           Navigator.push(
                             context,
@@ -2699,8 +2528,8 @@ class _HomeScreenState extends State<HomeScreen> {
     } else if (file.type == FileType.video) {
       Navigator.push(
         context,
-        MaterialPageRoute(
-          builder: (context) => VideoPlayerScreen(file: file),
+        AppRouter.fade(
+          VideoPlayerScreen(file: file),
         ),
       );
     } else if (file.type == FileType.music) {
@@ -3147,7 +2976,7 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
         trailing: Icon(Icons.chevron_right_rounded, color: (Theme.of(context).brightness == Brightness.dark ? Colors.white30 : Colors.black26)),
         onTap: () {
-          _navigateToCategoryByTitle('Save Passwords');
+          _navigateToCategoryByTitle('Passwords');
         },
       ),
     );
@@ -3180,7 +3009,7 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
         trailing: Icon(Icons.chevron_right_rounded, color: (Theme.of(context).brightness == Brightness.dark ? Colors.white30 : Colors.black26)),
         onTap: () {
-          _navigateToCategoryByTitle('Save Contacts');
+          _navigateToCategoryByTitle('Contacts');
         },
       ),
     );
@@ -3204,23 +3033,24 @@ class _HomeScreenState extends State<HomeScreen> {
           child: Container(
             height: 64,
             decoration: BoxDecoration(
-              color: Theme.of(context).cardColor.withOpacity(isDark ? 0.88 : 0.92),
+              color: isDark
+                  ? const Color(0xFF1C1F28).withValues(alpha: 0.90)
+                  : Colors.white.withValues(alpha: 0.96),
               borderRadius: BorderRadius.circular(32),
               border: Border.all(
-                color: Theme.of(context).colorScheme.primary.withOpacity(isDark ? 0.30 : 0.18),
+                color: isDark
+                    ? Theme.of(context).colorScheme.primary.withValues(alpha: 0.30)
+                    : const Color(0xFFE2E8F0),
                 width: 1.2,
               ),
               boxShadow: [
                 BoxShadow(
-                  color: Theme.of(context).colorScheme.primary.withOpacity(0.18),
-                  blurRadius: 28,
+                  color: isDark
+                      ? Theme.of(context).colorScheme.primary.withValues(alpha: 0.18)
+                      : const Color(0x140F172A),
+                  blurRadius: 24,
                   spreadRadius: -2,
-                  offset: const Offset(0, 8),
-                ),
-                BoxShadow(
-                  color: Colors.black.withOpacity(isDark ? 0.30 : 0.08),
-                  blurRadius: 16,
-                  offset: const Offset(0, 4),
+                  offset: const Offset(0, 6),
                 ),
               ],
             ),
@@ -3298,8 +3128,8 @@ class _HomeScreenState extends State<HomeScreen> {
         : Icon(
             icon,
             color: isDark
-                ? Colors.white.withOpacity(0.38)
-                : Colors.black.withOpacity(0.35),
+                ? Colors.white.withValues(alpha: 0.38)
+                : const Color(0xFF64748B),
             size: 22,
           );
 
@@ -3396,29 +3226,31 @@ class _HomeScreenState extends State<HomeScreen> {
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
-      builder: (context) => Container(
-        decoration: BoxDecoration(
-          color: Theme.of(context).cardColor,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-        ),
-        padding: EdgeInsets.fromLTRB(
-          20,
-          24,
-          20,
-          MediaQuery.of(context).padding.bottom + 24,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            // Handle bar
-            Container(
-              width: 40,
-              height: 4,
-              decoration: BoxDecoration(
-                color: (Theme.of(context).brightness == Brightness.dark ? Colors.white24 : Colors.black12),
-                borderRadius: BorderRadius.circular(2),
+      builder: (context) {
+        final isDark = Theme.of(context).brightness == Brightness.dark;
+        return Container(
+          decoration: BoxDecoration(
+            color: Theme.of(context).cardColor,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+          ),
+          padding: EdgeInsets.fromLTRB(
+            20,
+            24,
+            20,
+            MediaQuery.of(context).padding.bottom + 24,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // Handle bar
+              Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: isDark ? Colors.white24 : Colors.black12,
+                  borderRadius: BorderRadius.circular(2),
+                ),
               ),
-            ),
             SizedBox(height: 24),
 
             Text(
@@ -3449,7 +3281,7 @@ class _HomeScreenState extends State<HomeScreen> {
               color: Colors.purpleAccent,
               onTap: () {
                 Navigator.pop(context);
-                _navigateToCategoryByTitle('Save Passwords');
+                _navigateToCategoryByTitle('Passwords');
               },
             ),
             SizedBox(height: 12),
@@ -3457,10 +3289,10 @@ class _HomeScreenState extends State<HomeScreen> {
               icon: Icons.person_add_alt_1_rounded,
               title: 'Add Contact',
               subtitle: 'Save a secure contact number',
-              color: Colors.tealAccent,
+              color: isDark ? Colors.tealAccent : const Color(0xFF0D9488),
               onTap: () {
                 Navigator.pop(context);
-                _navigateToCategoryByTitle('Save Contacts');
+                _navigateToCategoryByTitle('Contacts');
               },
             ),
             SizedBox(height: 12),
@@ -3468,7 +3300,7 @@ class _HomeScreenState extends State<HomeScreen> {
               icon: Icons.credit_card_rounded,
               title: 'Add Card',
               subtitle: 'Add card to your wallet',
-              color: Colors.orangeAccent,
+              color: isDark ? Colors.orangeAccent : const Color(0xFFD97706),
               onTap: () {
                 Navigator.pop(context);
                 _navigateToCategoryByTitle('Cards');
@@ -3476,9 +3308,10 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ],
         ),
-      ),
-    );
-  }
+      );
+    },
+  );
+}
 
   Widget _buildAddOption({
     required IconData icon,
@@ -3545,7 +3378,15 @@ class _HomeScreenState extends State<HomeScreen> {
     try {
       final categories = await _firestoreService.getCategories(user.uid).first;
       final category = categories.firstWhere(
-        (c) => c.title.toLowerCase() == title.toLowerCase(),
+        (c) {
+          final ct = c.title.toLowerCase();
+          final tt = title.toLowerCase();
+          return ct == tt ||
+              (tt == 'passwords' && ct == 'save passwords') ||
+              (tt == 'contacts' && ct == 'save contacts') ||
+              (tt == 'save passwords' && ct == 'passwords') ||
+              (tt == 'save contacts' && ct == 'contacts');
+        },
       );
       if (mounted) {
         if (category.password != null && category.password!.isNotEmpty) {
@@ -4087,33 +3928,48 @@ class _HomeScreenState extends State<HomeScreen> {
             width: 56,
             height: 56,
             decoration: BoxDecoration(
-              color: Theme.of(context).cardColor,
+              color: isDark
+                  ? const Color(0xFF1C1F28)
+                  : Colors.white,
               borderRadius: BorderRadius.circular(16),
               border: Border.all(
-                color: isDark ? color.withOpacity(0.15) : Colors.black.withOpacity(0.06),
+                color: isDark
+                    ? color.withValues(alpha: 0.20)
+                    : const Color(0xFFE2E8F0),
                 width: 1.2,
               ),
               boxShadow: [
                 BoxShadow(
-                  color: color.withOpacity(isDark ? 0.05 : 0.02),
+                  color: isDark
+                      ? color.withValues(alpha: 0.08)
+                      : const Color(0x0A0F172A),
                   blurRadius: 8,
                   offset: const Offset(0, 3),
                 ),
               ],
             ),
-            child: Icon(
-              icon,
-              color: color,
-              size: 24,
+            child: Center(
+              child: Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: isDark ? 0.15 : 0.10),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(
+                  icon,
+                  color: color,
+                  size: 22,
+                ),
+              ),
             ),
           ),
           const SizedBox(height: 8),
           Text(
             label,
             style: TextStyle(
-              fontSize: 10.5,
-              fontWeight: FontWeight.w600,
-              color: isDark ? Colors.white70 : Colors.black87,
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+              color: isDark ? Colors.white70 : const Color(0xFF0F172A),
             ),
             textAlign: TextAlign.center,
           ),

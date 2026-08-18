@@ -148,8 +148,24 @@ class _CardsWalletScreenState extends State<CardsWalletScreen> {
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _manageCards,
         backgroundColor: accentColor,
-        icon: Icon(Icons.settings_rounded, color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87)),
-        label: Text('Manage Cards', style: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87), fontWeight: FontWeight.bold)),
+        icon: Icon(
+          Icons.settings_rounded,
+          color: ThemeData.estimateBrightnessForColor(accentColor) == Brightness.dark
+              ? Colors.white
+              : const Color(0xFF1F1B00),
+        ),
+        label: Text(
+          'Manage Cards',
+          style: TextStyle(
+            color: ThemeData.estimateBrightnessForColor(accentColor) == Brightness.dark
+                ? Colors.white
+                : const Color(0xFF1F1B00),
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+      ).animate().scale(
+        delay: const Duration(milliseconds: 300),
+        curve: Curves.easeOutBack,
       ),
     );
   }
@@ -298,12 +314,12 @@ class _CardsWalletScreenState extends State<CardsWalletScreen> {
                 child: Container(
                   padding: EdgeInsets.all(8),
                   decoration: BoxDecoration(
-                    color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.15),
+                    color: Colors.white.withValues(alpha: 0.15),
                     borderRadius: BorderRadius.circular(12),
                   ),
-                  child: Icon(
+                  child: const Icon(
                     Icons.contactless_rounded,
-                    color: (Theme.of(context).brightness == Brightness.dark ? Colors.white70 : Colors.black54),
+                    color: Colors.white70,
                     size: 24,
                   ),
                 ),
@@ -320,7 +336,7 @@ class _CardsWalletScreenState extends State<CardsWalletScreen> {
                     Text(
                       'ID / RECORD',
                       style: TextStyle(
-                        color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.6),
+                        color: Colors.white.withValues(alpha: 0.6),
                         fontSize: 10,
                         letterSpacing: 2,
                         fontWeight: FontWeight.bold,
@@ -329,8 +345,8 @@ class _CardsWalletScreenState extends State<CardsWalletScreen> {
                     SizedBox(height: 4),
                     Text(
                       file.name,
-                      style: TextStyle(
-                        color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
+                      style: const TextStyle(
+                        color: Colors.white,
                         fontSize: 22,
                         fontWeight: FontWeight.bold,
                         letterSpacing: 1.1,
@@ -345,13 +361,13 @@ class _CardsWalletScreenState extends State<CardsWalletScreen> {
                         SizedBox(width: 4),
                         Text(
                           'Encrypted',
-                          style: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.5), fontSize: 12),
+                          style: TextStyle(color: Colors.white.withValues(alpha: 0.7), fontSize: 12),
                         ),
                         Spacer(),
                         Text(
                           '${file.dateAdded.year}/${file.dateAdded.month.toString().padLeft(2, '0')}',
-                          style: TextStyle(
-                            color: (Theme.of(context).brightness == Brightness.dark ? Colors.white70 : Colors.black54),
+                          style: const TextStyle(
+                            color: Colors.white70,
                             fontSize: 14,
                             fontWeight: FontWeight.w600,
                             letterSpacing: 1.5,

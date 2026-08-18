@@ -54,6 +54,10 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
   late List<FileModel> _images;
   OverlayEntry? _notificationEntry;
 
+  // ── Download loading & progress state ──
+  final Set<String> _downloadingFileIds = {};
+  final Map<String, double?> _downloadProgressMap = {};
+
   void _toggleUI() {
     setState(() => _showUI = !_showUI);
   }
@@ -184,40 +188,40 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
             filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
             child: Container(
               decoration: BoxDecoration(
-                color: Colors.black.withOpacity(0.82),
-                borderRadius: BorderRadius.vertical(
+                color: Colors.black.withOpacity(0.88),
+                borderRadius: const BorderRadius.vertical(
                   top: Radius.circular(24),
                 ),
-                border: Border.all(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white12 : Colors.black12)),
+                border: Border.all(color: Colors.white12),
               ),
               child: Column(
                 children: [
                   // Handle
                   Container(
-                    margin: EdgeInsets.only(top: 12, bottom: 16),
+                    margin: const EdgeInsets.only(top: 12, bottom: 16),
                     width: 36,
                     height: 4,
                     decoration: BoxDecoration(
-                      color: (Theme.of(context).brightness == Brightness.dark ? Colors.white30 : Colors.black26),
+                      color: Colors.white30,
                       borderRadius: BorderRadius.circular(2),
                     ),
                   ),
                   // Header
                   Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 20),
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
                     child: Row(
                       children: [
-                        Icon(
+                        const Icon(
                           Icons.info_outline_rounded,
-                          color: (Theme.of(context).brightness == Brightness.dark ? Colors.white70 : Colors.black54),
+                          color: Colors.white70,
                           size: 20,
                         ),
-                        SizedBox(width: 10),
-                        Expanded(
+                        const SizedBox(width: 10),
+                        const Expanded(
                           child: Text(
                             'Image Details',
                             style: TextStyle(
-                              color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
+                              color: Colors.white,
                               fontWeight: FontWeight.bold,
                               fontSize: 18,
                             ),
@@ -230,7 +234,7 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
                             _downloadImage(file);
                           },
                           child: Container(
-                            padding: EdgeInsets.symmetric(
+                            padding: const EdgeInsets.symmetric(
                               horizontal: 14,
                               vertical: 8,
                             ),
@@ -243,19 +247,19 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
                               ),
                               borderRadius: BorderRadius.circular(12),
                             ),
-                            child: Row(
+                            child: const Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 Icon(
                                   Icons.download_rounded,
-                                  color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
+                                  color: Colors.white,
                                   size: 16,
                                 ),
                                 SizedBox(width: 6),
                                 Text(
                                   'Save',
                                   style: TextStyle(
-                                    color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
+                                    color: Colors.white,
                                     fontWeight: FontWeight.bold,
                                     fontSize: 13,
                                   ),
@@ -267,8 +271,8 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
                       ],
                     ),
                   ),
-                  SizedBox(height: 16),
-                  Divider(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white12 : Colors.black12), height: 1),
+                  const SizedBox(height: 16),
+                  const Divider(color: Colors.white12, height: 1),
                   // Details list
                   Expanded(
                     child: FutureBuilder<Map<String, String>>(
@@ -313,7 +317,7 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
                               file.isImportant ? 'Yes' : 'No',
                               valueColor: file.isImportant
                                   ? Colors.amber
-                                  : (Theme.of(context).brightness == Brightness.dark ? Colors.white60 : Colors.black54),
+                                  : Colors.white60,
                             ),
                           ],
                         );
@@ -336,32 +340,32 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
     Color? valueColor,
   }) {
     return Padding(
-      padding: EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.only(bottom: 16),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
-            padding: EdgeInsets.all(8),
+            padding: const EdgeInsets.all(8),
             decoration: BoxDecoration(
-              color: (Theme.of(context).brightness == Brightness.dark ? Colors.white10 : Colors.black12),
+              color: Colors.white10,
               borderRadius: BorderRadius.circular(10),
             ),
             child: Icon(icon, size: 18, color: Colors.lightBlueAccent),
           ),
-          SizedBox(width: 14),
+          const SizedBox(width: 14),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   label,
-                  style: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white54 : Colors.black45), fontSize: 11),
+                  style: const TextStyle(color: Colors.white54, fontSize: 11),
                 ),
-                SizedBox(height: 3),
+                const SizedBox(height: 3),
                 Text(
                   value,
                   style: TextStyle(
-                    color: valueColor ?? (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
+                    color: valueColor ?? Colors.white,
                     fontSize: 14,
                     fontWeight: FontWeight.w600,
                   ),
@@ -419,6 +423,8 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
 
   // ─────────────────── Download ───────────────────
   Future<void> _downloadImage(FileModel file) async {
+    if (_downloadingFileIds.contains(file.id)) return;
+
     if (file.path.isEmpty &&
         file.downloadUrl == null &&
         file.localFile == null) {
@@ -440,6 +446,13 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
       if (!status.isGranted && status != PermissionStatus.limited) {
         _showSnackBar('Storage permission denied', isError: true);
         return;
+      }
+
+      if (mounted) {
+        setState(() {
+          _downloadingFileIds.add(file.id);
+          _downloadProgressMap[file.id] = null;
+        });
       }
 
       Uint8List imageBytes;
@@ -465,8 +478,11 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
           url,
           options: Options(responseType: ResponseType.bytes),
           onReceiveProgress: (received, total) {
-            if (total > 0) {
+            if (total > 0 && mounted) {
               final progress = (received / total * 100).toInt();
+              setState(() {
+                _downloadProgressMap[file.id] = received / total;
+              });
               NotificationService().showProgressNotification(
                 id: notificationId,
                 title: 'Downloading ${file.name}',
@@ -501,6 +517,13 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
         isSuccess: false,
       );
       _showSnackBar('Download failed: $e', isError: true);
+    } finally {
+      if (mounted) {
+        setState(() {
+          _downloadingFileIds.remove(file.id);
+          _downloadProgressMap.remove(file.id);
+        });
+      }
     }
   }
 
@@ -753,20 +776,20 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
           GestureDetector(
             onTap: () => Navigator.pop(context),
             child: Container(
-              padding: EdgeInsets.all(9),
+              padding: const EdgeInsets.all(9),
               decoration: BoxDecoration(
-                color: Colors.black.withValues(alpha: 0.45),
+                color: Colors.black.withValues(alpha: 0.55),
                 shape: BoxShape.circle,
-                border: Border.all(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.15)),
+                border: Border.all(color: Colors.white.withValues(alpha: 0.2)),
               ),
-              child: Icon(
+              child: const Icon(
                 Icons.arrow_back_ios_new_rounded,
-                color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
+                color: Colors.white,
                 size: 18,
               ),
             ),
           ),
-          SizedBox(width: 10),
+          const SizedBox(width: 10),
           // Title
           Expanded(
             child: Column(
@@ -775,12 +798,12 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
               children: [
                 Text(
                   _currentFile.name,
-                  style: TextStyle(
-                    color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
+                  style: const TextStyle(
+                    color: Colors.white,
                     fontWeight: FontWeight.w600,
                     fontSize: 15,
                     shadows: [
-                      Shadow(color: Colors.black54, blurRadius: 6),
+                      Shadow(color: Colors.black87, blurRadius: 6),
                     ],
                   ),
                   maxLines: 1,
@@ -789,11 +812,11 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
                 if (hasMultiple)
                   Text(
                     '${_currentIndex + 1} / ${_images.length}',
-                    style: TextStyle(
-                      color: (Theme.of(context).brightness == Brightness.dark ? Colors.white60 : Colors.black54),
+                    style: const TextStyle(
+                      color: Colors.white70,
                       fontSize: 12,
                       shadows: [
-                        Shadow(color: Colors.black54, blurRadius: 4),
+                        Shadow(color: Colors.black87, blurRadius: 4),
                       ],
                     ),
                   ),
@@ -804,15 +827,15 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
           GestureDetector(
             onTap: _showOptionsMenu,
             child: Container(
-              padding: EdgeInsets.all(9),
+              padding: const EdgeInsets.all(9),
               decoration: BoxDecoration(
-                color: Colors.black.withValues(alpha: 0.45),
+                color: Colors.black.withValues(alpha: 0.55),
                 shape: BoxShape.circle,
-                border: Border.all(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.15)),
+                border: Border.all(color: Colors.white.withValues(alpha: 0.2)),
               ),
-              child: Icon(
+              child: const Icon(
                 Icons.more_vert_rounded,
-                color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
+                color: Colors.white,
                 size: 20,
               ),
             ),
@@ -833,11 +856,11 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
           child: Container(
             padding: EdgeInsets.fromLTRB(20, 16, 20, 32),
             decoration: BoxDecoration(
-              color: Colors.black.withOpacity(0.82),
-              borderRadius: BorderRadius.vertical(
+              color: Colors.black.withOpacity(0.88),
+              borderRadius: const BorderRadius.vertical(
                 top: Radius.circular(24),
               ),
-              border: Border.all(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white12 : Colors.black12)),
+              border: Border.all(color: Colors.white12),
             ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -845,9 +868,9 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
                 Container(
                   width: 36,
                   height: 4,
-                  margin: EdgeInsets.only(bottom: 20),
+                  margin: const EdgeInsets.only(bottom: 20),
                   decoration: BoxDecoration(
-                    color: (Theme.of(context).brightness == Brightness.dark ? Colors.white30 : Colors.black26),
+                    color: Colors.white30,
                     borderRadius: BorderRadius.circular(2),
                   ),
                 ),
@@ -860,13 +883,13 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
                     _showImageDetails();
                   },
                 ),
-                SizedBox(height: 16),
+                const SizedBox(height: 16),
                 // Divider with label
                 Row(
                   children: [
-                    Expanded(child: Divider(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white12 : Colors.black12))),
+                    const Expanded(child: Divider(color: Colors.white12)),
                     Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 12),
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
                       child: Text(
                         'Danger Zone',
                         style: TextStyle(
@@ -877,10 +900,10 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
                         ),
                       ),
                     ),
-                    Expanded(child: Divider(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white12 : Colors.black12))),
+                    const Expanded(child: Divider(color: Colors.white12)),
                   ],
                 ),
-                SizedBox(height: 12),
+                const SizedBox(height: 12),
                 _optionTile(
                   Icons.edit_rounded,
                   'Rename File',
@@ -916,7 +939,7 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
     return ListTile(
       contentPadding: EdgeInsets.zero,
       leading: Container(
-        padding: EdgeInsets.all(8),
+        padding: const EdgeInsets.all(8),
         decoration: BoxDecoration(
           color: color.withOpacity(0.15),
           borderRadius: BorderRadius.circular(10),
@@ -925,15 +948,15 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
       ),
       title: Text(
         label,
-        style: TextStyle(
-          color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
+        style: const TextStyle(
+          color: Colors.white,
           fontWeight: FontWeight.w500,
           fontSize: 15,
         ),
       ),
-      trailing: Icon(
+      trailing: const Icon(
         Icons.arrow_forward_ios_rounded,
-        color: (Theme.of(context).brightness == Brightness.dark ? Colors.white30 : Colors.black26),
+        color: Colors.white30,
         size: 14,
       ),
       onTap: onTap,
@@ -942,6 +965,9 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
 
   // ─── Bottom action bar content ───
   Widget _buildBottomBar() {
+    final isDownloading = _downloadingFileIds.contains(_currentFile.id);
+    final progress = _downloadProgressMap[_currentFile.id];
+
     return ClipRect(
       child: BackdropFilter(
         filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
@@ -967,8 +993,12 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
             children: [
               _bottomAction(
                 Icons.download_rounded,
-                'Save',
-                () => _downloadImage(_currentFile),
+                isDownloading
+                    ? (progress != null ? '${(progress * 100).toInt()}%' : 'Saving…')
+                    : 'Save',
+                isDownloading ? () {} : () => _downloadImage(_currentFile),
+                isLoading: isDownloading,
+                progress: progress,
               ),
               _bottomAction(
                 Icons.info_outline_rounded,
@@ -982,18 +1012,18 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     AnimatedContainer(
-                      duration: Duration(milliseconds: 250),
+                      duration: const Duration(milliseconds: 250),
                       curve: Curves.easeOut,
-                      padding: EdgeInsets.all(13),
+                      padding: const EdgeInsets.all(13),
                       decoration: BoxDecoration(
                         color: _isImportant
                             ? Colors.amber.withValues(alpha: 0.22)
-                            : (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.12),
+                            : Colors.white.withValues(alpha: 0.12),
                         shape: BoxShape.circle,
                         border: Border.all(
                           color: _isImportant
                               ? Colors.amber.withValues(alpha: 0.6)
-                              : (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.18),
+                              : Colors.white.withValues(alpha: 0.25),
                         ),
                         boxShadow: _isImportant
                             ? [
@@ -1009,15 +1039,15 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
                         _isImportant
                             ? Icons.star_rounded
                             : Icons.star_border_rounded,
-                        color: _isImportant ? Colors.amber : (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
+                        color: _isImportant ? Colors.amber : Colors.white,
                         size: 22,
                       ),
                     ),
-                    SizedBox(height: 6),
+                    const SizedBox(height: 6),
                     Text(
                       _isImportant ? 'Starred' : 'Star',
                       style: TextStyle(
-                        color: _isImportant ? Colors.amber : (Theme.of(context).brightness == Brightness.dark ? Colors.white70 : Colors.black54),
+                        color: _isImportant ? Colors.amber : Colors.white70,
                         fontSize: 11,
                         fontWeight: FontWeight.w500,
                       ),
@@ -1033,30 +1063,63 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
     );
   }
 
-  Widget _bottomAction(IconData icon, String label, VoidCallback onTap) {
+  Widget _bottomAction(
+    IconData icon,
+    String label,
+    VoidCallback onTap, {
+    bool isLoading = false,
+    double? progress,
+  }) {
+    final primaryColor = Theme.of(context).colorScheme.primary;
     return GestureDetector(
       onTap: onTap,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Container(
-            padding: EdgeInsets.all(13),
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 250),
+            curve: Curves.easeOut,
+            padding: const EdgeInsets.all(13),
             decoration: BoxDecoration(
-              color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.12),
+              color: isLoading
+                  ? primaryColor.withValues(alpha: 0.22)
+                  : Colors.white.withValues(alpha: 0.12),
               shape: BoxShape.circle,
               border: Border.all(
-                color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.18),
+                color: isLoading
+                    ? primaryColor.withValues(alpha: 0.7)
+                    : Colors.white.withValues(alpha: 0.25),
               ),
+              boxShadow: isLoading
+                  ? [
+                      BoxShadow(
+                        color: primaryColor.withValues(alpha: 0.35),
+                        blurRadius: 12,
+                        spreadRadius: 1,
+                      ),
+                    ]
+                  : null,
             ),
-            child: Icon(icon, color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87), size: 22),
+            child: isLoading
+                ? SizedBox(
+                    width: 22,
+                    height: 22,
+                    child: CircularProgressIndicator(
+                      value: progress,
+                      strokeWidth: 2.4,
+                      valueColor: AlwaysStoppedAnimation<Color>(primaryColor),
+                      backgroundColor: Colors.white24,
+                    ),
+                  )
+                : Icon(icon, color: Colors.white, size: 22),
           ),
-          SizedBox(height: 6),
+          const SizedBox(height: 6),
           Text(
             label,
             style: TextStyle(
-              color: (Theme.of(context).brightness == Brightness.dark ? Colors.white70 : Colors.black54),
+              color: isLoading ? primaryColor : Colors.white70,
               fontSize: 11,
-              fontWeight: FontWeight.w500,
+              fontWeight: isLoading ? FontWeight.bold : FontWeight.w500,
             ),
           ),
         ],
@@ -1087,15 +1150,15 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
               );
             },
             child: AnimatedContainer(
-              duration: Duration(milliseconds: 250),
+              duration: const Duration(milliseconds: 250),
               curve: Curves.easeOutCubic,
-              margin: EdgeInsets.symmetric(horizontal: 3),
+              margin: const EdgeInsets.symmetric(horizontal: 3),
               width: active ? 20 : 6,
               height: 6,
               decoration: BoxDecoration(
                 color: active
                     ? Theme.of(context).colorScheme.primary
-                    : (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.35),
+                    : Colors.white.withValues(alpha: 0.35),
                 borderRadius: BorderRadius.circular(3),
                 boxShadow: active
                     ? [
@@ -1120,18 +1183,16 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
     if (file.localFile != null) {
       imageWidget = Image.file(file.localFile!, fit: BoxFit.contain);
     } else if (file.path.isNotEmpty) {
-      // Always generate a fresh presigned URL via file.path.
-      // If we already cached it in memory during init prefetch, load it synchronously to prevent blinking spinner
       if (_urlCache.containsKey(file.path)) {
         imageWidget = CachedNetworkImage(
           imageUrl: _urlCache[file.path]!,
           cacheKey: file.path,
           fit: BoxFit.contain,
-          fadeInDuration: Duration(milliseconds: 80),
-          errorWidget: (_, _, _) => Center(
+          fadeInDuration: const Duration(milliseconds: 80),
+          errorWidget: (_, _, _) => const Center(
             child: Icon(
               Icons.broken_image_outlined,
-              color: (Theme.of(context).brightness == Brightness.dark ? Colors.white38 : Colors.black38),
+              color: Colors.white38,
               size: 60,
             ),
           ),
@@ -1142,27 +1203,27 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
           future: _getCachedUrl(file.path),
           builder: (context, snapshot) {
             if (snapshot.hasError) {
-              return Center(
+              return const Center(
                 child: Icon(
                   Icons.broken_image_outlined,
-                  color: (Theme.of(context).brightness == Brightness.dark ? Colors.white38 : Colors.black38),
+                  color: Colors.white38,
                   size: 60,
                 ),
               );
             }
             if (!snapshot.hasData) {
-              return Center(
+              return const Center(
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     CircularProgressIndicator(
-                      color: (Theme.of(context).brightness == Brightness.dark ? Colors.white54 : Colors.black45),
+                      color: Colors.white54,
                       strokeWidth: 2,
                     ),
                     SizedBox(height: 12),
                     Text(
                       'Loading image…',
-                      style: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white54 : Colors.black45), fontSize: 13),
+                      style: TextStyle(color: Colors.white54, fontSize: 13),
                     ),
                   ],
                 ),
@@ -1172,7 +1233,7 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
               imageUrl: snapshot.data!,
               cacheKey: file.path,
               fit: BoxFit.contain,
-              fadeInDuration: Duration(milliseconds: 80),
+              fadeInDuration: const Duration(milliseconds: 80),
               progressIndicatorBuilder: (_, _, progress) => Center(
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
@@ -1181,25 +1242,25 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
                       width: 48,
                       height: 48,
                       child: CircularProgressIndicator(
-                        color: (Theme.of(context).brightness == Brightness.dark ? Colors.white70 : Colors.black54),
+                        color: Colors.white70,
                         value: progress.progress,
                         strokeWidth: 2.5,
                       ),
                     ),
-                    SizedBox(height: 12),
+                    const SizedBox(height: 12),
                     Text(
                       progress.progress != null
                           ? '${(progress.progress! * 100).toStringAsFixed(0)}%'
                           : 'Loading…',
-                      style: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white60 : Colors.black54), fontSize: 13),
+                      style: const TextStyle(color: Colors.white60, fontSize: 13),
                     ),
                   ],
                 ),
               ),
-              errorWidget: (_, _, _) => Center(
+              errorWidget: (_, _, _) => const Center(
                 child: Icon(
                   Icons.broken_image_outlined,
-                  color: (Theme.of(context).brightness == Brightness.dark ? Colors.white38 : Colors.black38),
+                  color: Colors.white38,
                   size: 60,
                 ),
               ),

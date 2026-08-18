@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter_animate/flutter_animate.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -13,6 +14,7 @@ import 'package:personalcloud/widgets/enhanced_dialogs.dart';
 import 'package:personalcloud/widgets/scale_tap.dart';
 import 'package:personalcloud/screens/onboarding_screen.dart';
 import 'package:personalcloud/screens/purchase_storage_screen.dart';
+import 'package:personalcloud/screens/storage_overview_screen.dart';
 import 'package:personalcloud/screens/theme_appearance_screen.dart';
 import 'package:personalcloud/screens/upload_quality_screen.dart';
 import 'package:personalcloud/utils/app_theme.dart';
@@ -350,7 +352,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ),
                   ],
                 ),
-              ),
+              ).animate().fadeIn().slideY(begin: -0.15, end: 0),
             ),
 
             // Profile Hero Card (Live Firestore Stream)
@@ -421,6 +423,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             'Preferences & Appearance',
                             Icons.tune_rounded,
                             const Color(0xFFFFDE59),
+                            infoTitle: 'Theme & Appearance',
+                            infoDescription: 'Personalize CloudGuard styling. Switch between Cute Penguin and Classic OLED dark/light themes, or configure image & video compression quality.',
                           ),
                           const SizedBox(height: 12),
                           _buildPreferencesCard(),
@@ -432,6 +436,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             'Account Security',
                             Icons.person_rounded,
                             const Color(0xFF10B981),
+                            infoTitle: 'Account Security',
+                            infoDescription: 'Manage your verified email address, Google account linking, direct login passwords, and profile credentials.',
                           ),
                           const SizedBox(height: 12),
                           _buildAccountCard(),
@@ -443,6 +449,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             'App Lock',
                             Icons.security_rounded,
                             Theme.of(context).colorScheme.primary,
+                            infoTitle: 'App Lock & Biometrics',
+                            infoDescription: 'Secure your entire CloudGuard vault with biometric fingerprint/FaceID or a private 4-digit PIN code whenever you leave or reopen the app.',
                           ),
                           const SizedBox(height: 12),
                           _buildSecurityCard(),
@@ -454,6 +462,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             'Storage & Data',
                             Icons.storage_rounded,
                             const Color(0xFF8A00FF),
+                            infoTitle: 'Storage & Cache Breakdown',
+                            infoDescription: 'View real-time storage consumption by categories (Images, Videos, Documents, Trash), inspect the heaviest files, and clean up temporary cached files safely.',
                           ),
                           const SizedBox(height: 12),
                           _buildStorageAndDataCard(),
@@ -465,6 +475,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             'About & Features',
                             Icons.info_rounded,
                             const Color(0xFFF59E0B),
+                            infoTitle: 'About CloudGuard',
+                            infoDescription: 'CloudGuard is a zero-knowledge cloud vault application with end-to-end encryption, built-in media streaming, and offline encrypted caching.',
                           ),
                           const SizedBox(height: 12),
                           _buildAboutCard(),
@@ -806,16 +818,47 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ),
                   ),
                   if (isExpired) ...[
-                    const SizedBox(height: 6),
-                    Text(
-                      inGrace
-                          ? '⚠️ Plan Expired: ${storage.gracePeriodDaysRemaining} days remaining in grace period before excess files are deleted.'
-                          : '⚠️ Plan Expired: Grace period ended. Storage quota reset to free limit.',
-                      style: TextStyle(
-                        fontSize: 10.5,
-                        color: Colors.redAccent.shade100,
-                        fontWeight: FontWeight.w500,
-                      ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            inGrace
+                                ? '⚠️ Plan Expired (${storage.gracePeriodDaysRemaining}d grace period)'
+                                : '⚠️ Plan Expired (Quota reset)',
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: Colors.redAccent.shade100,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        GestureDetector(
+                          onTap: () {
+                            _showSectionInfoSheet(
+                              context,
+                              title: 'Storage Plan Expired',
+                              description: inGrace
+                                  ? 'Your subscription has expired. You have ${storage.gracePeriodDaysRemaining} days remaining in your grace period. Please renew your plan to prevent excess files from being removed.'
+                                  : 'Your subscription grace period has ended. Storage quota has been reset to the free 100 MB tier.',
+                              icon: Icons.warning_amber_rounded,
+                              color: Colors.redAccent,
+                            );
+                          },
+                          child: Container(
+                            padding: const EdgeInsets.all(2),
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: Colors.redAccent.withValues(alpha: 0.15),
+                            ),
+                            child: Icon(
+                              Icons.info_outline_rounded,
+                              size: 14,
+                              color: Colors.redAccent.shade100,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ],
@@ -824,80 +867,138 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
             const SizedBox(height: 14),
 
-            // Upgrade / Renew Storage Button
-            ScaleTap(
-              onTap: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => const PurchaseStorageScreen(),
-                  ),
-                );
-              },
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(vertical: 11),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(14),
-                  gradient: LinearGradient(
-                    colors: isExpired
-                        ? [const Color(0xFFE53935), const Color(0xFFFF5252)]
-                        : [
-                            primaryColor,
-                            Theme.of(context).colorScheme.secondary,
-                          ],
-                  ),
-                  boxShadow: isExpired
-                      ? [
-                          BoxShadow(
-                            color: Colors.red.withOpacity(0.3),
-                            blurRadius: 8,
-                            offset: const Offset(0, 3),
+            // Storage Overview & Upgrade Buttons
+            Row(
+              children: [
+                Expanded(
+                  child: ScaleTap(
+                    onTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const StorageOverviewScreen(),
+                        ),
+                      );
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(vertical: 11),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(14),
+                        color: isDark
+                            ? Colors.white.withOpacity(0.08)
+                            : Colors.black.withOpacity(0.05),
+                        border: Border.all(
+                          color: isDark
+                              ? Colors.white.withOpacity(0.12)
+                              : Colors.black.withOpacity(0.08),
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            Icons.pie_chart_rounded,
+                            color: isDark ? Colors.white70 : Colors.black87,
+                            size: 17,
                           ),
-                        ]
-                      : [],
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(
-                      Icons.star_rounded,
-                      color: AppTheme.isCuteTheme(AppTheme.themeNotifier.value)
-                          ? const Color(0xFF13151B)
-                          : Colors.white,
-                      size: 18,
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      'Upgrade Vault Storage',
-                      style: TextStyle(
-                        color: AppTheme.isCuteTheme(
-                                AppTheme.themeNotifier.value)
-                            ? const Color(0xFF13151B)
-                            : Colors.white,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 13.5,
+                          const SizedBox(width: 6),
+                          Text(
+                            'Overview',
+                            style: TextStyle(
+                              color: isDark ? Colors.white : Colors.black87,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 13,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                  ],
+                  ),
                 ),
-              ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: ScaleTap(
+                    onTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const PurchaseStorageScreen(),
+                        ),
+                      );
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(vertical: 11),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(14),
+                        gradient: LinearGradient(
+                          colors: isExpired
+                              ? [const Color(0xFFE53935), const Color(0xFFFF5252)]
+                              : [
+                                  primaryColor,
+                                  Theme.of(context).colorScheme.secondary,
+                                ],
+                        ),
+                        boxShadow: isExpired
+                            ? [
+                                BoxShadow(
+                                  color: Colors.red.withOpacity(0.3),
+                                  blurRadius: 8,
+                                  offset: const Offset(0, 3),
+                                ),
+                              ]
+                            : [],
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            Icons.star_rounded,
+                            color: AppTheme.isCuteTheme(
+                                    AppTheme.themeNotifier.value)
+                                ? const Color(0xFF13151B)
+                                : Colors.white,
+                            size: 17,
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            'Upgrade',
+                            style: TextStyle(
+                              color: AppTheme.isCuteTheme(
+                                      AppTheme.themeNotifier.value)
+                                  ? const Color(0xFF13151B)
+                                  : Colors.white,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 13,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ],
         ),
       ),
-    );
+    ).animate().fadeIn(delay: 100.ms).slideY(begin: 0.08, end: 0);
   }
 
   // ─── Section Header ───────────────────────────────────────────────────────
-  Widget _sectionLabel(String title, IconData icon, Color color) {
+  Widget _sectionLabel(
+    String title,
+    IconData icon,
+    Color color, {
+    String? infoTitle,
+    String? infoDescription,
+  }) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return Row(
       children: [
         Container(
           padding: const EdgeInsets.all(6),
           decoration: BoxDecoration(
-            color: color.withOpacity(0.14),
+            color: color.withValues(alpha: 0.14),
             borderRadius: BorderRadius.circular(8),
           ),
           child: Icon(icon, color: color, size: 15),
@@ -908,10 +1009,127 @@ class _SettingsScreenState extends State<SettingsScreen> {
           style: TextStyle(
             fontSize: 14.5,
             fontWeight: FontWeight.bold,
-            color: isDark ? Colors.white.withOpacity(0.9) : Colors.black87,
+            color: isDark ? Colors.white.withValues(alpha: 0.9) : Colors.black87,
           ),
         ),
+        if (infoDescription != null) ...[
+          const Spacer(),
+          GestureDetector(
+            onTap: () {
+              _showSectionInfoSheet(
+                context,
+                title: infoTitle ?? title,
+                description: infoDescription,
+                icon: icon,
+                color: color,
+              );
+            },
+            child: Container(
+              padding: const EdgeInsets.all(4),
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: color.withValues(alpha: isDark ? 0.14 : 0.08),
+                border: Border.all(
+                  color: color.withValues(alpha: 0.25),
+                  width: 0.8,
+                ),
+              ),
+              child: Icon(
+                Icons.info_outline_rounded,
+                size: 14,
+                color: color,
+              ),
+            ),
+          ),
+        ],
       ],
+    );
+  }
+
+  void _showSectionInfoSheet(
+    BuildContext context, {
+    required String title,
+    required String description,
+    required IconData icon,
+    required Color color,
+  }) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) {
+        return Container(
+          padding: EdgeInsets.fromLTRB(
+            22,
+            16,
+            22,
+            MediaQuery.of(context).padding.bottom + 22,
+          ),
+          decoration: BoxDecoration(
+            color: Theme.of(context).cardColor,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+            border: Border.all(
+              color: isDark ? Colors.white12 : Colors.black12,
+            ),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 36,
+                  height: 4,
+                  margin: const EdgeInsets.only(bottom: 18),
+                  decoration: BoxDecoration(
+                    color: isDark ? Colors.white30 : Colors.black26,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: color.withValues(alpha: 0.15),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Icon(icon, color: color, size: 22),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      title,
+                      style: TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.bold,
+                        color: isDark ? Colors.white : Colors.black87,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    icon: Icon(
+                      Icons.close_rounded,
+                      color: isDark ? Colors.white54 : Colors.black54,
+                    ),
+                    onPressed: () => Navigator.pop(ctx),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              Text(
+                description,
+                style: TextStyle(
+                  fontSize: 13.5,
+                  height: 1.45,
+                  color: isDark ? Colors.white70 : Colors.black87,
+                ),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 
@@ -1185,6 +1403,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ),
       child: Column(
         children: [
+          _buildSettingsTile(
+            icon: Icons.pie_chart_rounded,
+            iconColor: const Color(0xFF007DFF),
+            title: 'Storage Breakdown & Details',
+            subtitle: 'View detailed space usage across categories',
+            trailing: Icon(
+              Icons.chevron_right_rounded,
+              color: isDark ? Colors.white30 : Colors.black26,
+              size: 20,
+            ),
+            onTap: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => const StorageOverviewScreen(),
+                ),
+              );
+            },
+          ),
           _buildSettingsTile(
             icon: Icons.cleaning_services_rounded,
             iconColor: Theme.of(context).colorScheme.primary,

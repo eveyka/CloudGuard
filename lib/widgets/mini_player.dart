@@ -295,7 +295,7 @@ class _MiniPlayerState extends State<MiniPlayer> with TickerProviderStateMixin {
                                                     isPlaying
                                                         ? Icons.pause_rounded
                                                         : Icons.play_arrow_rounded,
-                                                    color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
+                                                    color: Colors.white,
                                                     size: 22,
                                                   ),
                                                   onPressed: () {

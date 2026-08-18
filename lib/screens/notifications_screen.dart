@@ -20,6 +20,25 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   final FirestoreService _firestoreService = FirestoreService();
   final AuthService _authService = AuthService();
   String _selectedFilter = 'All'; // 'All', 'Alerts', 'Security', 'System'
+  bool _isMarkingRead = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _markAllAsRead();
+  }
+
+  void _markAllAsRead() {
+    final user = _authService.currentUser;
+    if (user != null && !_isMarkingRead) {
+      _isMarkingRead = true;
+      _firestoreService.markAllNotificationsAsRead(user.uid).whenComplete(() {
+        if (mounted) {
+          _isMarkingRead = false;
+        }
+      });
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -148,8 +167,15 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                     return _buildEmptyState(isDark);
                   }
 
-                  // Apply type/category filter
+                  // Auto-mark unread notifications as read upon loading
                   final allNotifications = snapshot.data!;
+                  if (allNotifications.any((n) => !n.isRead)) {
+                    WidgetsBinding.instance.addPostFrameCallback((_) {
+                      if (mounted) {
+                        _markAllAsRead();
+                      }
+                    });
+                  }
                   final filteredNotifications = allNotifications.where((n) {
                     if (_selectedFilter == 'All') return true;
                     // Chip label mapping: 'Alerts' -> 'alert', 'Security' -> 'security', 'System' -> 'system'
@@ -247,13 +273,13 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           border: Border.all(
             color: isSelected
                 ? Colors.transparent
-                : (isDark ? Colors.white12 : Colors.black.withOpacity(0.08)),
+                : (isDark ? Colors.white12 : Colors.black.withValues(alpha: 0.08)),
             width: 1.2,
           ),
           boxShadow: isSelected
               ? [
                   BoxShadow(
-                    color: primaryColor.withOpacity(0.35),
+                    color: primaryColor.withValues(alpha: 0.35),
                     blurRadius: 10,
                     offset: const Offset(0, 4),
                   )
@@ -299,7 +325,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         alignment: Alignment.centerRight,
         padding: const EdgeInsets.only(right: 20),
         decoration: BoxDecoration(
-          color: Colors.redAccent.withOpacity(0.15),
+          color: Colors.redAccent.withValues(alpha: 0.15),
           borderRadius: BorderRadius.circular(16),
         ),
         child: const Icon(
@@ -320,7 +346,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
             color: Theme.of(context).cardColor,
             borderRadius: BorderRadius.circular(16),
             border: Border.all(
-              color: isDark ? primaryColor.withOpacity(0.08) : Colors.black.withOpacity(0.04),
+              color: isDark ? primaryColor.withValues(alpha: 0.08) : Colors.black.withValues(alpha: 0.04),
               width: 1.2,
             ),
           ),
@@ -446,48 +472,48 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
 
     if (cleanTitle.contains('upload')) {
       iconData = Icons.folder_rounded;
-      gradientColors = [const Color(0xFF1E3A8A).withOpacity(0.6), const Color(0xFF0F172A)];
+      gradientColors = [const Color(0xFF1E3A8A).withValues(alpha: 0.6), const Color(0xFF0F172A)];
       iconColor = const Color(0xFF3B82F6);
     } else if (cleanTitle.contains('scan') || cleanTitle.contains('threat')) {
       iconData = Icons.verified_user_rounded;
-      gradientColors = [const Color(0xFF064E3B).withOpacity(0.6), const Color(0xFF022C22)];
+      gradientColors = [const Color(0xFF064E3B).withValues(alpha: 0.6), const Color(0xFF022C22)];
       iconColor = const Color(0xFF10B981);
     } else if (cleanTitle.contains('lock') || cleanTitle.contains('vault')) {
       iconData = Icons.lock_outline_rounded;
-      gradientColors = [const Color(0xFF581C87).withOpacity(0.6), const Color(0xFF0F172A)];
+      gradientColors = [const Color(0xFF581C87).withValues(alpha: 0.6), const Color(0xFF0F172A)];
       iconColor = const Color(0xFFA855F7);
     } else if (cleanTitle.contains('music') || cleanTitle.contains('song')) {
       iconData = Icons.music_note_rounded;
-      gradientColors = [const Color(0xFF701A75).withOpacity(0.6), const Color(0xFF0F172A)];
+      gradientColors = [const Color(0xFF701A75).withValues(alpha: 0.6), const Color(0xFF0F172A)];
       iconColor = const Color(0xFFEC4899);
     } else if (cleanTitle.contains('password')) {
       iconData = Icons.security_rounded;
-      gradientColors = [const Color(0xFF78350F).withOpacity(0.6), const Color(0xFF0F172A)];
+      gradientColors = [const Color(0xFF78350F).withValues(alpha: 0.6), const Color(0xFF0F172A)];
       iconColor = const Color(0xFFF59E0B);
     } else if (cleanTitle.contains('document') || cleanTitle.contains('shared')) {
       iconData = Icons.description_rounded;
-      gradientColors = [const Color(0xFF134E5E).withOpacity(0.6), const Color(0xFF0F172A)];
+      gradientColors = [const Color(0xFF134E5E).withValues(alpha: 0.6), const Color(0xFF0F172A)];
       iconColor = const Color(0xFF06B6D4);
     } else if (cleanTitle.contains('contact')) {
       iconData = Icons.people_alt_rounded;
-      gradientColors = [const Color(0xFF1E1B4B).withOpacity(0.6), const Color(0xFF0F172A)];
+      gradientColors = [const Color(0xFF1E1B4B).withValues(alpha: 0.6), const Color(0xFF0F172A)];
       iconColor = const Color(0xFF6366F1);
     } else if (cleanTitle.contains('backup')) {
       iconData = Icons.cloud_done_rounded;
-      gradientColors = [const Color(0xFF1E3A8A).withOpacity(0.6), const Color(0xFF0F172A)];
+      gradientColors = [const Color(0xFF1E3A8A).withValues(alpha: 0.6), const Color(0xFF0F172A)];
       iconColor = const Color(0xFF3B82F6);
     } else {
       if (type == 'alert') {
         iconData = Icons.warning_amber_rounded;
-        gradientColors = [const Color(0xFF7F1D1D).withOpacity(0.6), const Color(0xFF450A0A)];
+        gradientColors = [const Color(0xFF7F1D1D).withValues(alpha: 0.6), const Color(0xFF450A0A)];
         iconColor = const Color(0xFFEF4444);
       } else if (type == 'security') {
         iconData = Icons.security_rounded;
-        gradientColors = [const Color(0xFF064E3B).withOpacity(0.6), const Color(0xFF022C22)];
+        gradientColors = [const Color(0xFF064E3B).withValues(alpha: 0.6), const Color(0xFF022C22)];
         iconColor = const Color(0xFF10B981);
       } else {
         iconData = Icons.notifications_active_rounded;
-        gradientColors = [const Color(0xFF1E3A8A).withOpacity(0.6), const Color(0xFF0F172A)];
+        gradientColors = [const Color(0xFF1E3A8A).withValues(alpha: 0.6), const Color(0xFF0F172A)];
         iconColor = const Color(0xFF007DFF);
       }
     }

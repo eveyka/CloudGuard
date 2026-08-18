@@ -588,14 +588,14 @@ class FirestoreService {
         type: CategoryType.video,
       ),
       CategoryModel(
-        title: 'Save Passwords',
+        title: 'Passwords',
         iconName: 'lock',
         color: Colors.deepPurple,
         subtitle: 'Secure your credentials',
         type: CategoryType.password,
       ),
       CategoryModel(
-        title: 'Save Contacts',
+        title: 'Contacts',
         iconName: 'contacts',
         color: Colors.teal,
         subtitle: 'Important numbers',
@@ -611,8 +611,13 @@ class FirestoreService {
     ];
 
     for (var category in defaults) {
-      // Check if this default category title exists in our grouped map
-      if (!groupedByTitle.containsKey(category.title)) {
+      // Check if this default category title exists in our grouped map (handling legacy 'Save Passwords' / 'Save Contacts')
+      final exists = groupedByTitle.containsKey(category.title) ||
+          (category.title == 'Passwords' &&
+              groupedByTitle.containsKey('Save Passwords')) ||
+          (category.title == 'Contacts' &&
+              groupedByTitle.containsKey('Save Contacts'));
+      if (!exists) {
         await addCategory(userId, category);
       }
     }

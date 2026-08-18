@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../screens/calendar_screen.dart';
+import '../utils/app_router.dart';
 
 class HomeClock extends StatefulWidget {
   const HomeClock({super.key});
@@ -36,51 +37,38 @@ class _HomeClockState extends State<HomeClock> {
 
   @override
   Widget build(BuildContext context) {
-    final dateStr = DateFormat('EEEE, d MMMM yyyy').format(_now);
+    final dayMonthStr = DateFormat('EEE, d MMM').format(_now);
+    final yearStr = DateFormat('yyyy').format(_now);
     final timeStr = DateFormat('hh:mm a').format(_now);
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final primaryColor = Theme.of(context).colorScheme.primary;
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
       child: GestureDetector(
         onTap: () {
           Navigator.push(
             context,
-            PageRouteBuilder(
-              pageBuilder: (context, animation, secondaryAnimation) =>
-                  const CalendarScreen(),
-              transitionsBuilder:
-                  (context, animation, secondaryAnimation, child) {
-                    const begin = Offset(1.0, 0.0);
-                    const end = Offset.zero;
-                    const curve = Curves.easeInOutCubic;
-
-                    var tween = Tween(
-                      begin: begin,
-                      end: end,
-                    ).chain(CurveTween(curve: curve));
-
-                    return SlideTransition(
-                      position: animation.drive(tween),
-                      child: child,
-                    );
-                  },
-            ),
+            AppRouter.slide(const CalendarScreen()),
           );
         },
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
           decoration: BoxDecoration(
-            color: Theme.of(context).cardColor,
-            borderRadius: BorderRadius.circular(20),
+            color: isDark ? const Color(0xFF1C1F28) : Colors.white,
+            borderRadius: BorderRadius.circular(22),
             border: Border.all(
-              color: Theme.of(context).colorScheme.primary.withOpacity(isDark ? 0.20 : 0.12),
+              color: isDark
+                  ? primaryColor.withValues(alpha: 0.16)
+                  : const Color(0xFFE2E8F0),
               width: 1.2,
             ),
             boxShadow: [
               BoxShadow(
-                color: Theme.of(context).colorScheme.primary.withOpacity(0.06),
-                blurRadius: 16,
+                color: isDark
+                    ? Colors.black.withValues(alpha: 0.30)
+                    : const Color(0x0A0F172A),
+                blurRadius: 14,
                 offset: const Offset(0, 4),
               ),
             ],
@@ -92,18 +80,21 @@ class _HomeClockState extends State<HomeClock> {
                 child: Row(
                   children: [
                     Container(
-                      padding: const EdgeInsets.all(8),
+                      width: 38,
+                      height: 38,
                       decoration: BoxDecoration(
                         gradient: LinearGradient(
                           colors: [
-                            Theme.of(context).colorScheme.primary,
+                            primaryColor,
                             Theme.of(context).colorScheme.secondary,
                           ],
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
                         ),
-                        borderRadius: BorderRadius.circular(10),
+                        borderRadius: BorderRadius.circular(11),
                         boxShadow: [
                           BoxShadow(
-                            color: Theme.of(context).colorScheme.primary.withOpacity(0.35),
+                            color: primaryColor.withValues(alpha: 0.3),
                             blurRadius: 6,
                             offset: const Offset(0, 2),
                           ),
@@ -111,8 +102,8 @@ class _HomeClockState extends State<HomeClock> {
                       ),
                       child: Icon(
                         Icons.calendar_today_rounded,
-                        size: 18,
-                        color: Theme.of(context).colorScheme.onPrimary,
+                        size: 17,
+                        color: Colors.white,
                       ),
                     ),
                     const SizedBox(width: 10),
@@ -122,25 +113,26 @@ class _HomeClockState extends State<HomeClock> {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Text(
-                            dateStr,
+                            '$dayMonthStr $yearStr',
                             style: TextStyle(
-                              fontSize: 13.5,
+                              fontSize: 13,
                               fontWeight: FontWeight.bold,
-                              color: isDark ? Colors.white : Colors.black87,
+                              color: isDark ? Colors.white : const Color(0xFF0F172A),
                             ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
-                          const SizedBox(height: 3),
+                          const SizedBox(height: 2),
                           Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               Flexible(
                                 child: Text(
-                                  "Protected with CloudGuard",
+                                  "Protected Vault",
                                   style: TextStyle(
-                                    fontSize: 10,
-                                    color: (isDark ? Colors.white : Colors.black87).withOpacity(0.4),
+                                    fontSize: 10.5,
+                                    color: isDark ? Colors.white54 : const Color(0xFF64748B),
+                                    fontWeight: FontWeight.w500,
                                   ),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
@@ -148,8 +140,8 @@ class _HomeClockState extends State<HomeClock> {
                               ),
                               const SizedBox(width: 4),
                               const Icon(
-                                Icons.favorite_rounded,
-                                color: Color(0xFFFF85A1),
+                                Icons.verified_user_rounded,
+                                color: Color(0xFF10B981),
                                 size: 11,
                               ),
                             ],
@@ -161,64 +153,59 @@ class _HomeClockState extends State<HomeClock> {
                 ),
               ),
 
-              // Divider
+              // Vertical Divider
               Container(
-                height: 32,
+                height: 28,
                 width: 1,
-                color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withOpacity(0.08),
-                margin: const EdgeInsets.symmetric(horizontal: 12),
+                color: isDark ? Colors.white12 : const Color(0xFFE2E8F0),
+                margin: const EdgeInsets.symmetric(horizontal: 10),
               ),
 
-              // Right: Clock Time
-              Expanded(
-                child: Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(6),
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: Theme.of(context).colorScheme.primary,
-                          width: 1.5,
+              // Right: Clock Time Pill
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(5),
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: primaryColor.withValues(alpha: isDark ? 0.15 : 0.12),
+                    ),
+                    child: Icon(
+                      Icons.access_time_filled_rounded,
+                      size: 15,
+                      color: primaryColor,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        timeStr,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.bold,
+                          color: isDark ? Colors.white : const Color(0xFF0F172A),
                         ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
-                      child: Icon(
-                        Icons.access_time_rounded,
-                        size: 16,
-                        color: Theme.of(context).colorScheme.primary,
+                      const SizedBox(height: 2),
+                      Text(
+                        "Tap for Calendar",
+                        style: TextStyle(
+                          fontSize: 10,
+                          color: isDark ? Colors.white54 : const Color(0xFF64748B),
+                          fontWeight: FontWeight.w500,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            timeStr,
-                            style: TextStyle(
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.bold,
-                              color: isDark ? Colors.white : Colors.black87,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          const SizedBox(height: 3),
-                          Text(
-                            "Current Time",
-                            style: TextStyle(
-                              fontSize: 10,
-                              color: (isDark ? Colors.white : Colors.black87).withOpacity(0.4),
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
+                    ],
+                  ),
+                ],
               ),
             ],
           ),
