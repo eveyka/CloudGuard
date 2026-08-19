@@ -9,6 +9,7 @@ import 'package:personalcloud/services/r2_service.dart';
 import 'package:personalcloud/screens/category_detail_screen.dart';
 import 'package:personalcloud/screens/image_viewer_screen.dart';
 import 'package:personalcloud/widgets/skeleton_loader.dart';
+import 'package:personalcloud/widgets/encrypted_image_widget.dart';
 
 class CardsWalletScreen extends StatefulWidget {
   final CategoryModel category;
@@ -205,90 +206,39 @@ class _CardsWalletScreenState extends State<CardsWalletScreen> {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              // Glassmorphism background texture / image if possible
-              if (file.downloadUrl != null && file.downloadUrl!.isNotEmpty)
-                ShaderMask(
-                  shaderCallback: (rect) {
-                    return LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        Colors.black.withValues(alpha: 0.2),
-                        Colors.black.withValues(alpha: 0.8),
-                      ],
-                    ).createShader(rect);
-                  },
-                  blendMode: BlendMode.darken,
-                  child: CachedNetworkImage(
-                    imageUrl: file.downloadUrl!,
-                    cacheKey: file.path.isNotEmpty ? file.path : file.downloadUrl!,
-                    fit: BoxFit.cover,
-                    placeholder: (context, url) => file.localFile != null
-                        ? Image.file(file.localFile!, fit: BoxFit.cover)
-                        : const ShimmerImagePlaceholder(borderRadius: 0, icon: Icons.credit_card_rounded),
-                    errorWidget: (context, url, error) => Container(
-                      color: Colors.black38,
-                      alignment: Alignment.center,
-                      child: Icon(
-                        Icons.broken_image_rounded,
-                        color: (Theme.of(context).brightness == Brightness.dark ? Colors.white24 : Colors.black12),
-                        size: 32,
-                      ),
-                    ),
-                  ),
-                )
-              else if (file.localFile != null)
-                ShaderMask(
-                  shaderCallback: (rect) => LinearGradient(
+              // Glassmorphism background texture / image with on-the-fly E2EE decryption
+              ShaderMask(
+                shaderCallback: (rect) {
+                  return LinearGradient(
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
                     colors: [
-                      Colors.black.withValues(alpha: 0.2),
-                      Colors.black.withValues(alpha: 0.8),
+                      Colors.black.withOpacity(0.2),
+                      Colors.black.withOpacity(0.8),
                     ],
-                  ).createShader(rect),
-                  blendMode: BlendMode.darken,
-                  child: Image.file(file.localFile!, fit: BoxFit.cover),
-                )
-              else if (file.path.isNotEmpty)
-                FutureBuilder<String>(
-                  future: _r2Service.getPresignedUrl(file.path),
-                  builder: (context, snap) {
-                    if (snap.hasData && snap.data!.isNotEmpty) {
-                      return ShaderMask(
-                        shaderCallback: (rect) {
-                          return LinearGradient(
-                            begin: Alignment.topCenter,
-                            end: Alignment.bottomCenter,
-                            colors: [
-                              Colors.black.withValues(alpha: 0.2),
-                              Colors.black.withValues(alpha: 0.8),
-                            ],
-                          ).createShader(rect);
-                        },
-                        blendMode: BlendMode.darken,
-                        child: CachedNetworkImage(
-                          imageUrl: snap.data!,
-                          cacheKey: file.path,
-                          fit: BoxFit.cover,
-                          placeholder: (context, url) => file.localFile != null
-                              ? Image.file(file.localFile!, fit: BoxFit.cover)
-                              : const ShimmerImagePlaceholder(borderRadius: 0, icon: Icons.credit_card_rounded),
-                          errorWidget: (context, url, error) => Container(
-                            color: Colors.black38,
-                            alignment: Alignment.center,
-                            child: Icon(
-                              Icons.broken_image_rounded,
-                              color: (Theme.of(context).brightness == Brightness.dark ? Colors.white24 : Colors.black12),
-                              size: 32,
-                            ),
-                          ),
+                  ).createShader(rect);
+                },
+                blendMode: BlendMode.darken,
+                child: EncryptedImageWidget(
+                  file: file,
+                  fit: BoxFit.cover,
+                  placeholder: file.localFile != null
+                      ? Image.file(file.localFile!, fit: BoxFit.cover)
+                      : const ShimmerImagePlaceholder(
+                          borderRadius: 0,
+                          icon: Icons.credit_card_rounded,
                         ),
-                      );
-                    }
-                    return SizedBox.shrink();
-                  },
+                  errorWidget: Container(
+                    color: Colors.black38,
+                    alignment: Alignment.center,
+                    child: Icon(
+                      Icons.credit_card_rounded,
+                      color: (Theme.of(context).brightness == Brightness.dark ? Colors.white24 : Colors.black12),
+                      size: 32,
+                    ),
+                  ),
                 ),
+              ),
 
               // Chip icon overlay (like a real credit card)
               Positioned(

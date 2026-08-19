@@ -23,6 +23,7 @@ import 'cards_wallet_screen.dart';
 import 'hidden_folder_screen.dart';
 import 'hidden_folder_forgot_password_screen.dart';
 import 'media_subcategory_screen.dart';
+import 'package:personalcloud/widgets/encrypted_image_widget.dart';
 import 'password_manager/password_subcategory_screen.dart';
 import 'contact_manager/contact_list_screen.dart';
 import 'dart:async';
@@ -3031,47 +3032,16 @@ class _HomeScreenState extends State<HomeScreen> {
         final file = images[index];
         final effectiveCacheKey = file.path.isNotEmpty ? file.path : file.id;
 
-        Widget imageWidget;
-        if (file.localFile != null) {
-          imageWidget = Image.file(file.localFile!, fit: BoxFit.cover);
-        } else if (_urlCache.containsKey(file.path) && _urlCache[file.path]!.isNotEmpty) {
-          imageWidget = CachedNetworkImage(
-            imageUrl: _urlCache[file.path]!,
-            cacheKey: effectiveCacheKey,
-            fit: BoxFit.cover,
-            memCacheWidth: 320,
-            placeholder: (_, __) => const ShimmerImagePlaceholder(borderRadius: 12, icon: Icons.photo_outlined),
-            errorWidget: (_, __, ___) => _buildSearchBrokenImage(),
-          );
-        } else if (file.path.isNotEmpty && !file.path.startsWith('http')) {
-          imageWidget = FutureBuilder<String>(
-            future: _getCachedUrl(file.path),
-            builder: (context, snapshot) {
-              if (snapshot.hasData && snapshot.data!.isNotEmpty) {
-                return CachedNetworkImage(
-                  imageUrl: snapshot.data!,
-                  cacheKey: file.path,
-                  fit: BoxFit.cover,
-                  memCacheWidth: 320,
-                  placeholder: (_, __) => const ShimmerImagePlaceholder(borderRadius: 12, icon: Icons.photo_outlined),
-                  errorWidget: (_, __, ___) => _buildSearchBrokenImage(),
-                );
-              }
-              return const ShimmerImagePlaceholder(borderRadius: 12, icon: Icons.photo_outlined);
-            },
-          );
-        } else if (file.downloadUrl != null && file.downloadUrl!.isNotEmpty) {
-          imageWidget = CachedNetworkImage(
-            imageUrl: file.downloadUrl!,
-            cacheKey: effectiveCacheKey,
-            fit: BoxFit.cover,
-            memCacheWidth: 320,
-            placeholder: (_, __) => const ShimmerImagePlaceholder(borderRadius: 12, icon: Icons.photo_outlined),
-            errorWidget: (_, __, ___) => _buildSearchBrokenImage(),
-          );
-        } else {
-          imageWidget = _buildSearchBrokenImage();
-        }
+        Widget imageWidget = EncryptedImageWidget(
+          file: file,
+          fit: BoxFit.cover,
+          borderRadius: 12,
+          placeholder: const ShimmerImagePlaceholder(
+            borderRadius: 12,
+            icon: Icons.photo_outlined,
+          ),
+          errorWidget: _buildSearchBrokenImage(),
+        );
 
         return ScaleTap(
           onTap: () {

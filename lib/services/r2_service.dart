@@ -6,13 +6,20 @@ import 'package:path/path.dart' as path;
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
-
+import 'package:http/http.dart' as http;
+import 'package:path_provider/path_provider.dart';
+import 'package:personalcloud/services/encryption_service.dart';
 
 class R2UploadResult {
   final String downloadUrl;
   final String objectName;
+  final bool isEncrypted;
 
-  R2UploadResult({required this.downloadUrl, required this.objectName});
+  R2UploadResult({
+    required this.downloadUrl,
+    required this.objectName,
+    this.isEncrypted = true,
+  });
 }
 
 class CloudflareR2Service {
@@ -146,10 +153,12 @@ class CloudflareR2Service {
     );
   }
 
+  /// Uploads a file to Cloudflare R2 with Zero-Knowledge Client-Side AES-256 Encryption.
   Future<R2UploadResult> uploadFile(
     File file,
     String userId,
     String categoryName, {
+    bool encrypt = true,
     void Function(int sent, int total)? onProgress,
   }) async {
     await _ensureInitialized();
@@ -171,36 +180,59 @@ class CloudflareR2Service {
       await _minio!.makeBucket(_bucketName!);
     }
 
-    final totalSize = await file.length();
-    int bytesSent = 0;
+    // 1. Perform Client-Side Encryption if requested
+    File uploadTargetFile = file;
+    File? tempEncryptedFile;
 
-    // Wrap the file read stream to intercept chunks and track progress in real-time
-    final Stream<Uint8List> uploadStream = file.openRead().cast<Uint8List>().map((chunk) {
-      bytesSent += chunk.length;
-      if (onProgress != null) {
-        onProgress(bytesSent, totalSize);
+    if (encrypt) {
+      tempEncryptedFile = await EncryptionService.instance.encryptLocalFile(file, userId);
+      uploadTargetFile = tempEncryptedFile;
+    }
+
+    try {
+      final totalSize = await uploadTargetFile.length();
+      int bytesSent = 0;
+
+      // Wrap the file read stream to intercept chunks and track progress in real-time
+      final Stream<Uint8List> uploadStream = uploadTargetFile.openRead().cast<Uint8List>().map((chunk) {
+        bytesSent += chunk.length;
+        if (onProgress != null) {
+          onProgress(bytesSent, totalSize);
+        }
+        return chunk;
+      });
+
+      // Upload encrypted payload to Cloudflare R2
+      await _minio!.putObject(
+        _bucketName!,
+        objectName,
+        uploadStream,
+        size: totalSize,
+      );
+
+      // Generate a presigned URL for viewing
+      final url = await _minio!.presignedGetObject(
+        _bucketName!,
+        objectName,
+        expires: 60 * 60 * 24 * 7, // 7 days
+      );
+
+      return R2UploadResult(
+        downloadUrl: url,
+        objectName: objectName,
+        isEncrypted: encrypt,
+      );
+    } finally {
+      // Clean up temporary encrypted local file
+      if (tempEncryptedFile != null && await tempEncryptedFile.exists()) {
+        try {
+          await tempEncryptedFile.delete();
+        } catch (_) {}
       }
-      return chunk;
-    });
-
-    // Upload
-    await _minio!.putObject(
-      _bucketName!,
-      objectName,
-      uploadStream,
-      size: totalSize,
-    );
-
-    // Generate a presigned URL for viewing
-    final url = await _minio!.presignedGetObject(
-      _bucketName!,
-      objectName,
-      expires: 60 * 60 * 24 * 7,
-    ); // 7 days
-
-    return R2UploadResult(downloadUrl: url, objectName: objectName);
+    }
   }
 
+  /// Generates a presigned GET URL for an object in R2.
   Future<String> getPresignedUrl(String objectName) async {
     try {
       await _ensureInitialized();
@@ -215,6 +247,50 @@ class CloudflareR2Service {
     }
   }
 
+  /// Downloads encrypted file from R2 and decrypts in-memory, returning raw plain bytes.
+  Future<Uint8List> downloadAndDecryptBytes(
+    String objectNameOrUrl,
+    String userId, {
+    bool isEncrypted = true,
+  }) async {
+    String url = objectNameOrUrl;
+    if (!url.startsWith('http')) {
+      url = await getPresignedUrl(objectNameOrUrl);
+    }
+
+    final response = await http.get(Uri.parse(url));
+    if (response.statusCode != 200) {
+      throw HttpException('Failed to download object from R2: ${response.statusCode}');
+    }
+
+    final rawBytes = response.bodyBytes;
+    if (!isEncrypted) {
+      return rawBytes;
+    }
+
+    return await EncryptionService.instance.decryptBytes(rawBytes, userId);
+  }
+
+  /// Downloads and decrypts an encrypted file to temporary disk storage for media playback.
+  Future<File> downloadAndDecryptFile(
+    String objectNameOrUrl,
+    String userId, {
+    bool isEncrypted = true,
+    String? extension,
+  }) async {
+    final bytes = await downloadAndDecryptBytes(
+      objectNameOrUrl,
+      userId,
+      isEncrypted: isEncrypted,
+    );
+
+    final tempDir = await getTemporaryDirectory();
+    final ext = extension ?? '.dat';
+    final tempFile = File(path.join(tempDir.path, 'e2ee_dec_${DateTime.now().millisecondsSinceEpoch}$ext'));
+    await tempFile.writeAsBytes(bytes, flush: true);
+    return tempFile;
+  }
+
   Future<void> deleteFile(String objectName) async {
     try {
       await _ensureInitialized();
@@ -225,3 +301,4 @@ class CloudflareR2Service {
     }
   }
 }
+

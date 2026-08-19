@@ -12,6 +12,7 @@ import 'package:personalcloud/services/firestore_service.dart';
 import 'package:personalcloud/services/r2_service.dart';
 import 'package:personalcloud/services/video_thumbnail_service.dart';
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:personalcloud/widgets/encrypted_image_widget.dart';
 
 class TrashScreen extends StatefulWidget {
   final String? categoryId;
@@ -1222,33 +1223,15 @@ class _TrashScreenState extends State<TrashScreen>
                   width: 60,
                   height: 60,
                   child: isImage
-                      ? (file.localFile != null
-                          ? Image.file(file.localFile!, fit: BoxFit.cover)
-                          : FutureBuilder<String>(
-                              key: ValueKey(file.path),
-                              future: file.path.isNotEmpty && !file.path.startsWith('http')
-                                  ? _getCachedUrl(file.path)
-                                  : Future.value(file.downloadUrl ?? file.path),
-                              builder: (_, snap) {
-                                if (snap.hasData && snap.data!.isNotEmpty) {
-                                  return CachedNetworkImage(
-                                    imageUrl: snap.data!,
-                                    cacheKey: file.path.isNotEmpty ? file.path : file.id,
-                                    fit: BoxFit.cover,
-                                    memCacheWidth: 200,
-                                    placeholder: (_, __) => const ShimmerImagePlaceholder(
-                                      borderRadius: 0,
-                                      icon: Icons.delete_outline_rounded,
-                                    ),
-                                    errorWidget: (_, __, ___) => _fileIconPlaceholder(file.type),
-                                  );
-                                }
-                                return const ShimmerImagePlaceholder(
-                                  borderRadius: 0,
-                                  icon: Icons.delete_outline_rounded,
-                                );
-                              },
-                            ))
+                      ? EncryptedImageWidget(
+                          file: file,
+                          fit: BoxFit.cover,
+                          placeholder: const ShimmerImagePlaceholder(
+                            borderRadius: 0,
+                            icon: Icons.delete_outline_rounded,
+                          ),
+                          errorWidget: _fileIconPlaceholder(file.type),
+                        )
                       : isVideo
                           ? FutureBuilder<String>(
                               future: file.path.isNotEmpty && !file.path.startsWith('http')
