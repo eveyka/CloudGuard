@@ -43,8 +43,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
   UploadQuality _videoQuality = UploadQuality.medium;
   bool _settingsLoaded = false;
   bool _hasPassword = true;
-  bool _needsPassword = false;
-  bool _needsSetup = false;
   String _cacheSizeStr = '0.0 MB';
 
   @override
@@ -61,15 +59,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final hasPass = _authService.hasPasswordProvider();
 
     bool dbHasPass = false;
-    bool hasUid = false;
     final user = _authService.currentUser;
     if (user != null) {
       try {
         final userData = await _firestoreService.getUserData(user.uid);
         dbHasPass = userData?['hasPassword'] == true;
-        hasUid = userData != null &&
-            userData.containsKey('uniqueId') &&
-            (userData['uniqueId'] as String).isNotEmpty;
       } catch (_) {}
     }
 
@@ -80,8 +74,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
         _imageQuality = imgQuality;
         _videoQuality = vidQuality;
         _hasPassword = hasPass || dbHasPass;
-        _needsPassword = !(hasPass || dbHasPass);
-        _needsSetup = !hasUid;
         _settingsLoaded = true;
       });
     }
@@ -1800,21 +1792,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     });
   }
 
-  Future<void> _showDirectLoginSetup() async {
-    final success = await EnhancedDialog.showSetupUniqueIdAndPasswordDialog(
-      context: context,
-      requirePassword: _needsPassword,
-    );
-    if (success == true) {
-      if (mounted) {
-        EnhancedDialog.showSuccessSnackbar(
-          context,
-          'Direct login connected successfully!',
-        );
-      }
-      await _loadSettings();
-    }
-  }
 
   void _showHiddenFolderGuide() {
     showModalBottomSheet(

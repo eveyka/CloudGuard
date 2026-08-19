@@ -61,11 +61,6 @@ class _HomeScreenState extends State<HomeScreen> {
   final AuthService _authService = AuthService();
   final CloudflareR2Service _r2Service = CloudflareR2Service();
 
-  bool _needsSetup = false;
-  bool _needsPassword = false;
-  bool _setupBannerDismissed = false;
-  static bool _hasAutoPrompted = false;
-
   int _currentTab = 0;
   bool _isGridView = true;
   bool _showAllCategories = false;
@@ -129,7 +124,6 @@ class _HomeScreenState extends State<HomeScreen> {
     // Defer heavy network & DB syncing until after first smooth frame render
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
-        _checkUserSetupStatus();
         _checkAndCreateDefaultCategories();
         _rescheduleNotifications();
         _syncStorageAndCheckPlanExpiry();
@@ -220,82 +214,6 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  Future<void> _checkUserSetupStatus() async {
-    final user = _authService.currentUser;
-    if (user != null) {
-      try {
-        final userData = await _firestoreService.getUserData(user.uid);
-        
-        // A user has completed setup if they have a non-empty uniqueId or setupCompleted is true
-        final hasUid = userData != null &&
-            userData.containsKey('uniqueId') &&
-            (userData['uniqueId'] as String).trim().isNotEmpty;
-        final hasPwd = _authService.hasPasswordProvider() ||
-            (userData != null && userData['hasPassword'] == true);
-
-        final isSetupCompleted = userData?['setupCompleted'] == true || hasUid;
-        final isSetupDismissedInDb = userData?['setupDismissed'] == true;
-
-        if (mounted) {
-          final prefs = await SharedPreferences.getInstance();
-          final hasDismissedInPrefs =
-              prefs.getBool('direct_login_setup_dismissed_${user.uid}') ?? false;
-          final isDismissed =
-              isSetupCompleted || isSetupDismissedInDb || hasDismissedInPrefs;
-
-          setState(() {
-            _needsPassword = !hasPwd;
-            _needsSetup = !isSetupCompleted;
-            _setupBannerDismissed = isDismissed;
-          });
-        }
-      } catch (e) {
-        debugPrint('Error checking user setup status: $e');
-      }
-    }
-  }
-
-  void _triggerSetupDialog() async {
-    final user = _authService.currentUser;
-    if (user == null) return;
-
-    final success = await EnhancedDialog.showSetupUniqueIdAndPasswordDialog(
-      context: context,
-      requirePassword: _needsPassword,
-    );
-
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool('direct_login_setup_dismissed_${user.uid}', true);
-
-    if (success == true) {
-      await _firestoreService.saveUser(
-        user,
-        setupCompleted: true,
-        setupDismissed: true,
-      );
-      if (mounted) {
-        setState(() {
-          _needsSetup = false;
-          _setupBannerDismissed = true;
-        });
-        EnhancedDialog.showSuccessSnackbar(
-          context,
-          'Login credentials setup successfully!',
-        );
-      }
-    } else {
-      await _firestoreService.saveUser(
-        user,
-        setupDismissed: true,
-      );
-      if (mounted) {
-        setState(() {
-          _setupBannerDismissed = true;
-        });
-      }
-    }
-    _checkUserSetupStatus();
-  }
 
   void _showAddCategorySheet() async {
     final CategoryModel? newCategory = await showModalBottomSheet(
