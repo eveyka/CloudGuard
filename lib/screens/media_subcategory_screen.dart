@@ -11,7 +11,6 @@ import 'package:personalcloud/screens/category_detail_screen.dart';
 import 'package:personalcloud/screens/category_forgot_password_screen.dart';
 import 'package:personalcloud/widgets/enhanced_dialogs.dart';
 import 'package:personalcloud/widgets/skeleton_loader.dart';
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:personalcloud/utils/app_router.dart';
 import 'package:personalcloud/widgets/encrypted_image_widget.dart';
 
