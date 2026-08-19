@@ -112,7 +112,7 @@ class CloudflareR2Service {
         endpoint.isEmpty ||
         _bucketName == null ||
         _bucketName!.isEmpty) {
-      throw Exception('Cloudflare R2 is not configured by the administrator.');
+      throw Exception('Cloud Server is not configured by the administrator.');
     }
 
     // Minio's endPoint must be a plain hostname — strip scheme and trailing slashes

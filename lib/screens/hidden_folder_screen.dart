@@ -13,6 +13,7 @@ import '../services/firestore_service.dart';
 import '../services/r2_service.dart';
 import '../services/upload_quality_service.dart';
 import '../services/notification_service.dart';
+import '../services/download_service.dart';
 import 'package:personalcloud/screens/image_viewer_screen.dart';
 import 'package:personalcloud/screens/music_player_screen.dart';
 import 'package:personalcloud/screens/video_player_screen.dart';
@@ -410,6 +411,35 @@ class _HiddenFolderScreenState extends State<HiddenFolderScreen> {
               leading: Container(
                 padding: EdgeInsets.all(8),
                 decoration: BoxDecoration(
+                  color: Colors.green.withOpacity(0.15),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(
+                  Icons.download_rounded,
+                  color: Colors.greenAccent,
+                ),
+              ),
+              title: Text(
+                'Download File',
+                style: TextStyle(
+                  color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
+                  fontSize: 16,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+              onTap: () {
+                Navigator.pop(context);
+                _downloadFile(file);
+              },
+            ),
+            ListTile(
+              contentPadding: EdgeInsets.symmetric(
+                horizontal: 24,
+                vertical: 4,
+              ),
+              leading: Container(
+                padding: EdgeInsets.all(8),
+                decoration: BoxDecoration(
                   color: Colors.red.withOpacity(0.15),
                   borderRadius: BorderRadius.circular(10),
                 ),
@@ -436,6 +466,19 @@ class _HiddenFolderScreenState extends State<HiddenFolderScreen> {
         ),
       ),
     );
+  }
+
+  Future<void> _downloadFile(FileModel file) async {
+    try {
+      final message = await DownloadService().downloadFile(file: file);
+      if (mounted) {
+        EnhancedDialog.showSuccessSnackbar(context, message);
+      }
+    } catch (e) {
+      if (mounted) {
+        EnhancedDialog.showErrorSnackbar(context, 'Download failed: $e');
+      }
+    }
   }
 
   void _showRenameDialog(FileModel file) async {

@@ -370,6 +370,11 @@ class FirestoreService {
 
       final storageInfo = UserStorageInfo.fromFirestore(data);
 
+      // If user has permanent Admin custom storage or plan has no expiration, do not touch it!
+      if (storageInfo.isAdminCustom || data['adminCustomStorage'] == true || storageInfo.planExpiresAt == null) {
+        return;
+      }
+
       // If plan is not expired or user is still within active/grace period, nothing to delete yet
       if (!storageInfo.isExpired) return;
       if (storageInfo.isInGracePeriod) return;

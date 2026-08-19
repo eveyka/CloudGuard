@@ -8,6 +8,7 @@ import 'package:audio_service/audio_service.dart';
 import 'package:personalcloud/services/audio_handler_service.dart';
 import 'package:personalcloud/services/audio_handler_manager.dart';
 import 'package:personalcloud/services/r2_service.dart';
+import 'package:personalcloud/services/download_service.dart';
 import 'package:personalcloud/widgets/enhanced_dialogs.dart';
 
 class MusicPlayerScreen extends StatefulWidget {
@@ -242,6 +243,20 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen>
     return '$minutes:$seconds';
   }
 
+  Future<void> _downloadCurrentSong() async {
+    final currentFile = _getCurrentFile();
+    try {
+      final message = await DownloadService().downloadFile(file: currentFile);
+      if (mounted) {
+        EnhancedDialog.showSuccessSnackbar(context, message);
+      }
+    } catch (e) {
+      if (mounted) {
+        EnhancedDialog.showErrorSnackbar(context, 'Download failed: $e');
+      }
+    }
+  }
+
   @override
   void dispose() {
     // Only dispose the rotation controller, not the audio handler
@@ -289,8 +304,12 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen>
         centerTitle: true,
         actions: [
           IconButton(
-            icon: Icon(Icons.more_vert, color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87)),
-            onPressed: () {},
+            icon: Icon(
+              Icons.download_rounded,
+              color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
+            ),
+            tooltip: 'Download song',
+            onPressed: _downloadCurrentSong,
           ),
         ],
       ),

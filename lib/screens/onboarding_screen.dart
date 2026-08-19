@@ -26,8 +26,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       subtitle: 'Client-Side AES-256 Encryption',
       description:
           'Every photo, video, card, and document is encrypted on your device with AES-256 before upload. Zero server access—your data is 100% private to you.',
-      glowColor: Color(0xFF059669),
-      gradientColors: [Color(0xFF081F17), Color(0xFF0F3628), Color(0xFF05120D)],
+      glowColor: const Color(0xFF059669),
+      gradientColors: const [Color(0xFF081F17), Color(0xFF0F3628), Color(0xFF05120D)],
       features: [
         'Zero-Knowledge End-to-End Encryption (E2EE)',
         'Encrypted on phone before upload to R2 cloud',

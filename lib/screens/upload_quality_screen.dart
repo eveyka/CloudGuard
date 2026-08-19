@@ -375,7 +375,7 @@ class _UploadQualityScreenState extends State<UploadQualityScreen> {
           const SizedBox(width: 12),
           Expanded(
             child: Text(
-              'Your chosen quality is applied automatically to all future uploads while preserving fast parallel transfers to Cloudflare R2.',
+              'Your chosen quality is applied automatically to all future uploads while preserving fast parallel transfers to Cloud Server.',
               style: TextStyle(
                 fontSize: 12,
                 color: isDark ? Colors.white60 : Colors.black54,

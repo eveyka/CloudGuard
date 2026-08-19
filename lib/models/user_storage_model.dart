@@ -11,6 +11,7 @@ class UserStorageInfo {
   final DateTime? planExpiresAt;
   final DateTime? gracePeriodExpiresAt;
   final String planStatus;
+  final bool isAdminCustom;
 
   UserStorageInfo({
     required this.usedStorage,
@@ -23,6 +24,7 @@ class UserStorageInfo {
     this.planExpiresAt,
     this.gracePeriodExpiresAt,
     this.planStatus = 'free',
+    this.isAdminCustom = false,
   });
 
   /// Is the plan currently expired (i.e. beyond planExpiresAt)
@@ -116,6 +118,7 @@ class UserStorageInfo {
     final billingCycle = (data['billingCycle'] ?? (expiresAt != null ? 'monthly' : 'none')) as String;
     final storageGB = (data['storageGB'] ?? (maxBytes ~/ (1024 * 1024 * 1024))) as int;
     final status = (data['planStatus'] ?? 'active') as String;
+    final isAdminCustom = (data['adminCustomStorage'] ?? false) as bool;
 
     return UserStorageInfo(
       usedStorage: usedBytes,
@@ -128,6 +131,7 @@ class UserStorageInfo {
       planExpiresAt: expiresAt,
       gracePeriodExpiresAt: graceExpiresAt,
       planStatus: status,
+      isAdminCustom: isAdminCustom,
     );
   }
 }

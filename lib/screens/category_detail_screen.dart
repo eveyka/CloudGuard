@@ -1,5 +1,4 @@
 import 'dart:io';
-import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart' as fp;
@@ -14,6 +13,7 @@ import '../services/r2_service.dart';
 import '../services/upload_quality_service.dart';
 import '../services/video_thumbnail_service.dart';
 import '../services/notification_service.dart';
+import '../services/download_service.dart';
 import 'package:video_thumbnail/video_thumbnail.dart';
 import 'package:personalcloud/screens/trash_screen.dart';
 import 'package:personalcloud/screens/image_viewer_screen.dart';
@@ -23,10 +23,6 @@ import 'package:personalcloud/screens/music_player_screen.dart';
 import 'package:personalcloud/services/metadata_service.dart';
 import 'package:path/path.dart' as path;
 import 'package:url_launcher/url_launcher.dart';
-import 'package:dio/dio.dart';
-import 'package:path_provider/path_provider.dart';
-import 'package:permission_handler/permission_handler.dart';
-import 'package:gal/gal.dart';
 import 'package:personalcloud/screens/purchase_storage_screen.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:personalcloud/widgets/scale_tap.dart';
@@ -759,145 +755,15 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
   }
 
   Future<void> _downloadFile(BuildContext context, FileModel file) async {
-    String? downloadUrl = file.downloadUrl;
-    // Always try to get a fresh URL first
     try {
-      if (file.path.isNotEmpty) {
-        downloadUrl = await _r2Service.getPresignedUrl(file.path);
-      }
-    } catch (e) {
-      print('Failed to get fresh URL: $e');
-      // Fallback to stored URL if available
-    }
-
-    if (downloadUrl == null) {
-      if (context.mounted) {
-        EnhancedDialog.showErrorSnackbar(context, 'File URL not found');
-      }
-      return;
-    }
-
-    try {
-      // 1. Check Permissions (Android < 10 needs storage permission, Android 13+ needs photos/videos for gallery)
-      if (Platform.isAndroid) {
-        PermissionStatus status = PermissionStatus.denied;
-        if (_isImage(file) || _isVideo(file)) {
-          try {
-            status = await Permission.photos.request();
-          } catch (_) {}
-        }
-        if (!status.isGranted) {
-          try {
-            await Permission.storage.request();
-          } catch (_) {}
-        }
-      } else {
-        if (_isImage(file) || _isVideo(file)) {
-          try {
-            await Permission.photos.request();
-          } catch (_) {}
-        }
-      }
-
-      if (!mounted) return;
-      final notificationId = file.id.hashCode;
-      await NotificationService().showProgressNotification(
-        id: notificationId,
-        title: 'Downloading ${file.name}',
-        body: '0%',
-        progress: 0,
-        maxProgress: 100,
-      );
-
-      // 2. Prepare Save Path
-      Directory? directory;
-      try {
-        if (Platform.isAndroid) {
-          // Try standard Download folder first
-          directory = Directory('/storage/emulated/0/Download');
-          // Create subfolder
-          final subDir = Directory('${directory.path}/PersonalCloud');
-          if (!await subDir.exists()) {
-            try {
-              await subDir.create(recursive: true);
-              directory = subDir;
-            } catch (e) {
-              // Fallback if permission denied to create subfolder in Download
-              // This can happen on Android 11+ without legacy storage for File API
-              print('Could not create Download subfolder: $e');
-              // Try App-specific external storage which is accessible
-              directory = await getExternalStorageDirectory();
-            }
-          } else {
-            directory = subDir;
-          }
-        } else {
-          directory = await getApplicationDocumentsDirectory();
-        }
-      } catch (e) {
-        // Ultimate fallback
-        directory = await getApplicationDocumentsDirectory();
-      }
-
-      if (directory == null) {
-        throw Exception('Could not determine save path');
-      }
-
-      final savePath = '${directory.path}/${file.name}';
-
-      // 3. Download using Dio with progress tracking
-      await Dio().download(
-        downloadUrl,
-        savePath,
-        onReceiveProgress: (received, total) {
-          if (total > 0) {
-            final progress = (received / total * 100).toInt();
-            NotificationService().showProgressNotification(
-              id: notificationId,
-              title: 'Downloading ${file.name}',
-              body: '$progress%',
-              progress: progress,
-              maxProgress: 100,
-            );
-          }
-        },
-      );
-
-      // 4. Save to Gallery if Image or Video
-      if (_isImage(file)) {
-        try {
-          await Gal.putImage(savePath);
-        } catch (e) {
-          print('Gallery save error (Image): $e');
-        }
-      } else if (_isVideo(file)) {
-        try {
-          await Gal.putVideo(savePath);
-        } catch (e) {
-          print('Gallery save error (Video): $e');
-        }
-      }
-
-      await NotificationService().showFinishedNotification(
-        id: notificationId,
-        title: 'Download Complete',
-        body: '${file.name} downloaded successfully',
-        isSuccess: true,
-      );
-
+      final savedMessage = await DownloadService().downloadFile(file: file);
       if (context.mounted) {
         EnhancedDialog.showSuccessSnackbar(
           context,
-          'Saved to ${directory.path}',
+          savedMessage,
         );
       }
     } catch (e) {
-      await NotificationService().showFinishedNotification(
-        id: file.id.hashCode,
-        title: 'Download Failed ✗',
-        body: file.name,
-        isSuccess: false,
-      );
       if (context.mounted) {
         EnhancedDialog.showErrorSnackbar(context, 'Download failed: $e');
       }

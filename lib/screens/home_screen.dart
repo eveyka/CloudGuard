@@ -43,9 +43,8 @@ import '../services/notification_service.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'trash_screen.dart';
-import 'lock_screen.dart';
+import 'vault_security_screen.dart';
 import 'notifications_screen.dart';
-import '../services/lock_service.dart';
 import '../models/notification_model.dart';
 import 'package:personalcloud/utils/app_theme.dart';
 
@@ -4434,57 +4433,12 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _lockVault(BuildContext context) {
-    final lockService = LockService();
-    if (lockService.isLockEnabled) {
-      final user = _authService.currentUser;
-      if (user != null) {
-        _firestoreService.addNotification(
-          user.uid,
-          NotificationModel(
-            id: '',
-            title: 'Vault Locked',
-            description: 'Your vault has been locked automatically.',
-            type: 'security',
-            timestamp: DateTime.now(),
-          ),
-        );
-      }
-      Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (context) => LockScreen(
-            onAuthenticated: () {
-              Navigator.pop(context);
-            },
-          ),
-        ),
-      );
-    } else {
-      showDialog(
-        context: context,
-        builder: (context) => AlertDialog(
-          backgroundColor: Theme.of(context).cardColor,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-          title: const Text('App Lock Not Enabled'),
-          content: const Text('Please enable App Lock in Settings to lock your vault.'),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Cancel'),
-            ),
-            TextButton(
-              onPressed: () {
-                Navigator.pop(context);
-                setState(() {
-                  _currentTab = 3; // Switch to Settings tab
-                });
-              },
-              child: const Text('Go to Settings'),
-            ),
-          ],
-        ),
-      );
-    }
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => const VaultSecurityScreen(),
+      ),
+    );
   }
 
   void _runSecurityScan(BuildContext context) {

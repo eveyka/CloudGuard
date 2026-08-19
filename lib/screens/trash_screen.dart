@@ -140,7 +140,7 @@ class _TrashScreenState extends State<TrashScreen>
 
       if (mounted) {
         Navigator.pop(context); // Dismiss loading
-        _showSnack('File permanently deleted from cloud storage (R2)', isError: false);
+        _showSnack('File permanently deleted from cloud server', isError: false);
       }
     } catch (e) {
       if (mounted) {
@@ -301,7 +301,7 @@ class _TrashScreenState extends State<TrashScreen>
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            'This file will be permanently deleted from Cloudflare R2 cloud storage and your database. Once deleted, it CANNOT be recovered.',
+                            'This file will be permanently deleted from Cloud Server storage and your database. Once deleted, it CANNOT be recovered.',
                             style: TextStyle(
                               color: isDark ? Colors.white70 : Colors.black87,
                               fontSize: 11.5,
@@ -469,7 +469,7 @@ class _TrashScreenState extends State<TrashScreen>
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          'These files will be permanently purged from Cloudflare R2 cloud storage. No backup or recovery will be possible.',
+                          'These files will be permanently purged from Cloud Server storage. No backup or recovery will be possible.',
                           style: TextStyle(
                             color: isDark ? Colors.white70 : Colors.black87,
                             fontSize: 11.5,
