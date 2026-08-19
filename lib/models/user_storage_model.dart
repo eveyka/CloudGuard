@@ -84,6 +84,58 @@ class UserStorageInfo {
     return diff < 0 ? 0 : diff + 1;
   }
 
+  static int _parseIntBytes(dynamic val, int fallback) {
+    if (val == null) return fallback;
+    if (val is int) return val;
+    if (val is num) return val.toInt();
+    if (val is String) {
+      final s = val.trim();
+      final numDirect = int.tryParse(s);
+      if (numDirect != null) return numDirect;
+      final doubleDirect = double.tryParse(s);
+      if (doubleDirect != null) return doubleDirect.toInt();
+
+      final lower = s.toLowerCase();
+      final match = RegExp(r'([\d.]+)\s*(gb|mb|kb|b)?').firstMatch(lower);
+      if (match != null) {
+        final amount = double.tryParse(match.group(1) ?? '') ?? 0.0;
+        final unit = match.group(2) ?? '';
+        if (unit == 'gb') return (amount * 1024 * 1024 * 1024).toInt();
+        if (unit == 'mb') return (amount * 1024 * 1024).toInt();
+        if (unit == 'kb') return (amount * 1024).toInt();
+        return amount.toInt();
+      }
+    }
+    return fallback;
+  }
+
+  static DateTime? _parseDateTime(dynamic val) {
+    if (val == null) return null;
+    if (val is Timestamp) return val.toDate();
+    if (val is DateTime) return val;
+    if (val is int) {
+      return val < 10000000000
+          ? DateTime.fromMillisecondsSinceEpoch(val * 1000)
+          : DateTime.fromMillisecondsSinceEpoch(val);
+    }
+    if (val is String) {
+      return DateTime.tryParse(val);
+    }
+    return null;
+  }
+
+  static bool _parseBool(dynamic val, bool fallback) {
+    if (val == null) return fallback;
+    if (val is bool) return val;
+    if (val is num) return val != 0;
+    if (val is String) {
+      final s = val.trim().toLowerCase();
+      if (s == 'true' || s == '1' || s == 'yes') return true;
+      if (s == 'false' || s == '0' || s == 'no') return false;
+    }
+    return fallback;
+  }
+
   factory UserStorageInfo.fromFirestore(Map<String, dynamic>? data, {int defaultBaseBytes = 100 * 1024 * 1024}) {
     if (data == null) {
       return UserStorageInfo(
@@ -93,32 +145,40 @@ class UserStorageInfo {
       );
     }
 
-    final maxBytes = (data['maxStorage'] ?? defaultBaseBytes) as int;
-    final usedBytes = (data['usedStorage'] ?? 0) as int;
-    final baseBytes = (data['baseStorage'] ?? defaultBaseBytes) as int;
+    final maxBytes = _parseIntBytes(
+      data['maxStorage'] ?? data['storageLimit'] ?? data['max_storage'] ?? data['totalStorage'],
+      defaultBaseBytes,
+    );
+    final usedBytes = _parseIntBytes(
+      data['usedStorage'] ?? data['storageUsed'] ?? data['used_storage'] ?? data['totalStorageUsed'] ?? data['storage'],
+      0,
+    );
+    final baseBytes = _parseIntBytes(
+      data['baseStorage'] ?? data['base_storage'],
+      maxBytes > defaultBaseBytes ? maxBytes : defaultBaseBytes,
+    );
 
-    DateTime? purchasedAt;
-    if (data['planPurchasedAt'] is Timestamp) {
-      purchasedAt = (data['planPurchasedAt'] as Timestamp).toDate();
-    }
+    DateTime? purchasedAt = _parseDateTime(data['planPurchasedAt']);
+    DateTime? expiresAt = _parseDateTime(data['planExpiresAt']);
+    DateTime? graceExpiresAt = _parseDateTime(data['gracePeriodExpiresAt']);
 
-    DateTime? expiresAt;
-    if (data['planExpiresAt'] is Timestamp) {
-      expiresAt = (data['planExpiresAt'] as Timestamp).toDate();
-    }
-
-    DateTime? graceExpiresAt;
-    if (data['gracePeriodExpiresAt'] is Timestamp) {
-      graceExpiresAt = (data['gracePeriodExpiresAt'] as Timestamp).toDate();
-    } else if (expiresAt != null) {
+    if (graceExpiresAt == null && expiresAt != null) {
       graceExpiresAt = expiresAt.add(const Duration(days: 30));
     }
 
-    final planName = (data['currentPlan'] ?? data['planName'] ?? (maxBytes > defaultBaseBytes ? 'Upgraded Plan' : 'Free Tier')) as String;
-    final billingCycle = (data['billingCycle'] ?? (expiresAt != null ? 'monthly' : 'none')) as String;
-    final storageGB = (data['storageGB'] ?? (maxBytes ~/ (1024 * 1024 * 1024))) as int;
-    final status = (data['planStatus'] ?? 'active') as String;
-    final isAdminCustom = (data['adminCustomStorage'] ?? false) as bool;
+    final rawPlanName = data['currentPlan'] ?? data['planName'];
+    final planName = rawPlanName != null
+        ? rawPlanName.toString()
+        : (maxBytes > defaultBaseBytes ? 'Upgraded Plan' : 'Free Tier');
+
+    final rawBilling = data['billingCycle'];
+    final billingCycle = rawBilling != null
+        ? rawBilling.toString()
+        : (expiresAt != null ? 'monthly' : 'none');
+
+    final storageGB = _parseIntBytes(data['storageGB'], maxBytes ~/ (1024 * 1024 * 1024));
+    final status = (data['planStatus'] ?? 'active').toString();
+    final isAdminCustom = _parseBool(data['adminCustomStorage'], false);
 
     return UserStorageInfo(
       usedStorage: usedBytes,

@@ -699,14 +699,15 @@ class _VaultSecurityScreenState extends State<VaultSecurityScreen> {
   }
 
   Widget _buildAppLockCard({required bool isDark, required Color primaryColor}) {
-    return Container(
-      decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1E293B) : Colors.white,
+    return Material(
+      color: isDark ? const Color(0xFF1E293B) : Colors.white,
+      shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(
+        side: BorderSide(
           color: isDark ? Colors.white.withValues(alpha: 0.08) : Colors.black.withValues(alpha: 0.05),
         ),
       ),
+      clipBehavior: Clip.antiAlias,
       child: Column(
         children: [
           SwitchListTile(

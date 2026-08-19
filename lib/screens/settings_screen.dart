@@ -20,6 +20,7 @@ import 'package:personalcloud/screens/upload_quality_screen.dart';
 import 'package:personalcloud/utils/app_theme.dart';
 import 'package:personalcloud/models/user_storage_model.dart';
 import 'package:personalcloud/services/notification_service.dart';
+import 'package:personalcloud/screens/change_password_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
   final bool isTab;
@@ -1295,22 +1296,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
             subtitle: email,
             trailing: const SizedBox.shrink(),
           ),
-          if (isGoogleUser && _needsSetup)
+          if (!_hasPassword)
             _buildSettingsTile(
-              icon: Icons.link_rounded,
-              iconColor: Theme.of(context).colorScheme.primary,
-              title: 'Connect Email & Password',
-              subtitle: 'Set up Unique ID and password for direct login',
-              onTap: _showDirectLoginSetup,
-              isLast: true,
-            )
-          else if (!_hasPassword)
-            _buildSettingsTile(
-              icon: Icons.password_rounded,
+              icon: Icons.key_rounded,
               iconColor: const Color(0xFFF59E0B),
-              title: 'Set Backup Password',
-              subtitle: 'Set a password to login with email',
-              onTap: _showSetPasswordDialog,
+              title: isGoogleUser ? 'Set Account Password' : 'Set Backup Password',
+              subtitle: 'Create a password to enable direct login with email & password',
+              onTap: _openPasswordScreen,
               isLast: true,
             )
           else
@@ -1319,7 +1311,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               iconColor: const Color(0xFFF59E0B),
               title: 'Change Password',
               subtitle: 'Update your account login password',
-              onTap: _showChangePasswordDialog,
+              onTap: _openPasswordScreen,
               isLast: true,
             ),
         ],
@@ -1790,6 +1782,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
+  void _openPasswordScreen() {
+    final user = _authService.currentUser;
+    final email = user?.email ?? '';
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ChangePasswordScreen(
+          email: email,
+          hasPassword: _hasPassword,
+        ),
+      ),
+    ).then((val) {
+      if (val == true || mounted) {
+        _loadSettings();
+      }
+    });
+  }
+
   Future<void> _showDirectLoginSetup() async {
     final success = await EnhancedDialog.showSetupUniqueIdAndPasswordDialog(
       context: context,
@@ -1804,273 +1814,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
       }
       await _loadSettings();
     }
-  }
-
-  Future<void> _showSetPasswordDialog() async {
-    final TextEditingController passwordController = TextEditingController();
-    bool isLoading = false;
-
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (dialogCtx) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          backgroundColor: Theme.of(context).cardColor,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-            side: BorderSide(
-              color: Theme.of(context).brightness == Brightness.dark
-                  ? Colors.white12
-                  : Colors.black12,
-            ),
-          ),
-          title: Text(
-            'Set Password',
-            style: TextStyle(
-              fontWeight: FontWeight.bold,
-              fontSize: 18,
-              color: Theme.of(context).brightness == Brightness.dark
-                  ? Colors.white
-                  : Colors.black87,
-            ),
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                'Add a password so you can log in with email and password directly.',
-                style: TextStyle(
-                  color: Theme.of(context).brightness == Brightness.dark
-                      ? Colors.white70
-                      : Colors.black54,
-                ),
-              ),
-              const SizedBox(height: 16),
-              TextField(
-                controller: passwordController,
-                obscureText: true,
-                style: TextStyle(
-                  color: Theme.of(context).brightness == Brightness.dark
-                      ? Colors.white
-                      : Colors.black87,
-                ),
-                decoration: InputDecoration(
-                  labelText: 'New Password',
-                  prefixIcon: const Icon(Icons.lock_rounded),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          actions: [
-            if (!isLoading)
-              TextButton(
-                onPressed: () => Navigator.pop(dialogCtx),
-                child: const Text('Cancel'),
-              ),
-            isLoading
-                ? const Padding(
-                    padding: EdgeInsets.only(right: 16),
-                    child: CircularProgressIndicator(),
-                  )
-                : ElevatedButton(
-                    onPressed: () async {
-                      if (passwordController.text.length < 6) {
-                        EnhancedDialog.showErrorSnackbar(
-                          dialogCtx,
-                          'Password must be at least 6 characters',
-                        );
-                        return;
-                      }
-                      setDialogState(() => isLoading = true);
-                      try {
-                        await _authService.setPassword(passwordController.text);
-                        if (!mounted) return;
-                        Navigator.pop(dialogCtx);
-                        EnhancedDialog.showSuccessSnackbar(
-                          context,
-                          'Password set successfully',
-                        );
-                        await _loadSettings();
-                      } catch (e) {
-                        setDialogState(() => isLoading = false);
-                        if (!mounted) return;
-                        EnhancedDialog.showErrorSnackbar(
-                          dialogCtx,
-                          'Failed to set password. Try logging out and back in.',
-                        );
-                      }
-                    },
-                    child: const Text('Save'),
-                  ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Future<void> _showChangePasswordDialog() async {
-    final TextEditingController currentPasswordController =
-        TextEditingController();
-    final TextEditingController newPasswordController =
-        TextEditingController();
-    final TextEditingController confirmPasswordController =
-        TextEditingController();
-    bool isLoading = false;
-    bool obscureCurrent = true;
-    bool obscureNew = true;
-
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (dialogCtx) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          backgroundColor: Theme.of(context).cardColor,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-            side: BorderSide(
-              color: Theme.of(context).brightness == Brightness.dark
-                  ? Colors.white12
-                  : Colors.black12,
-            ),
-          ),
-          title: Text(
-            'Change Password',
-            style: TextStyle(
-              fontWeight: FontWeight.bold,
-              fontSize: 18,
-              color: Theme.of(context).brightness == Brightness.dark
-                  ? Colors.white
-                  : Colors.black87,
-            ),
-          ),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: currentPasswordController,
-                  obscureText: obscureCurrent,
-                  decoration: InputDecoration(
-                    labelText: 'Current Password',
-                    prefixIcon: const Icon(Icons.lock_open_rounded),
-                    suffixIcon: IconButton(
-                      icon: Icon(
-                        obscureCurrent
-                            ? Icons.visibility_off
-                            : Icons.visibility,
-                      ),
-                      onPressed: () =>
-                          setDialogState(() => obscureCurrent = !obscureCurrent),
-                    ),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: newPasswordController,
-                  obscureText: obscureNew,
-                  decoration: InputDecoration(
-                    labelText: 'New Password',
-                    prefixIcon: const Icon(Icons.lock_rounded),
-                    suffixIcon: IconButton(
-                      icon: Icon(
-                        obscureNew
-                            ? Icons.visibility_off
-                            : Icons.visibility,
-                      ),
-                      onPressed: () => setDialogState(() => obscureNew = !obscureNew),
-                    ),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: confirmPasswordController,
-                  obscureText: true,
-                  decoration: InputDecoration(
-                    labelText: 'Confirm New Password',
-                    prefixIcon: const Icon(Icons.lock_rounded),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            if (!isLoading)
-              TextButton(
-                onPressed: () => Navigator.pop(dialogCtx),
-                child: const Text('Cancel'),
-              ),
-            isLoading
-                ? const Padding(
-                    padding: EdgeInsets.only(right: 16),
-                    child: CircularProgressIndicator(),
-                  )
-                : ElevatedButton(
-                    onPressed: () async {
-                      final currentPass = currentPasswordController.text;
-                      final newPass = newPasswordController.text;
-                      final confirmPass = confirmPasswordController.text;
-
-                      if (currentPass.isEmpty) {
-                        EnhancedDialog.showErrorSnackbar(
-                          dialogCtx,
-                          'Please enter your current password',
-                        );
-                        return;
-                      }
-                      if (newPass.length < 6) {
-                        EnhancedDialog.showErrorSnackbar(
-                          dialogCtx,
-                          'New password must be at least 6 characters',
-                        );
-                        return;
-                      }
-                      if (newPass != confirmPass) {
-                        EnhancedDialog.showErrorSnackbar(
-                          dialogCtx,
-                          'Passwords do not match',
-                        );
-                        return;
-                      }
-
-                      setDialogState(() => isLoading = true);
-                      try {
-                        await _authService.reauthenticateWithEmail(currentPass);
-                        await _authService.setPassword(newPass);
-
-                        if (!mounted) return;
-                        Navigator.pop(dialogCtx);
-                        EnhancedDialog.showSuccessSnackbar(
-                          context,
-                          'Password changed successfully! ✨',
-                        );
-                        await _loadSettings();
-                      } catch (e) {
-                        setDialogState(() => isLoading = false);
-                        if (!mounted) return;
-                        EnhancedDialog.showErrorSnackbar(
-                          dialogCtx,
-                          'Failed to change password. Make sure current password is correct.',
-                        );
-                      }
-                    },
-                    child: const Text('Save'),
-                  ),
-          ],
-        ),
-      ),
-    );
   }
 
   void _showHiddenFolderGuide() {

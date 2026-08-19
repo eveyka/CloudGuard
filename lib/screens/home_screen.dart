@@ -125,6 +125,7 @@ class _HomeScreenState extends State<HomeScreen> {
       _initStreamsForUser(initialUser.uid);
     }
     _loadDismissedAnnouncements();
+    _loadCategoryViewPreference();
     // Defer heavy network & DB syncing until after first smooth frame render
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
@@ -134,6 +135,24 @@ class _HomeScreenState extends State<HomeScreen> {
         _syncStorageAndCheckPlanExpiry();
       }
     });
+  }
+
+  Future<void> _loadCategoryViewPreference() async {
+    final prefs = await SharedPreferences.getInstance();
+    final saved = prefs.getBool('home_categories_is_grid_view');
+    if (saved != null && mounted) {
+      setState(() {
+        _isGridView = saved;
+      });
+    }
+  }
+
+  Future<void> _setGridView(bool isGrid) async {
+    setState(() {
+      _isGridView = isGrid;
+    });
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('home_categories_is_grid_view', isGrid);
   }
 
   Future<void> _syncStorageAndCheckPlanExpiry() async {
@@ -226,20 +245,9 @@ class _HomeScreenState extends State<HomeScreen> {
 
           setState(() {
             _needsPassword = !hasPwd;
-            // ONLY need setup if the user has NOT completed setup and does NOT have a unique ID
             _needsSetup = !isSetupCompleted;
             _setupBannerDismissed = isDismissed;
           });
-
-          // Auto-prompt ONLY ONCE for new Google users who have NEVER completed setup and NEVER dismissed it
-          if (_needsSetup && !isDismissed && !_hasAutoPrompted) {
-            _hasAutoPrompted = true;
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              if (mounted) {
-                _triggerSetupDialog();
-              }
-            });
-          }
         }
       } catch (e) {
         debugPrint('Error checking user setup status: $e');
@@ -1927,127 +1935,6 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ),
 
-          if (_needsSetup && !_setupBannerDismissed)
-            SliverToBoxAdapter(
-              child: Stack(
-                children: [
-                  Container(
-                    margin: EdgeInsets.fromLTRB(20, 16, 20, 0),
-                    padding: EdgeInsets.fromLTRB(16, 16, 44, 16),
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        colors: [
-                          Color(0xFF1976D2).withOpacity(0.15),
-                          Color(0xFF2196F3).withOpacity(0.15),
-                        ],
-                      ),
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(
-                        color: Color(0xFF2196F3).withOpacity(0.3),
-                        width: 1,
-                      ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Color(0xFF2196F3).withOpacity(0.05),
-                          blurRadius: 10,
-                          spreadRadius: 2,
-                        ),
-                      ],
-                    ),
-                    child: Row(
-                      children: [
-                        Container(
-                          padding: EdgeInsets.all(8),
-                          decoration: BoxDecoration(
-                            color: Color(0xFF2196F3).withOpacity(0.15),
-                            shape: BoxShape.circle,
-                          ),
-                          child: Icon(
-                            Icons.shield_rounded,
-                            color: Color(0xFF2196F3),
-                            size: 20,
-                          ),
-                        ),
-                        SizedBox(width: 16),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Direct Login Setup',
-                                style: TextStyle(
-                                  color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 14,
-                                ),
-                              ),
-                              SizedBox(height: 4),
-                              Text(
-                                _needsPassword
-                                    ? 'Set up your Unique ID and password to log in directly without Google.'
-                                    : 'Set up your Unique ID to log in using a username.',
-                                style: TextStyle(
-                                  color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withOpacity(0.7),
-                                  fontSize: 12,
-                                  height: 1.3,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        SizedBox(width: 12),
-                        ElevatedButton(
-                          onPressed: _triggerSetupDialog,
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: Color(0xFF2196F3),
-                            foregroundColor: Theme.of(context).scaffoldBackgroundColor,
-                            padding: EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                          ),
-                          child: Text(
-                            'Setup',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Positioned(
-                    top: 24,
-                    right: 28,
-                    child: GestureDetector(
-                      onTap: () async {
-                        final user = _authService.currentUser;
-                        if (user != null) {
-                          final prefs = await SharedPreferences.getInstance();
-                          await prefs.setBool('direct_login_setup_dismissed_${user.uid}', true);
-                          setState(() {
-                            _setupBannerDismissed = true;
-                          });
-                        }
-                      },
-                      child: Container(
-                        padding: EdgeInsets.all(4),
-                        decoration: BoxDecoration(
-                          color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withOpacity(0.08),
-                          shape: BoxShape.circle,
-                        ),
-                        child: Icon(
-                          Icons.close_rounded,
-                          size: 16,
-                          color: (Theme.of(context).brightness == Brightness.dark ? Colors.white70 : Colors.black54),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
 
           // Announcements Section
           SliverToBoxAdapter(
@@ -2123,11 +2010,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         child: Row(
                           children: [
                             GestureDetector(
-                              onTap: () {
-                                setState(() {
-                                  _isGridView = true;
-                                });
-                              },
+                              onTap: () => _setGridView(true),
                               child: Container(
                                 padding: EdgeInsets.symmetric(horizontal: 8, vertical: 6),
                                 decoration: BoxDecoration(
@@ -2142,11 +2025,7 @@ class _HomeScreenState extends State<HomeScreen> {
                               ),
                             ),
                             GestureDetector(
-                              onTap: () {
-                                setState(() {
-                                  _isGridView = false;
-                                });
-                              },
+                              onTap: () => _setGridView(false),
                               child: Container(
                                 padding: EdgeInsets.symmetric(horizontal: 8, vertical: 6),
                                 decoration: BoxDecoration(

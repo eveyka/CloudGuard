@@ -59,6 +59,11 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    // ─── Broadcast History & Notifications ──────────────────────────────────
+    match /broadcast_history/{historyId} {
+      allow read, write: if isLoggedIn();
+    }
+
     // ─── Song Requests (if used) ─────────────────────────────────────────────
     match /song_requests/{requestId} {
       allow read, create: if isLoggedIn();

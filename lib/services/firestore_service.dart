@@ -130,13 +130,11 @@ class FirestoreService {
   Future<Map<String, int>> getUserStorageInfo(String userId) async {
     final doc = await _db.collection('users').doc(userId).get();
     if (doc.exists && doc.data() != null) {
-      final data = doc.data()!;
-      if (data.containsKey('maxStorage')) {
-        return {
-          'usedStorage': (data['usedStorage'] ?? 0) as int,
-          'maxStorage': data['maxStorage'] as int,
-        };
-      }
+      final info = UserStorageInfo.fromFirestore(doc.data()!);
+      return {
+        'usedStorage': info.usedStorage,
+        'maxStorage': info.maxStorage,
+      };
     }
 
     // Fetch dynamic default limit
@@ -154,12 +152,8 @@ class FirestoreService {
       debugPrint('Error fetching default free storage setting: $e');
     }
 
-    final usedStorage = (doc.exists && doc.data() != null)
-        ? (doc.data()!['usedStorage'] ?? 0) as int
-        : 0;
-
     return {
-      'usedStorage': usedStorage,
+      'usedStorage': 0,
       'maxStorage': defaultBytes,
     };
   }
@@ -172,13 +166,11 @@ class FirestoreService {
         .snapshots()
         .map((doc) {
       if (doc.exists && doc.data() != null) {
-        final data = doc.data()!;
-        if (data.containsKey('maxStorage')) {
-          return {
-            'usedStorage': (data['usedStorage'] ?? 0) as int,
-            'maxStorage': data['maxStorage'] as int,
-          };
-        }
+        final info = UserStorageInfo.fromFirestore(doc.data()!);
+        return {
+          'usedStorage': info.usedStorage,
+          'maxStorage': info.maxStorage,
+        };
       }
       return {
         'usedStorage': 0,
