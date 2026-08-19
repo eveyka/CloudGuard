@@ -6,12 +6,13 @@ import 'package:personalcloud/models/category_model.dart';
 import 'package:personalcloud/models/file_model.dart';
 import 'package:personalcloud/services/auth_service.dart';
 import 'package:personalcloud/services/firestore_service.dart';
+import 'package:personalcloud/services/r2_service.dart';
 import 'package:personalcloud/screens/category_detail_screen.dart';
 import 'package:personalcloud/screens/category_forgot_password_screen.dart';
 import 'package:personalcloud/widgets/enhanced_dialogs.dart';
 import 'package:personalcloud/widgets/skeleton_loader.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:personalcloud/utils/app_router.dart';
-import 'package:personalcloud/widgets/encrypted_image_widget.dart';
 
 /// A model representing a subcategory tile shown on the landing page.
 class _SubcategoryItem {
@@ -48,6 +49,7 @@ class MediaSubcategoryScreen extends StatefulWidget {
 class _MediaSubcategoryScreenState extends State<MediaSubcategoryScreen> {
   final FirestoreService _firestoreService = FirestoreService();
   final AuthService _authService = AuthService();
+  final CloudflareR2Service _r2Service = CloudflareR2Service();
 
   /// Custom subcategory keys added by the user (stored in category.customSubcategories)
   List<String> _customSubcategories = [];
@@ -793,18 +795,52 @@ class _MediaSubcategoryScreenState extends State<MediaSubcategoryScreen> {
   }
 
   Widget _buildPreviewTile(FileModel file) {
-    return EncryptedImageWidget(
-      file: file,
-      fit: BoxFit.cover,
-      placeholder: const ShimmerImagePlaceholder(
-        borderRadius: 0,
-        icon: Icons.photo_outlined,
-      ),
-      errorWidget: Container(
-        color: Theme.of(context).cardColor,
-        alignment: Alignment.center,
-        child: const Icon(Icons.photo_outlined, size: 24),
-      ),
-    );
+    if (file.localFile != null) {
+      return Image.file(file.localFile!, fit: BoxFit.cover);
+    }
+
+    if (file.path.isNotEmpty && !file.path.startsWith('http')) {
+      return FutureBuilder<String>(
+        future: _r2Service.getPresignedUrl(file.path),
+        builder: (ctx, snap) {
+          if (snap.hasData && snap.data!.isNotEmpty) {
+            return CachedNetworkImage(
+              imageUrl: snap.data!,
+              cacheKey: file.path,
+              fit: BoxFit.cover,
+              memCacheWidth: 350,
+              placeholder: (context, url) => const ShimmerImagePlaceholder(
+                borderRadius: 0,
+                icon: Icons.photo_outlined,
+              ),
+              errorWidget: (context, url, error) => Container(
+                color: Theme.of(context).cardColor,
+                alignment: Alignment.center,
+                child: const Icon(Icons.broken_image_rounded, size: 24),
+              ),
+            );
+          }
+          return const ShimmerImagePlaceholder(
+            borderRadius: 0,
+            icon: Icons.photo_outlined,
+          );
+        },
+      );
+    }
+
+    if (file.downloadUrl != null && file.downloadUrl!.isNotEmpty) {
+      return CachedNetworkImage(
+        imageUrl: file.downloadUrl!,
+        fit: BoxFit.cover,
+        memCacheWidth: 350,
+        placeholder: (context, url) => const ShimmerImagePlaceholder(
+          borderRadius: 0,
+          icon: Icons.photo_outlined,
+        ),
+        errorWidget: (context, url, error) => Container(color: Theme.of(context).cardColor),
+      );
+    }
+
+    return const ShimmerImagePlaceholder(borderRadius: 0, icon: Icons.photo_outlined);
   }
 }

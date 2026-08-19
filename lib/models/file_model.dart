@@ -17,8 +17,6 @@ class FileModel {
   final String? categoryId; // Category this file belongs to
   final String? section; // Sub-section (e.g., 'government_id', 'education')
   final File? localFile; // For optimistic UI updates
-  final bool isEncrypted; // Zero-Knowledge End-to-End Encryption flag
-  final String? encryptionAlgorithm; // e.g., 'AES-256-CBC'
 
   FileModel({
     required this.id,
@@ -35,8 +33,6 @@ class FileModel {
     this.categoryId,
     this.section,
     this.localFile,
-    this.isEncrypted = true,
-    this.encryptionAlgorithm = 'AES-256-CBC',
   }) : downloadUrl = _resolveUrl(downloadUrl);
 
   final String? downloadUrl;
@@ -69,8 +65,6 @@ class FileModel {
       'isHidden': isHidden,
       'categoryId': categoryId,
       'section': section,
-      'isEncrypted': isEncrypted,
-      'encryptionAlgorithm': encryptionAlgorithm,
     };
     if (deletedAt != null) {
       map['deletedAt'] = Timestamp.fromDate(deletedAt!);
@@ -119,8 +113,6 @@ class FileModel {
       isHidden: data['isHidden'] ?? false,
       categoryId: data['categoryId'],
       section: data['section'],
-      isEncrypted: data['isEncrypted'] ?? false, // Legacy files default to false
-      encryptionAlgorithm: data['encryptionAlgorithm'],
     );
   }
 }

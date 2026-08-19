@@ -17,7 +17,6 @@ import 'package:personalcloud/widgets/enhanced_dialogs.dart';
 import 'package:personalcloud/widgets/skeleton_loader.dart';
 import 'package:photo_view/photo_view.dart';
 import 'package:photo_view/photo_view_gallery.dart';
-import 'package:personalcloud/widgets/encrypted_image_widget.dart';
 
 class ImageViewerScreen extends StatefulWidget {
   final FileModel file;
@@ -648,19 +647,6 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
                           );
                         }
 
-                        if (file.isEncrypted) {
-                          return PhotoViewGalleryPageOptions.customChild(
-                            child: EncryptedImageWidget(
-                              file: file,
-                              fit: BoxFit.contain,
-                            ),
-                            initialScale: PhotoViewComputedScale.contained,
-                            minScale: PhotoViewComputedScale.contained,
-                            maxScale: PhotoViewComputedScale.covered * 4.1,
-                            heroAttributes: PhotoViewHeroAttributes(tag: 'img_${file.id}'),
-                          );
-                        }
-
                         final String? cachedUrl = _urlCache[file.path] ??
                             ((file.path.isEmpty && file.downloadUrl != null && file.downloadUrl!.isNotEmpty)
                                 ? file.downloadUrl
@@ -694,8 +680,7 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
                       },
                     )
                   : (_currentFile.localFile != null ||
-                          (!_currentFile.isEncrypted &&
-                              _urlCache[_currentFile.path] != null &&
+                          (_urlCache[_currentFile.path] != null &&
                               _urlCache[_currentFile.path]!.isNotEmpty))
                       ? PhotoView(
                           imageProvider: _currentFile.localFile != null
@@ -1203,15 +1188,6 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
 
     if (file.localFile != null) {
       imageWidget = Image.file(file.localFile!, fit: BoxFit.contain);
-    } else if (file.isEncrypted) {
-      imageWidget = EncryptedImageWidget(
-        file: file,
-        fit: BoxFit.contain,
-        placeholder: const ShimmerImagePlaceholder(
-          borderRadius: 0,
-          icon: Icons.lock_rounded,
-        ),
-      );
     } else if (file.path.isNotEmpty) {
       if (_urlCache.containsKey(file.path)) {
         imageWidget = CachedNetworkImage(

@@ -17,7 +17,6 @@ import 'package:personalcloud/screens/purchase_storage_screen.dart';
 import 'package:personalcloud/screens/storage_overview_screen.dart';
 import 'package:personalcloud/screens/theme_appearance_screen.dart';
 import 'package:personalcloud/screens/upload_quality_screen.dart';
-import 'package:personalcloud/screens/vault_recovery_phrase_screen.dart';
 import 'package:personalcloud/utils/app_theme.dart';
 import 'package:personalcloud/models/user_storage_model.dart';
 
@@ -1476,20 +1475,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ),
       child: Column(
         children: [
-          _buildSettingsTile(
-            icon: Icons.key_rounded,
-            iconColor: const Color(0xFF6366F1),
-            title: 'Zero-Knowledge E2EE Recovery Key',
-            subtitle: 'Backup 12-word cryptographic recovery phrase',
-            onTap: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => const VaultRecoveryPhraseScreen(),
-                ),
-              );
-            },
-          ),
           _buildSettingsTile(
             icon: Icons.explore_rounded,
             iconColor: const Color(0xFFF59E0B),

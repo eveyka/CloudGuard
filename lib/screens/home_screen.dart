@@ -23,8 +23,6 @@ import 'cards_wallet_screen.dart';
 import 'hidden_folder_screen.dart';
 import 'hidden_folder_forgot_password_screen.dart';
 import 'media_subcategory_screen.dart';
-import 'vault_recovery_phrase_screen.dart';
-import 'package:personalcloud/widgets/encrypted_image_widget.dart';
 import 'password_manager/password_subcategory_screen.dart';
 import 'contact_manager/contact_list_screen.dart';
 import 'dart:async';

@@ -21,7 +21,6 @@ import 'package:personalcloud/screens/trash_screen.dart';
 import 'package:personalcloud/screens/login_screen.dart';
 import 'package:personalcloud/screens/change_password_screen.dart';
 import 'package:personalcloud/screens/forgot_password_screen.dart';
-import 'package:personalcloud/screens/vault_recovery_phrase_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -1702,22 +1701,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
             onTap: () => Navigator.push(
               context,
               MaterialPageRoute(builder: (_) => const SettingsScreen()),
-            ),
-            isDark: isDark,
-          ),
-          Divider(
-            height: 1,
-            color: isDark ? Colors.white10 : Colors.black.withValues(alpha: 0.05),
-          ),
-          // Zero-Knowledge Vault Recovery Phrase Tile
-          _profileActionTile(
-            icon: Icons.key_rounded,
-            iconColor: const Color(0xFF6366F1),
-            title: 'Vault Recovery Key (12 Words)',
-            subtitle: 'Backup your Zero-Knowledge E2EE encryption key',
-            onTap: () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const VaultRecoveryPhraseScreen()),
             ),
             isDark: isDark,
           ),
