@@ -11,7 +11,6 @@ import 'package:personalcloud/services/auth_service.dart';
 import 'package:personalcloud/services/firestore_service.dart';
 import 'package:personalcloud/services/r2_service.dart';
 import 'package:personalcloud/services/video_thumbnail_service.dart';
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:personalcloud/widgets/encrypted_image_widget.dart';
 
 class TrashScreen extends StatefulWidget {
