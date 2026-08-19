@@ -3361,12 +3361,24 @@ class _NoteEditorState extends State<_NoteEditor>
   }
 
   Future<void> _handleBackNavigation([dynamic result]) async {
-    if (_isExiting) return;
+    if (_isExiting) {
+      if (mounted && Navigator.of(context).canPop()) {
+        Navigator.of(context).pop(result);
+      }
+      return;
+    }
     _isExiting = true;
     _debounce?.cancel();
     _wordSnapshotDebounce?.cancel();
-    await _saveNote();
-    if (mounted) {
+
+    // Fast attempt to save note with 350ms timeout so back navigation never hangs or freezes
+    try {
+      await _saveNote().timeout(const Duration(milliseconds: 350));
+    } catch (e) {
+      debugPrint('Save note during exit completed/handled: $e');
+    }
+
+    if (mounted && Navigator.of(context).canPop()) {
       Navigator.of(context).pop(result);
     }
   }
@@ -3843,6 +3855,15 @@ class _NoteEditorState extends State<_NoteEditor>
               ),
             ],
           ),
+          const SizedBox(width: 4),
+          // ── Quick Save & Exit Button ──
+          IconButton(
+            icon: const Icon(Icons.check_circle_rounded, color: Color(0xFF10B981), size: 23),
+            padding: const EdgeInsets.all(6),
+            constraints: const BoxConstraints(),
+            tooltip: 'Done / Save',
+            onPressed: () => _handleBackNavigation(),
+          ),
         ],
       ),
     );
@@ -4091,6 +4112,66 @@ class _NoteEditorState extends State<_NoteEditor>
                         padding: EdgeInsets.zero,
                         constraints: const BoxConstraints(),
                         onPressed: () => _moveBlockDown(blockIndex),
+                      ),
+                      const SizedBox(width: 4),
+                    ],
+                    // ── Direct Finish / Edit Button outside 3-dot menu ──
+                    if (group.isEditing) ...[
+                      InkWell(
+                        onTap: () {
+                          setState(() {
+                            group.isEditing = false;
+                          });
+                          _onChanged();
+                        },
+                        borderRadius: BorderRadius.circular(10),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF10B981).withValues(alpha: 0.16),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: const Color(0xFF10B981).withValues(alpha: 0.4),
+                              width: 1,
+                            ),
+                          ),
+                          child: const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.check_rounded, size: 14, color: Color(0xFF10B981)),
+                              SizedBox(width: 4),
+                              Text(
+                                'Finish',
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.bold,
+                                  color: Color(0xFF10B981),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                    ] else ...[
+                      IconButton(
+                        icon: Icon(
+                          Icons.edit_note_rounded,
+                          size: 20,
+                          color: onBgFaded.withValues(alpha: 0.85),
+                        ),
+                        tooltip: 'Edit & Add Tasks',
+                        visualDensity: VisualDensity.compact,
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(),
+                        onPressed: () {
+                          setState(() {
+                            group.isEditing = true;
+                            Future.delayed(const Duration(milliseconds: 80), () {
+                              if (mounted) group.focusNode.requestFocus();
+                            });
+                          });
+                        },
                       ),
                       const SizedBox(width: 4),
                     ],
@@ -4434,6 +4515,34 @@ class _NoteEditorState extends State<_NoteEditor>
                         ),
                       ],
                     ),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      TextButton.icon(
+                        onPressed: () {
+                          setState(() {
+                            group.isEditing = false;
+                          });
+                          _onChanged();
+                        },
+                        icon: const Icon(Icons.check_circle_rounded, size: 16, color: Color(0xFF10B981)),
+                        label: const Text(
+                          'Finish Editing',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                            color: Color(0xFF10B981),
+                          ),
+                        ),
+                        style: TextButton.styleFrom(
+                          backgroundColor: const Color(0xFF10B981).withValues(alpha: 0.12),
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ],
