@@ -406,13 +406,46 @@ class _LoginScreenState extends State<LoginScreen> {
         const SizedBox(height: 8),
         Text(
           _isLogin
-              ? 'Sign in to access your secure cute vault'
-              : 'Sign up to keep your memories safe & sound',
+              ? 'Sign in to access your secure private vault'
+              : 'Sign up to keep your memories safe & encrypted',
           textAlign: TextAlign.center,
           style: TextStyle(
-            fontSize: 14,
+            fontSize: 13.5,
             color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.55),
-            height: 1.4,
+            height: 1.35,
+          ),
+        ),
+        const SizedBox(height: 14),
+        // Zero-Knowledge E2EE Promotion Pill Badge
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+          decoration: BoxDecoration(
+            color: const Color(0xFF10B981).withValues(alpha: isDark ? 0.12 : 0.08),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: const Color(0xFF10B981).withValues(alpha: isDark ? 0.35 : 0.25),
+              width: 1.1,
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(
+                Icons.enhanced_encryption_rounded,
+                color: Color(0xFF10B981),
+                size: 14,
+              ),
+              const SizedBox(width: 6),
+              Text(
+                'Zero-Knowledge End-to-End Encryption (E2EE)',
+                style: TextStyle(
+                  color: isDark ? const Color(0xFF34D399) : const Color(0xFF059669),
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.2,
+                ),
+              ),
+            ],
           ),
         ),
       ],

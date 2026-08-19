@@ -23,6 +23,7 @@ import 'cards_wallet_screen.dart';
 import 'hidden_folder_screen.dart';
 import 'hidden_folder_forgot_password_screen.dart';
 import 'media_subcategory_screen.dart';
+import 'vault_recovery_phrase_screen.dart';
 import 'package:personalcloud/widgets/encrypted_image_widget.dart';
 import 'password_manager/password_subcategory_screen.dart';
 import 'contact_manager/contact_list_screen.dart';
@@ -2079,6 +2080,130 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 );
               },
+            ),
+          ),
+
+          // Zero-Knowledge End-to-End Encryption (E2EE) Security Vault Banner
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+              child: ScaleTap(
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const VaultRecoveryPhraseScreen(),
+                    ),
+                  );
+                },
+                child: Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: (Theme.of(context).brightness == Brightness.dark)
+                          ? [
+                              const Color(0xFF10B981).withValues(alpha: 0.15),
+                              const Color(0xFF059669).withValues(alpha: 0.08),
+                            ]
+                          : [
+                              const Color(0xFF10B981).withValues(alpha: 0.12),
+                              const Color(0xFF34D399).withValues(alpha: 0.06),
+                            ],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(
+                      color: const Color(0xFF10B981).withValues(alpha: 0.3),
+                      width: 1.2,
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: const Color(0xFF10B981).withValues(alpha: 0.08),
+                        blurRadius: 16,
+                        offset: const Offset(0, 4),
+                      ),
+                    ],
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: const Color(0xFF10B981).withValues(alpha: 0.18),
+                          border: Border.all(
+                            color: const Color(0xFF10B981).withValues(alpha: 0.4),
+                            width: 1,
+                          ),
+                        ),
+                        child: const Icon(
+                          Icons.enhanced_encryption_rounded,
+                          color: Color(0xFF10B981),
+                          size: 22,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    'Zero-Knowledge E2EE Vault',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 13.5,
+                                      color: (Theme.of(context).brightness == Brightness.dark
+                                          ? Colors.white
+                                          : Colors.black87),
+                                    ),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFF10B981),
+                                    borderRadius: BorderRadius.circular(6),
+                                  ),
+                                  child: const Text(
+                                    'ACTIVE',
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 9,
+                                      fontWeight: FontWeight.bold,
+                                      letterSpacing: 0.5,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              'Zero-Knowledge End-to-End Encryption (E2EE) • AES-256',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                color: (Theme.of(context).brightness == Brightness.dark
+                                    ? Colors.white70
+                                    : Colors.black54),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Icon(
+                        Icons.chevron_right_rounded,
+                        color: const Color(0xFF10B981).withValues(alpha: 0.8),
+                        size: 22,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             ),
           ),
 

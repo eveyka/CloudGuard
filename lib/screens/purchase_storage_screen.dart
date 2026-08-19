@@ -560,12 +560,68 @@ class _PurchaseStorageScreenState extends State<PurchaseStorageScreen> {
 
   Widget _buildPlansList() {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    return StreamBuilder<QuerySnapshot>(
-      stream: FirebaseFirestore.instance
-          .collection('storage_plans')
-          .where('active', isEqualTo: true)
-          .orderBy('storageGB')
-          .snapshots(),
+    return Column(
+      children: [
+        // Zero-Knowledge E2EE Promotion Banner
+        Container(
+          margin: const EdgeInsets.only(bottom: 16),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          decoration: BoxDecoration(
+            color: const Color(0xFF10B981).withOpacity(isDark ? 0.12 : 0.08),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: const Color(0xFF10B981).withOpacity(isDark ? 0.35 : 0.25),
+              width: 1.1,
+            ),
+          ),
+          child: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: const Color(0xFF10B981).withOpacity(0.18),
+                ),
+                child: const Icon(
+                  Icons.lock_rounded,
+                  color: Color(0xFF10B981),
+                  size: 18,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Zero-Knowledge End-to-End Encryption (E2EE)',
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 12.5,
+                        color: isDark ? const Color(0xFF34D399) : const Color(0xFF059669),
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Included on all plans. AES-256 client-side encryption keeps your storage 100% private.',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: isDark ? Colors.white60 : Colors.black54,
+                        height: 1.3,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        StreamBuilder<QuerySnapshot>(
+          stream: FirebaseFirestore.instance
+              .collection('storage_plans')
+              .where('active', isEqualTo: true)
+              .orderBy('storageGB')
+              .snapshots(),
       builder: (context, snapshot) {
         if (snapshot.hasError) {
           return _buildNoPlansFallback();
@@ -735,8 +791,8 @@ class _PurchaseStorageScreenState extends State<PurchaseStorageScreen> {
               ),
             );
           }).toList(),
-        );
-      },
+        ),
+      ],
     );
   }
 
