@@ -6,7 +6,6 @@ import 'package:personalcloud/models/category_model.dart';
 import 'package:personalcloud/models/file_model.dart';
 import 'package:personalcloud/services/auth_service.dart';
 import 'package:personalcloud/services/firestore_service.dart';
-import 'package:personalcloud/services/r2_service.dart';
 import 'package:personalcloud/screens/category_detail_screen.dart';
 import 'package:personalcloud/screens/category_forgot_password_screen.dart';
 import 'package:personalcloud/widgets/enhanced_dialogs.dart';
@@ -49,7 +48,6 @@ class MediaSubcategoryScreen extends StatefulWidget {
 class _MediaSubcategoryScreenState extends State<MediaSubcategoryScreen> {
   final FirestoreService _firestoreService = FirestoreService();
   final AuthService _authService = AuthService();
-  final CloudflareR2Service _r2Service = CloudflareR2Service();
 
   /// Custom subcategory keys added by the user (stored in category.customSubcategories)
   List<String> _customSubcategories = [];
