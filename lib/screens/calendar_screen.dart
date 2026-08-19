@@ -3690,37 +3690,85 @@ class _NoteEditorState extends State<_NoteEditor>
     );
   }
 
-  // ── Clean Structured Top Bar ───────────────────────────────────────────────
+  // ── Fixed Size Header Icon Button ──────────────────────────────────────────
+  Widget _buildTopIconButton({
+    required IconData icon,
+    required String tooltip,
+    required VoidCallback? onPressed,
+    bool isEnabled = true,
+    bool isActive = false,
+    Color? activeColor,
+    Color? activeBgColor,
+    required Color onBg,
+    required Color onBgFaded,
+  }) {
+    final effectiveColor = !isEnabled
+        ? onBgFaded.withValues(alpha: 0.28)
+        : (isActive
+            ? (activeColor ?? Colors.blueAccent)
+            : onBg.withValues(alpha: 0.85));
+
+    final effectiveBg = isActive
+        ? (activeBgColor ?? (activeColor ?? Colors.blueAccent).withValues(alpha: 0.14))
+        : Colors.transparent;
+
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: isEnabled ? onPressed : null,
+          borderRadius: BorderRadius.circular(8),
+          child: Container(
+            width: 32,
+            height: 32,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: effectiveBg,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Icon(
+              icon,
+              size: 19,
+              color: effectiveColor,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  // ── Clean Structured Top Bar (Fixed Size & Guaranteed 0 Clipping) ─────────
   Widget _buildTopBar(Color onBg, Color onBgFaded) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(14, 4, 14, 4),
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       child: Row(
         children: [
-          // ── Back Button ──
-          IconButton(
-            icon: Icon(Icons.arrow_back_ios_new_rounded, color: onBg, size: 20),
-            padding: const EdgeInsets.all(6),
-            constraints: const BoxConstraints(),
+          // ── Back Button (Fixed 32x32) ──
+          _buildTopIconButton(
+            icon: Icons.arrow_back_ios_new_rounded,
             tooltip: 'Back',
             onPressed: () => _handleBackNavigation(),
+            onBg: onBg,
+            onBgFaded: onBgFaded,
           ),
-          const SizedBox(width: 6),
+          const SizedBox(width: 4),
 
           // ── Tiny Auto-Save Indicator ──
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
             decoration: BoxDecoration(
               color: (_isSaving || _isSavingDb)
                   ? Colors.amber.withValues(alpha: 0.12)
                   : const Color(0xFF10B981).withValues(alpha: 0.10),
-              borderRadius: BorderRadius.circular(6),
+              borderRadius: BorderRadius.circular(5),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 Container(
-                  width: 5,
-                  height: 5,
+                  width: 4.5,
+                  height: 4.5,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     color: (_isSaving || _isSavingDb)
@@ -3728,11 +3776,11 @@ class _NoteEditorState extends State<_NoteEditor>
                         : const Color(0xFF10B981),
                   ),
                 ),
-                const SizedBox(width: 4),
+                const SizedBox(width: 3.5),
                 Text(
                   (_isSaving || _isSavingDb) ? 'Saving' : 'Saved',
                   style: TextStyle(
-                    fontSize: 9.5,
+                    fontSize: 9,
                     fontWeight: FontWeight.w600,
                     color: (_isSaving || _isSavingDb)
                         ? Colors.amber.shade700
@@ -3745,68 +3793,50 @@ class _NoteEditorState extends State<_NoteEditor>
 
           const Spacer(),
 
-          // ── Undo ──
-          IconButton(
-            icon: Icon(
-              Icons.undo_rounded,
-              color: (_isDrawingMode ? _undoHistory.isNotEmpty : _undoStack.isNotEmpty)
-                  ? onBg
-                  : onBgFaded.withValues(alpha: 0.25),
-              size: 21,
-            ),
-            padding: const EdgeInsets.all(6),
-            constraints: const BoxConstraints(),
+          // ── 1. Undo ──
+          _buildTopIconButton(
+            icon: Icons.undo_rounded,
             tooltip: 'Undo',
+            isEnabled: _isDrawingMode ? _undoHistory.isNotEmpty : _undoStack.isNotEmpty,
             onPressed: _isDrawingMode
                 ? (_undoHistory.isNotEmpty ? _undoDrawing : null)
                 : (_undoStack.isNotEmpty ? _undo : null),
+            onBg: onBg,
+            onBgFaded: onBgFaded,
           ),
           const SizedBox(width: 2),
 
-          // ── Redo ──
-          IconButton(
-            icon: Icon(
-              Icons.redo_rounded,
-              color: (_isDrawingMode ? _redoHistory.isNotEmpty : _redoStack.isNotEmpty)
-                  ? onBg
-                  : onBgFaded.withValues(alpha: 0.25),
-              size: 21,
-            ),
-            padding: const EdgeInsets.all(6),
-            constraints: const BoxConstraints(),
+          // ── 2. Redo ──
+          _buildTopIconButton(
+            icon: Icons.redo_rounded,
             tooltip: 'Redo',
+            isEnabled: _isDrawingMode ? _redoHistory.isNotEmpty : _redoStack.isNotEmpty,
             onPressed: _isDrawingMode
                 ? (_redoHistory.isNotEmpty ? _redoDrawing : null)
                 : (_redoStack.isNotEmpty ? _redo : null),
+            onBg: onBg,
+            onBgFaded: onBgFaded,
           ),
           const SizedBox(width: 2),
 
-          // ── Checklist ──
-          IconButton(
-            icon: Icon(
-              Icons.checklist_rounded,
-              color: _blocks.any((b) => b.type == NoteBlockType.checklist)
-                  ? Colors.blueAccent
-                  : onBg,
-              size: 21,
-            ),
-            padding: const EdgeInsets.all(6),
-            constraints: const BoxConstraints(),
-            tooltip: 'Add Checklist',
+          // ── 3. Checklist ──
+          _buildTopIconButton(
+            icon: Icons.checklist_rounded,
+            tooltip: 'Add Checklist Box',
+            isActive: _blocks.any((b) => b.type == NoteBlockType.checklist),
+            activeColor: Colors.blueAccent,
             onPressed: () => _insertChecklist(),
+            onBg: onBg,
+            onBgFaded: onBgFaded,
           ),
           const SizedBox(width: 2),
 
-          // ── Draw Mode ──
-          IconButton(
-            icon: Icon(
-              _isDrawingMode ? Icons.keyboard_rounded : Icons.gesture_rounded,
-              color: _isDrawingMode ? Colors.cyanAccent : onBg,
-              size: 21,
-            ),
-            padding: const EdgeInsets.all(6),
-            constraints: const BoxConstraints(),
+          // ── 4. Draw Mode ──
+          _buildTopIconButton(
+            icon: _isDrawingMode ? Icons.keyboard_rounded : Icons.gesture_rounded,
             tooltip: _isDrawingMode ? 'Text Mode' : 'Draw Mode',
+            isActive: _isDrawingMode,
+            activeColor: Colors.cyanAccent,
             onPressed: () {
               if (!_isDrawingMode) {
                 FocusScope.of(context).unfocus();
@@ -3821,29 +3851,27 @@ class _NoteEditorState extends State<_NoteEditor>
                 EnhancedDialog.showSuccessSnackbar(context, 'Draw Mode Active');
               }
             },
+            onBg: onBg,
+            onBgFaded: onBgFaded,
           ),
           const SizedBox(width: 2),
 
-          // ── Style / Background Palette ──
-          IconButton(
-            icon: Icon(Icons.palette_outlined, color: onBg, size: 21),
-            padding: const EdgeInsets.all(6),
-            constraints: const BoxConstraints(),
+          // ── 5. Style / Background ──
+          _buildTopIconButton(
+            icon: Icons.palette_outlined,
             tooltip: 'Theme & Style',
             onPressed: () => _showAppearanceBottomSheet(onBg, onBgFaded),
+            onBg: onBg,
+            onBgFaded: onBgFaded,
           ),
           const SizedBox(width: 2),
 
-          // ── Pin Note ──
-          IconButton(
-            icon: Icon(
-              _isPinned ? Icons.push_pin_rounded : Icons.push_pin_outlined,
-              color: _isPinned ? Colors.amberAccent : onBg,
-              size: 20,
-            ),
-            padding: const EdgeInsets.all(6),
-            constraints: const BoxConstraints(),
+          // ── 6. Pin Note ──
+          _buildTopIconButton(
+            icon: _isPinned ? Icons.push_pin_rounded : Icons.push_pin_outlined,
             tooltip: _isPinned ? 'Unpin Note' : 'Pin to Top',
+            isActive: _isPinned,
+            activeColor: Colors.amberAccent,
             onPressed: () {
               setState(() {
                 _isPinned = !_isPinned;
@@ -3854,45 +3882,60 @@ class _NoteEditorState extends State<_NoteEditor>
                 _isPinned ? 'Note pinned to top' : 'Note unpinned',
               );
             },
+            onBg: onBg,
+            onBgFaded: onBgFaded,
           ),
           const SizedBox(width: 2),
 
-          // ── More Options (Tags & Add Text Section) ──
-          PopupMenuButton<String>(
-            icon: Icon(Icons.more_vert_rounded, color: onBg, size: 21),
-            padding: const EdgeInsets.all(6),
-            constraints: const BoxConstraints(),
-            tooltip: 'More Options',
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-            onSelected: (val) {
-              if (val == 'tag') {
-                _showAddTagDialog();
-              } else if (val == 'text_block') {
-                _insertTextBlock();
-              }
-            },
-            itemBuilder: (ctx) => [
-              const PopupMenuItem(
-                value: 'tag',
-                child: Row(
-                  children: [
-                    Icon(Icons.label_outlined, size: 19, color: Colors.blueAccent),
-                    SizedBox(width: 10),
-                    Text('Manage Tags', style: TextStyle(fontSize: 13.5)),
+          // ── 7. More Options Menu ──
+          Tooltip(
+            message: 'More Options',
+            child: Material(
+              color: Colors.transparent,
+              child: SizedBox(
+                width: 32,
+                height: 32,
+                child: PopupMenuButton<String>(
+                  icon: Icon(
+                    Icons.more_vert_rounded,
+                    color: onBg.withValues(alpha: 0.85),
+                    size: 19,
+                  ),
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                  onSelected: (val) {
+                    if (val == 'tag') {
+                      _showAddTagDialog();
+                    } else if (val == 'text_block') {
+                      _insertTextBlock();
+                    }
+                  },
+                  itemBuilder: (ctx) => [
+                    const PopupMenuItem(
+                      value: 'tag',
+                      child: Row(
+                        children: [
+                          Icon(Icons.label_outlined, size: 19, color: Colors.blueAccent),
+                          SizedBox(width: 10),
+                          Text('Manage Tags', style: TextStyle(fontSize: 13.5)),
+                        ],
+                      ),
+                    ),
+                    const PopupMenuItem(
+                      value: 'text_block',
+                      child: Row(
+                        children: [
+                          Icon(Icons.add_circle_outline_rounded, size: 19, color: Colors.purpleAccent),
+                          SizedBox(width: 10),
+                          Text('Add Text Block', style: TextStyle(fontSize: 13.5)),
+                        ],
+                      ),
+                    ),
                   ],
                 ),
               ),
-              const PopupMenuItem(
-                value: 'text_block',
-                child: Row(
-                  children: [
-                    Icon(Icons.add_circle_outline_rounded, size: 19, color: Colors.purpleAccent),
-                    SizedBox(width: 10),
-                    Text('Add Text Block', style: TextStyle(fontSize: 13.5)),
-                  ],
-                ),
-              ),
-            ],
+            ),
           ),
         ],
       ),
