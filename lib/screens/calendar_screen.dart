@@ -3595,10 +3595,6 @@ class _NoteEditorState extends State<_NoteEditor>
                       ),
                     ),
 
-                  // ── Bottom Accessory Bar (When not in drawing mode) ──
-                  if (!_isDrawingMode)
-                    _buildBottomAccessoryBar(onBg, onBgFaded, dividerColor),
-
                   // ── Bottom toolbar (only shown in drawing mode) ──
                   AnimatedSize(
                     duration: const Duration(milliseconds: 280),
@@ -3694,38 +3690,37 @@ class _NoteEditorState extends State<_NoteEditor>
     );
   }
 
-  // ── Clean Top Bar (Back, Saved Status, Undo/Redo, Pin, More, Done) ─────────
+  // ── Clean Structured Top Bar ───────────────────────────────────────────────
   Widget _buildTopBar(Color onBg, Color onBgFaded) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
+      padding: const EdgeInsets.fromLTRB(14, 4, 14, 4),
       child: Row(
         children: [
           // ── Back Button ──
           IconButton(
             icon: Icon(Icons.arrow_back_ios_new_rounded, color: onBg, size: 20),
-            padding: EdgeInsets.zero,
+            padding: const EdgeInsets.all(6),
             constraints: const BoxConstraints(),
             tooltip: 'Back',
             onPressed: () => _handleBackNavigation(),
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: 6),
 
-          // ── Auto-Save Status Pill ──
-          AnimatedContainer(
-            duration: const Duration(milliseconds: 200),
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          // ── Tiny Auto-Save Indicator ──
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
             decoration: BoxDecoration(
               color: (_isSaving || _isSavingDb)
-                  ? Colors.amber.withValues(alpha: 0.15)
-                  : const Color(0xFF10B981).withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(10),
+                  ? Colors.amber.withValues(alpha: 0.12)
+                  : const Color(0xFF10B981).withValues(alpha: 0.10),
+              borderRadius: BorderRadius.circular(6),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 Container(
-                  width: 6,
-                  height: 6,
+                  width: 5,
+                  height: 5,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     color: (_isSaving || _isSavingDb)
@@ -3733,12 +3728,12 @@ class _NoteEditorState extends State<_NoteEditor>
                         : const Color(0xFF10B981),
                   ),
                 ),
-                const SizedBox(width: 5),
+                const SizedBox(width: 4),
                 Text(
                   (_isSaving || _isSavingDb) ? 'Saving' : 'Saved',
                   style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
+                    fontSize: 9.5,
+                    fontWeight: FontWeight.w600,
                     color: (_isSaving || _isSavingDb)
                         ? Colors.amber.shade700
                         : const Color(0xFF10B981),
@@ -3750,7 +3745,7 @@ class _NoteEditorState extends State<_NoteEditor>
 
           const Spacer(),
 
-          // ── Undo Button ──
+          // ── Undo ──
           IconButton(
             icon: Icon(
               Icons.undo_rounded,
@@ -3759,15 +3754,16 @@ class _NoteEditorState extends State<_NoteEditor>
                   : onBgFaded.withValues(alpha: 0.25),
               size: 21,
             ),
-            padding: const EdgeInsets.symmetric(horizontal: 5),
+            padding: const EdgeInsets.all(6),
             constraints: const BoxConstraints(),
             tooltip: 'Undo',
             onPressed: _isDrawingMode
                 ? (_undoHistory.isNotEmpty ? _undoDrawing : null)
                 : (_undoStack.isNotEmpty ? _undo : null),
           ),
+          const SizedBox(width: 2),
 
-          // ── Redo Button ──
+          // ── Redo ──
           IconButton(
             icon: Icon(
               Icons.redo_rounded,
@@ -3776,22 +3772,76 @@ class _NoteEditorState extends State<_NoteEditor>
                   : onBgFaded.withValues(alpha: 0.25),
               size: 21,
             ),
-            padding: const EdgeInsets.symmetric(horizontal: 5),
+            padding: const EdgeInsets.all(6),
             constraints: const BoxConstraints(),
             tooltip: 'Redo',
             onPressed: _isDrawingMode
                 ? (_redoHistory.isNotEmpty ? _redoDrawing : null)
                 : (_redoStack.isNotEmpty ? _redo : null),
           ),
+          const SizedBox(width: 2),
 
-          // ── Pin Button ──
+          // ── Checklist ──
+          IconButton(
+            icon: Icon(
+              Icons.checklist_rounded,
+              color: _blocks.any((b) => b.type == NoteBlockType.checklist)
+                  ? Colors.blueAccent
+                  : onBg,
+              size: 21,
+            ),
+            padding: const EdgeInsets.all(6),
+            constraints: const BoxConstraints(),
+            tooltip: 'Add Checklist',
+            onPressed: () => _insertChecklist(),
+          ),
+          const SizedBox(width: 2),
+
+          // ── Draw Mode ──
+          IconButton(
+            icon: Icon(
+              _isDrawingMode ? Icons.keyboard_rounded : Icons.gesture_rounded,
+              color: _isDrawingMode ? Colors.cyanAccent : onBg,
+              size: 21,
+            ),
+            padding: const EdgeInsets.all(6),
+            constraints: const BoxConstraints(),
+            tooltip: _isDrawingMode ? 'Text Mode' : 'Draw Mode',
+            onPressed: () {
+              if (!_isDrawingMode) {
+                FocusScope.of(context).unfocus();
+              }
+              setState(() {
+                _isDrawingMode = !_isDrawingMode;
+                if (_isDrawingMode) {
+                  _toolbarVisible = true;
+                }
+              });
+              if (_isDrawingMode && context.mounted) {
+                EnhancedDialog.showSuccessSnackbar(context, 'Draw Mode Active');
+              }
+            },
+          ),
+          const SizedBox(width: 2),
+
+          // ── Style / Background Palette ──
+          IconButton(
+            icon: Icon(Icons.palette_outlined, color: onBg, size: 21),
+            padding: const EdgeInsets.all(6),
+            constraints: const BoxConstraints(),
+            tooltip: 'Theme & Style',
+            onPressed: () => _showAppearanceBottomSheet(onBg, onBgFaded),
+          ),
+          const SizedBox(width: 2),
+
+          // ── Pin Note ──
           IconButton(
             icon: Icon(
               _isPinned ? Icons.push_pin_rounded : Icons.push_pin_outlined,
-              color: _isPinned ? Colors.amberAccent : onBgFaded,
-              size: 21,
+              color: _isPinned ? Colors.amberAccent : onBg,
+              size: 20,
             ),
-            padding: const EdgeInsets.symmetric(horizontal: 5),
+            padding: const EdgeInsets.all(6),
             constraints: const BoxConstraints(),
             tooltip: _isPinned ? 'Unpin Note' : 'Pin to Top',
             onPressed: () {
@@ -3805,51 +3855,28 @@ class _NoteEditorState extends State<_NoteEditor>
               );
             },
           ),
+          const SizedBox(width: 2),
 
-          // ── More Options Menu ──
+          // ── More Options (Tags & Add Text Section) ──
           PopupMenuButton<String>(
-            icon: Icon(Icons.more_vert_rounded, color: onBgFaded, size: 21),
-            padding: const EdgeInsets.symmetric(horizontal: 5),
+            icon: Icon(Icons.more_vert_rounded, color: onBg, size: 21),
+            padding: const EdgeInsets.all(6),
             constraints: const BoxConstraints(),
             tooltip: 'More Options',
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
             onSelected: (val) {
-              if (val == 'style') {
-                _showAppearanceBottomSheet(onBg, onBgFaded);
-              } else if (val == 'tag') {
+              if (val == 'tag') {
                 _showAddTagDialog();
               } else if (val == 'text_block') {
                 _insertTextBlock();
-              } else if (val == 'checklist') {
-                _insertChecklist();
               }
             },
             itemBuilder: (ctx) => [
               const PopupMenuItem(
-                value: 'checklist',
-                child: Row(
-                  children: [
-                    Icon(Icons.checklist_rounded, size: 19, color: Colors.blueAccent),
-                    SizedBox(width: 10),
-                    Text('Add Checklist Box', style: TextStyle(fontSize: 13.5)),
-                  ],
-                ),
-              ),
-              const PopupMenuItem(
-                value: 'style',
-                child: Row(
-                  children: [
-                    Icon(Icons.palette_outlined, size: 19, color: Colors.purpleAccent),
-                    SizedBox(width: 10),
-                    Text('Background & Style', style: TextStyle(fontSize: 13.5)),
-                  ],
-                ),
-              ),
-              const PopupMenuItem(
                 value: 'tag',
                 child: Row(
                   children: [
-                    Icon(Icons.label_outlined, size: 19, color: Colors.amberAccent),
+                    Icon(Icons.label_outlined, size: 19, color: Colors.blueAccent),
                     SizedBox(width: 10),
                     Text('Manage Tags', style: TextStyle(fontSize: 13.5)),
                   ],
@@ -3859,177 +3886,15 @@ class _NoteEditorState extends State<_NoteEditor>
                 value: 'text_block',
                 child: Row(
                   children: [
-                    Icon(Icons.add_circle_outline_rounded, size: 19, color: Colors.tealAccent),
+                    Icon(Icons.add_circle_outline_rounded, size: 19, color: Colors.purpleAccent),
                     SizedBox(width: 10),
-                    Text('Add Text Section', style: TextStyle(fontSize: 13.5)),
+                    Text('Add Text Block', style: TextStyle(fontSize: 13.5)),
                   ],
                 ),
               ),
             ],
           ),
-          const SizedBox(width: 6),
-
-          // ── Done Primary Action Pill ──
-          InkWell(
-            onTap: () => _handleBackNavigation(),
-            borderRadius: BorderRadius.circular(12),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [Color(0xFF10B981), Color(0xFF059669)],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
-                borderRadius: BorderRadius.circular(12),
-                boxShadow: [
-                  BoxShadow(
-                    color: const Color(0xFF10B981).withValues(alpha: 0.30),
-                    blurRadius: 6,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
-              ),
-              child: const Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.check_rounded, color: Colors.white, size: 15),
-                  SizedBox(width: 4),
-                  Text(
-                    'Done',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
-                      letterSpacing: 0.2,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
         ],
-      ),
-    );
-  }
-
-  // ── Bottom Accessory Bar (Checklist, Draw, Style, Tags, Text) ───────────────
-  Widget _buildBottomAccessoryBar(Color onBg, Color onBgFaded, Color dividerColor) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      decoration: BoxDecoration(
-        color: isDark
-            ? const Color(0xFF151922)
-            : Colors.white,
-        border: Border(top: BorderSide(color: dividerColor, width: 0.8)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: isDark ? 0.25 : 0.03),
-            blurRadius: 10,
-            offset: const Offset(0, -2),
-          ),
-        ],
-      ),
-      child: SafeArea(
-        top: false,
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceAround,
-          children: [
-            // Checklist Item
-            _buildBottomBarItem(
-              icon: Icons.checklist_rounded,
-              label: 'Checklist',
-              isActive: _blocks.any((b) => b.type == NoteBlockType.checklist),
-              activeColor: Colors.blueAccent,
-              onTap: () => _insertChecklist(),
-              onBg: onBg,
-              onBgFaded: onBgFaded,
-            ),
-            // Draw Mode
-            _buildBottomBarItem(
-              icon: _isDrawingMode ? Icons.draw_rounded : Icons.gesture_rounded,
-              label: 'Draw',
-              isActive: _isDrawingMode,
-              activeColor: Colors.cyanAccent,
-              onTap: () {
-                if (!_isDrawingMode) {
-                  FocusScope.of(context).unfocus();
-                }
-                setState(() {
-                  _isDrawingMode = !_isDrawingMode;
-                  if (_isDrawingMode) {
-                    _toolbarVisible = true;
-                  }
-                });
-                if (_isDrawingMode && context.mounted) {
-                  EnhancedDialog.showSuccessSnackbar(context, 'Draw Mode Active');
-                }
-              },
-              onBg: onBg,
-              onBgFaded: onBgFaded,
-            ),
-            // Style / Palette
-            _buildBottomBarItem(
-              icon: Icons.palette_outlined,
-              label: 'Style',
-              onTap: () => _showAppearanceBottomSheet(onBg, onBgFaded),
-              onBg: onBg,
-              onBgFaded: onBgFaded,
-            ),
-            // Tags
-            _buildBottomBarItem(
-              icon: Icons.label_outlined,
-              label: 'Tags',
-              onTap: () => _showAddTagDialog(),
-              onBg: onBg,
-              onBgFaded: onBgFaded,
-            ),
-            // Add Text
-            _buildBottomBarItem(
-              icon: Icons.edit_note_rounded,
-              label: 'Add Text',
-              onTap: () => _insertTextBlock(),
-              onBg: onBg,
-              onBgFaded: onBgFaded,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildBottomBarItem({
-    required IconData icon,
-    required String label,
-    required VoidCallback onTap,
-    bool isActive = false,
-    Color? activeColor,
-    required Color onBg,
-    required Color onBgFaded,
-  }) {
-    final Color color = isActive ? (activeColor ?? Colors.blueAccent) : onBgFaded;
-
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 21, color: color),
-            const SizedBox(height: 2),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 10.5,
-                fontWeight: isActive ? FontWeight.bold : FontWeight.w500,
-                color: color,
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }
