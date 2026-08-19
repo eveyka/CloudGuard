@@ -72,6 +72,7 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _showAllCategories = false;
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
+  int _selectedSearchFilter = 0; // 0: All, 1: Images, 2: Videos, 3: Files, 4: Passwords, 5: Contacts
 
   List<String> _dismissedAnnouncements = [];
 
@@ -2601,15 +2602,25 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _buildSearchBody(dynamic user) {
     return SafeArea(
       child: Padding(
-        padding: EdgeInsets.fromLTRB(20, 20, 20, 0),
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
         child: Column(
           children: [
             // Search Bar
             Container(
               decoration: BoxDecoration(
-                color: Theme.of(context).cardColor.withOpacity(0.6),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withOpacity(0.08)),
+                color: Theme.of(context).cardColor.withOpacity(0.7),
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(
+                  color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87)
+                      .withOpacity(0.08),
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.04),
+                    blurRadius: 12,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
               ),
               child: TextField(
                 controller: _searchController,
@@ -2618,30 +2629,43 @@ class _HomeScreenState extends State<HomeScreen> {
                     _searchQuery = val.trim().toLowerCase();
                   });
                 },
-                style: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87)),
+                style: TextStyle(
+                  color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
+                  fontSize: 15,
+                ),
                 decoration: InputDecoration(
-                  hintText: 'Search files, passwords, contacts...',
-                  hintStyle: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withOpacity(0.3)),
-                  prefixIcon: Icon(Icons.search_rounded, color: Color(0xFF2196F3)),
+                  hintText: 'Search photos, videos, files, passwords...',
+                  hintStyle: TextStyle(
+                    color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87)
+                        .withOpacity(0.35),
+                    fontSize: 14,
+                  ),
+                  prefixIcon: const Icon(Icons.search_rounded, color: Color(0xFF2196F3)),
                   suffixIcon: _searchController.text.isNotEmpty
                       ? IconButton(
-                          icon: Icon(Icons.clear_rounded, color: (Theme.of(context).brightness == Brightness.dark ? Colors.white60 : Colors.black54)),
+                          icon: Icon(
+                            Icons.clear_rounded,
+                            color: (Theme.of(context).brightness == Brightness.dark
+                                ? Colors.white60
+                                : Colors.black54),
+                          ),
                           onPressed: () {
                             _searchController.clear();
                             setState(() {
                               _searchQuery = '';
+                              _selectedSearchFilter = 0;
                             });
                           },
                         )
                       : null,
                   border: InputBorder.none,
-                  contentPadding: EdgeInsets.symmetric(vertical: 14),
+                  contentPadding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
                 ),
               ),
             ),
-            SizedBox(height: 20),
+            const SizedBox(height: 14),
 
-            // Search Results
+            // Search Results or Suggestions
             Expanded(
               child: _searchQuery.isEmpty
                   ? _buildSearchSuggestions()
@@ -2654,38 +2678,40 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildSearchSuggestions() {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Center(
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Container(
-            padding: EdgeInsets.all(24),
+            padding: const EdgeInsets.all(24),
             decoration: BoxDecoration(
-              color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withOpacity(0.03),
+              color: (isDark ? Colors.white : Colors.black87).withOpacity(0.03),
               shape: BoxShape.circle,
             ),
             child: Icon(
               Icons.search_rounded,
               size: 64,
-              color: (Theme.of(context).brightness == Brightness.dark ? Colors.white24 : Colors.black26),
+              color: (isDark ? Colors.white24 : Colors.black26),
             ),
           ),
-          SizedBox(height: 16),
+          const SizedBox(height: 16),
           Text(
-            'Search CloudGuard',
+            'Search CloudGuard Vault',
             style: TextStyle(
-              fontSize: 16,
+              fontSize: 17,
               fontWeight: FontWeight.w600,
-              color: (Theme.of(context).brightness == Brightness.dark ? Colors.white60 : Colors.black54),
+              color: (isDark ? Colors.white70 : Colors.black87),
             ),
           ),
-          SizedBox(height: 6),
+          const SizedBox(height: 6),
           Text(
-            'Find files, passwords, and contacts instantly',
+            'Instantly find your photos, videos, files, & passwords',
             style: TextStyle(
               fontSize: 13,
-              color: (Theme.of(context).brightness == Brightness.dark ? Colors.white38 : Colors.black38),
+              color: (isDark ? Colors.white38 : Colors.black38),
             ),
+            textAlign: TextAlign.center,
           ),
         ],
       ),
@@ -2701,7 +2727,7 @@ class _HomeScreenState extends State<HomeScreen> {
         }
 
         if (snapshot.hasError) {
-          return Center(
+          return const Center(
             child: Text(
               'Error loading search results',
               style: TextStyle(color: Colors.red),
@@ -2711,36 +2737,46 @@ class _HomeScreenState extends State<HomeScreen> {
 
         final data = snapshot.data ?? [];
         if (data.isEmpty || data.length < 3) {
-          return SizedBox.shrink();
+          return const SizedBox.shrink();
         }
 
         final rawFiles = data[0] as List<FileModel>;
         final rawPasswords = data[1] as List<PasswordModel>;
         final rawContacts = data[2] as List<ContactModel>;
 
+        // Strict Exclusion: Filter out ALL deleted and hidden files!
         final files = rawFiles
             .where((f) => !f.isDeleted && !f.isHidden && f.name.toLowerCase().contains(_searchQuery))
             .toList();
+
+        final imageFiles = files.where((f) => f.type == FileType.image).toList();
+        final videoFiles = files.where((f) => f.type == FileType.video).toList();
+        final docFiles = files.where((f) => f.type != FileType.image && f.type != FileType.video).toList();
+
         final passwords = rawPasswords
             .where((p) =>
                 p.name.toLowerCase().contains(_searchQuery) ||
                 p.username.toLowerCase().contains(_searchQuery))
             .toList();
+
         final contacts = rawContacts
             .where((c) =>
                 c.name.toLowerCase().contains(_searchQuery) ||
                 c.number.contains(_searchQuery))
             .toList();
 
-        if (files.isEmpty && passwords.isEmpty && contacts.isEmpty) {
+        final totalFound = files.length + passwords.length + contacts.length;
+
+        if (totalFound == 0) {
           return Center(
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Container(
-                  padding: EdgeInsets.all(24),
+                  padding: const EdgeInsets.all(24),
                   decoration: BoxDecoration(
-                    color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withOpacity(0.03),
+                    color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87)
+                        .withOpacity(0.03),
                     shape: BoxShape.circle,
                   ),
                   child: Icon(
@@ -2749,7 +2785,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     color: (Theme.of(context).brightness == Brightness.dark ? Colors.white24 : Colors.black26),
                   ),
                 ),
-                SizedBox(height: 16),
+                const SizedBox(height: 16),
                 Text(
                   'No Results Found',
                   style: TextStyle(
@@ -2758,9 +2794,9 @@ class _HomeScreenState extends State<HomeScreen> {
                     color: (Theme.of(context).brightness == Brightness.dark ? Colors.white60 : Colors.black54),
                   ),
                 ),
-                SizedBox(height: 6),
+                const SizedBox(height: 6),
                 Text(
-                  'We couldn\'t find anything matching your query',
+                  'No matching visible files, passwords, or contacts',
                   style: TextStyle(
                     fontSize: 13,
                     color: (Theme.of(context).brightness == Brightness.dark ? Colors.white38 : Colors.black38),
@@ -2771,244 +2807,581 @@ class _HomeScreenState extends State<HomeScreen> {
           );
         }
 
-        return ListView(
-          physics: BouncingScrollPhysics(),
+        // Available Filter Categories for Search Results
+        final filterItems = <Map<String, dynamic>>[
+          {'id': 0, 'label': 'All', 'count': totalFound, 'icon': Icons.grid_view_rounded},
+          if (imageFiles.isNotEmpty)
+            {'id': 1, 'label': 'Photos', 'count': imageFiles.length, 'icon': Icons.photo_library_rounded},
+          if (videoFiles.isNotEmpty)
+            {'id': 2, 'label': 'Videos', 'count': videoFiles.length, 'icon': Icons.videocam_rounded},
+          if (docFiles.isNotEmpty)
+            {'id': 3, 'label': 'Files', 'count': docFiles.length, 'icon': Icons.description_rounded},
+          if (passwords.isNotEmpty)
+            {'id': 4, 'label': 'Passwords', 'count': passwords.length, 'icon': Icons.lock_rounded},
+          if (contacts.isNotEmpty)
+            {'id': 5, 'label': 'Contacts', 'count': contacts.length, 'icon': Icons.contacts_rounded},
+        ];
+
+        return Column(
           children: [
-            if (files.isNotEmpty)
-              _buildResultSection(
-                title: 'Files',
-                icon: Icons.description_rounded,
-                color: Color(0xFF10B981),
-                children: files.map((f) => _buildFileResultTile(f)).toList(),
+            // Filter Chips Bar
+            SizedBox(
+              height: 36,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                physics: const BouncingScrollPhysics(),
+                itemCount: filterItems.length,
+                separatorBuilder: (_, __) => const SizedBox(width: 8),
+                itemBuilder: (context, idx) {
+                  final item = filterItems[idx];
+                  final int filterId = item['id'] as int;
+                  final bool isSelected = _selectedSearchFilter == filterId;
+                  final isDark = Theme.of(context).brightness == Brightness.dark;
+                  final primaryColor = Theme.of(context).colorScheme.primary;
+
+                  return ScaleTap(
+                    onTap: () {
+                      setState(() {
+                        _selectedSearchFilter = filterId;
+                      });
+                    },
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 200),
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: isSelected
+                            ? primaryColor
+                            : (isDark ? Colors.white.withOpacity(0.06) : Colors.black.withOpacity(0.04)),
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(
+                          color: isSelected
+                              ? primaryColor
+                              : (isDark ? Colors.white12 : Colors.black12),
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            item['icon'] as IconData,
+                            size: 14,
+                            color: isSelected
+                                ? Colors.white
+                                : (isDark ? Colors.white70 : Colors.black87),
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            '${item['label']} (${item['count']})',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                              color: isSelected
+                                  ? Colors.white
+                                  : (isDark ? Colors.white70 : Colors.black87),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
               ),
-            if (passwords.isNotEmpty)
-              _buildResultSection(
-                title: 'Passwords',
-                icon: Icons.lock_rounded,
-                color: Color(0xFF1976D2),
-                children: passwords.map((p) => _buildPasswordResultTile(p)).toList(),
+            ),
+            const SizedBox(height: 14),
+
+            // Content List / Grids
+            Expanded(
+              child: ListView(
+                physics: const BouncingScrollPhysics(),
+                children: [
+                  // 1. Photos & Images Grid (Fixed Size 3-Column Structured Layout)
+                  if (imageFiles.isNotEmpty && (_selectedSearchFilter == 0 || _selectedSearchFilter == 1))
+                    _buildResultSection(
+                      title: 'Photos & Images',
+                      count: imageFiles.length,
+                      icon: Icons.photo_library_rounded,
+                      color: const Color(0xFF3B82F6),
+                      customChild: _buildSearchImageGrid(imageFiles),
+                    ),
+
+                  // 2. Videos Grid (Fixed Size 2-Column Structured Layout)
+                  if (videoFiles.isNotEmpty && (_selectedSearchFilter == 0 || _selectedSearchFilter == 2))
+                    _buildResultSection(
+                      title: 'Videos',
+                      count: videoFiles.length,
+                      icon: Icons.videocam_rounded,
+                      color: const Color(0xFFEF4444),
+                      customChild: _buildSearchVideoGrid(videoFiles),
+                    ),
+
+                  // 3. Documents & Other Files
+                  if (docFiles.isNotEmpty && (_selectedSearchFilter == 0 || _selectedSearchFilter == 3))
+                    _buildResultSection(
+                      title: 'Documents & Files',
+                      count: docFiles.length,
+                      icon: Icons.description_rounded,
+                      color: const Color(0xFF10B981),
+                      children: docFiles.map((f) => _buildFileResultTile(f)).toList(),
+                    ),
+
+                  // 4. Passwords
+                  if (passwords.isNotEmpty && (_selectedSearchFilter == 0 || _selectedSearchFilter == 4))
+                    _buildResultSection(
+                      title: 'Passwords',
+                      count: passwords.length,
+                      icon: Icons.lock_rounded,
+                      color: const Color(0xFF8B5CF6),
+                      children: passwords.map((p) => _buildPasswordResultTile(p)).toList(),
+                    ),
+
+                  // 5. Contacts
+                  if (contacts.isNotEmpty && (_selectedSearchFilter == 0 || _selectedSearchFilter == 5))
+                    _buildResultSection(
+                      title: 'Contacts',
+                      count: contacts.length,
+                      icon: Icons.contacts_rounded,
+                      color: const Color(0xFF0EA5E9),
+                      children: contacts.map((c) => _buildContactResultTile(c)).toList(),
+                    ),
+
+                  const SizedBox(height: 180), // bottom safe padding
+                ],
               ),
-            if (contacts.isNotEmpty)
-              _buildResultSection(
-                title: 'Contacts',
-                icon: Icons.contacts_rounded,
-                color: Color(0xFF0EA5E9),
-                children: contacts.map((c) => _buildContactResultTile(c)).toList(),
-              ),
-            SizedBox(height: 180), // bottom safe padding
+            ),
           ],
         );
       },
     );
   }
 
+  // Section Header Wrapper
   Widget _buildResultSection({
     required String title,
+    required int count,
     required IconData icon,
     required Color color,
-    required List<Widget> children,
+    List<Widget>? children,
+    Widget? customChild,
   }) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
-          padding: EdgeInsets.symmetric(vertical: 8.0),
+          padding: const EdgeInsets.symmetric(vertical: 8.0),
           child: Row(
             children: [
-              Icon(icon, color: color, size: 16),
-              SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                  color: color.withOpacity(0.12),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Icon(icon, color: color, size: 15),
+              ),
+              const SizedBox(width: 8),
               Text(
                 title,
                 style: TextStyle(
-                  color: color,
+                  color: isDark ? Colors.white : Colors.black87,
                   fontWeight: FontWeight.bold,
-                  fontSize: 13,
-                  letterSpacing: 0.5,
+                  fontSize: 14,
+                  letterSpacing: 0.3,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                decoration: BoxDecoration(
+                  color: color.withOpacity(0.12),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text(
+                  '$count',
+                  style: TextStyle(
+                    color: color,
+                    fontSize: 11,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
               ),
             ],
           ),
         ),
-        ...children,
-        SizedBox(height: 16),
+        if (customChild != null) customChild,
+        if (children != null) ...children,
+        const SizedBox(height: 16),
       ],
+    );
+  }
+
+  // Structured Fixed-Size 3-Column Image Grid
+  Widget _buildSearchImageGrid(List<FileModel> images) {
+    return GridView.builder(
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 3,
+        crossAxisSpacing: 8,
+        mainAxisSpacing: 8,
+        childAspectRatio: 1.0,
+      ),
+      itemCount: images.length,
+      itemBuilder: (context, index) {
+        final file = images[index];
+        final effectiveCacheKey = file.path.isNotEmpty ? file.path : file.id;
+
+        Widget imageWidget;
+        if (file.localFile != null) {
+          imageWidget = Image.file(file.localFile!, fit: BoxFit.cover);
+        } else if (_urlCache.containsKey(file.path) && _urlCache[file.path]!.isNotEmpty) {
+          imageWidget = CachedNetworkImage(
+            imageUrl: _urlCache[file.path]!,
+            cacheKey: effectiveCacheKey,
+            fit: BoxFit.cover,
+            memCacheWidth: 320,
+            placeholder: (_, __) => const ShimmerImagePlaceholder(borderRadius: 12, icon: Icons.photo_outlined),
+            errorWidget: (_, __, ___) => _buildSearchBrokenImage(),
+          );
+        } else if (file.path.isNotEmpty && !file.path.startsWith('http')) {
+          imageWidget = FutureBuilder<String>(
+            future: _getCachedUrl(file.path),
+            builder: (context, snapshot) {
+              if (snapshot.hasData && snapshot.data!.isNotEmpty) {
+                return CachedNetworkImage(
+                  imageUrl: snapshot.data!,
+                  cacheKey: file.path,
+                  fit: BoxFit.cover,
+                  memCacheWidth: 320,
+                  placeholder: (_, __) => const ShimmerImagePlaceholder(borderRadius: 12, icon: Icons.photo_outlined),
+                  errorWidget: (_, __, ___) => _buildSearchBrokenImage(),
+                );
+              }
+              return const ShimmerImagePlaceholder(borderRadius: 12, icon: Icons.photo_outlined);
+            },
+          );
+        } else if (file.downloadUrl != null && file.downloadUrl!.isNotEmpty) {
+          imageWidget = CachedNetworkImage(
+            imageUrl: file.downloadUrl!,
+            cacheKey: effectiveCacheKey,
+            fit: BoxFit.cover,
+            memCacheWidth: 320,
+            placeholder: (_, __) => const ShimmerImagePlaceholder(borderRadius: 12, icon: Icons.photo_outlined),
+            errorWidget: (_, __, ___) => _buildSearchBrokenImage(),
+          );
+        } else {
+          imageWidget = _buildSearchBrokenImage();
+        }
+
+        return ScaleTap(
+          onTap: () {
+            Navigator.push(
+              context,
+              AppRouter.fade(
+                ImageViewerScreen(
+                  file: file,
+                  allImages: images,
+                  initialIndex: index,
+                ),
+              ),
+            );
+          },
+          child: Container(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: (Theme.of(context).brightness == Brightness.dark ? Colors.white12 : Colors.black12),
+                width: 1,
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withOpacity(0.08),
+                  blurRadius: 6,
+                  offset: const Offset(0, 2),
+                ),
+              ],
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(13),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  imageWidget,
+                  // Bottom Gradient info strip with size
+                  Positioned(
+                    bottom: 0,
+                    left: 0,
+                    right: 0,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          colors: [Colors.transparent, Colors.black.withOpacity(0.75)],
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Expanded(
+                            child: Text(
+                              file.name,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 9.5,
+                                fontWeight: FontWeight.w600,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            file.size,
+                            style: const TextStyle(
+                              color: Colors.white70,
+                              fontSize: 8.5,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  // Structured Fixed-Size 2-Column Video Grid
+  Widget _buildSearchVideoGrid(List<FileModel> videos) {
+    return GridView.builder(
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 2,
+        crossAxisSpacing: 10,
+        mainAxisSpacing: 10,
+        childAspectRatio: 1.18,
+      ),
+      itemCount: videos.length,
+      itemBuilder: (context, index) {
+        final file = videos[index];
+
+        return ScaleTap(
+          onTap: () {
+            Navigator.push(
+              context,
+              AppRouter.fade(
+                VideoPlayerScreen(file: file),
+              ),
+            );
+          },
+          child: Container(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: (Theme.of(context).brightness == Brightness.dark ? Colors.white12 : Colors.black12),
+                width: 1.2,
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withOpacity(0.12),
+                  blurRadius: 8,
+                  offset: const Offset(0, 3),
+                ),
+              ],
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(15),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  // Video Thumbnail
+                  FutureBuilder<String>(
+                    future: file.path.isNotEmpty && !file.path.startsWith('http')
+                        ? _getCachedUrl(file.path)
+                        : Future.value(file.downloadUrl ?? file.path),
+                    builder: (context, urlSnap) {
+                      final effectiveUrl = urlSnap.data ?? '';
+                      if (effectiveUrl.isEmpty) {
+                        return const ShimmerVideoPlaceholder(
+                          width: double.infinity,
+                          height: double.infinity,
+                          borderRadius: 0,
+                        );
+                      }
+                      return FutureBuilder<String?>(
+                        future: VideoThumbnailService.instance.getThumbnail(
+                          url: effectiveUrl,
+                          cacheKey: file.path,
+                        ),
+                        builder: (context, snap) {
+                          if (snap.hasData && snap.data != null) {
+                            return Image.file(
+                              File(snap.data!),
+                              fit: BoxFit.cover,
+                            );
+                          }
+                          return const ShimmerVideoPlaceholder(
+                            width: double.infinity,
+                            height: double.infinity,
+                            borderRadius: 0,
+                          );
+                        },
+                      );
+                    },
+                  ),
+
+                  // Dark subtle scrim
+                  Container(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: [
+                          Colors.black.withOpacity(0.1),
+                          Colors.black.withOpacity(0.75),
+                        ],
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                      ),
+                    ),
+                  ),
+
+                  // Center Play Button
+                  Center(
+                    child: Container(
+                      width: 38,
+                      height: 38,
+                      decoration: BoxDecoration(
+                        color: Colors.black.withOpacity(0.55),
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: Colors.white.withOpacity(0.6),
+                          width: 1.5,
+                        ),
+                      ),
+                      child: const Icon(
+                        Icons.play_arrow_rounded,
+                        color: Colors.white,
+                        size: 22,
+                      ),
+                    ),
+                  ),
+
+                  // Bottom info banner
+                  Positioned(
+                    bottom: 8,
+                    left: 10,
+                    right: 10,
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            file.name,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: Colors.red.withOpacity(0.8),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            file.size,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 9,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildSearchBrokenImage() {
+    return Container(
+      color: Theme.of(context).cardColor,
+      alignment: Alignment.center,
+      child: Icon(
+        Icons.broken_image_outlined,
+        color: (Theme.of(context).brightness == Brightness.dark ? Colors.white24 : Colors.black12),
+        size: 24,
+      ),
     );
   }
 
   Widget _buildFileResultTile(FileModel file) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final bool isImage = file.type == FileType.image;
-    final bool isVideo = file.type == FileType.video;
 
-    Widget leadingWidget;
+    final IconData iconData;
+    final Color iconColor;
+    final String typeLabel;
 
-    if (isImage) {
-      if (file.localFile != null) {
-        leadingWidget = ClipRRect(
-          borderRadius: BorderRadius.circular(8),
-          child: Image.file(file.localFile!, width: 52, height: 52, fit: BoxFit.cover),
-        );
-      } else if (file.path.isNotEmpty && !file.path.startsWith('http')) {
-        leadingWidget = ClipRRect(
-          borderRadius: BorderRadius.circular(8),
-          child: FutureBuilder<String>(
-            future: _getCachedUrl(file.path),
-            builder: (context, snap) {
-              if (snap.hasData && snap.data!.isNotEmpty) {
-                return CachedNetworkImage(
-                  imageUrl: snap.data!,
-                  cacheKey: file.path,
-                  width: 52,
-                  height: 52,
-                  fit: BoxFit.cover,
-                  memCacheWidth: 200,
-                  placeholder: (_, _) => const ShimmerImagePlaceholder(
-                    width: 52,
-                    height: 52,
-                    borderRadius: 8,
-                    icon: Icons.image_rounded,
-                  ),
-                  errorWidget: (_, _, _) {
-                    _urlCache.remove(file.path);
-                    return Container(
-                      width: 52,
-                      height: 52,
-                      color: Colors.blue.withValues(alpha: 0.08),
-                      child: Icon(Icons.broken_image_rounded, color: Colors.blue.withValues(alpha: 0.4), size: 22),
-                    );
-                  },
-                );
-              }
-              return const ShimmerImagePlaceholder(
-                width: 52,
-                height: 52,
-                borderRadius: 8,
-                icon: Icons.image_rounded,
-              );
-            },
-          ),
-        );
-      } else if (file.downloadUrl != null && file.downloadUrl!.isNotEmpty) {
-        leadingWidget = ClipRRect(
-          borderRadius: BorderRadius.circular(8),
-          child: CachedNetworkImage(
-            imageUrl: file.downloadUrl!,
-            cacheKey: file.path.isNotEmpty ? file.path : file.id,
-            width: 52,
-            height: 52,
-            fit: BoxFit.cover,
-            memCacheWidth: 200,
-            placeholder: (_, _) => const ShimmerImagePlaceholder(
-              width: 52,
-              height: 52,
-              borderRadius: 8,
-              icon: Icons.image_rounded,
-            ),
-            errorWidget: (_, _, _) => Container(
-              width: 52,
-              height: 52,
-              color: Colors.blue.withValues(alpha: 0.08),
-              child: Icon(Icons.broken_image_rounded, color: Colors.blue.withValues(alpha: 0.4), size: 22),
-            ),
-          ),
-        );
-      } else {
-        leadingWidget = Container(
-          width: 52,
-          height: 52,
-          decoration: BoxDecoration(
-            color: Colors.blue.withValues(alpha: 0.1),
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: const Icon(Icons.image_rounded, color: Colors.blue, size: 22),
-        );
-      }
-    } else if (isVideo) {
-      leadingWidget = FutureBuilder<String>(
-        future: file.path.isNotEmpty && !file.path.startsWith('http')
-            ? _getCachedUrl(file.path)
-            : Future.value(file.downloadUrl ?? file.path),
-        builder: (context, urlSnap) {
-          final effectiveUrl = urlSnap.data ?? '';
-          if (effectiveUrl.isEmpty) {
-            return const ShimmerVideoPlaceholder(
-              width: 52,
-              height: 52,
-              borderRadius: 8,
-            );
-          }
-          return FutureBuilder<String?>(
-            future: VideoThumbnailService.instance.getThumbnail(
-              url: effectiveUrl,
-              cacheKey: file.path,
-            ),
-            builder: (context, snap) {
-              return ClipRRect(
-                borderRadius: BorderRadius.circular(8),
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    if (snap.hasData && snap.data != null)
-                      Image.file(
-                        File(snap.data!),
-                        width: 52,
-                        height: 52,
-                        fit: BoxFit.cover,
-                      )
-                    else
-                      const ShimmerVideoPlaceholder(
-                        width: 52,
-                        height: 52,
-                        borderRadius: 8,
-                      ),
-                    Container(
-                      width: 22,
-                      height: 22,
-                      decoration: const BoxDecoration(
-                        color: Colors.black54,
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(Icons.play_arrow_rounded, color: Colors.white, size: 14),
-                    ),
-                  ],
-                ),
-              );
-            },
-          );
-        },
-      );
+    if (file.type == FileType.music) {
+      iconData = Icons.music_note_rounded;
+      iconColor = const Color(0xFFF59E0B);
+      typeLabel = 'Audio';
     } else {
-      // Generic icon for documents / music
-      final IconData iconData;
-      final Color iconColor;
-      if (file.type == FileType.music) {
-        iconData = Icons.music_note_rounded;
-        iconColor = Colors.orange;
+      final ext = file.name.split('.').last.toLowerCase();
+      if (ext == 'pdf') {
+        iconData = Icons.picture_as_pdf_rounded;
+        iconColor = const Color(0xFFEF4444);
+        typeLabel = 'PDF Document';
+      } else if (['doc', 'docx'].contains(ext)) {
+        iconData = Icons.description_rounded;
+        iconColor = const Color(0xFF3B82F6);
+        typeLabel = 'Word Document';
+      } else if (['xls', 'xlsx', 'csv'].contains(ext)) {
+        iconData = Icons.table_chart_rounded;
+        iconColor = const Color(0xFF10B981);
+        typeLabel = 'Spreadsheet';
       } else {
         iconData = Icons.insert_drive_file_rounded;
-        iconColor = Colors.blueGrey;
+        iconColor = const Color(0xFF6B7280);
+        typeLabel = 'Document';
       }
-      leadingWidget = Container(
-        width: 52,
-        height: 52,
-        decoration: BoxDecoration(
-          color: iconColor.withOpacity(0.1),
-          borderRadius: BorderRadius.circular(8),
-        ),
-        child: Icon(iconData, color: iconColor, size: 22),
-      );
     }
 
     return Container(
-      margin: EdgeInsets.only(bottom: 8),
+      margin: const EdgeInsets.only(bottom: 8),
       decoration: BoxDecoration(
         color: (isDark ? Colors.white : Colors.black87).withOpacity(0.03),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: (isDark ? Colors.white : Colors.black87).withOpacity(0.05)),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: (isDark ? Colors.white : Colors.black87).withOpacity(0.06)),
       ),
       child: ListTile(
-        contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-        leading: leadingWidget,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+        leading: Container(
+          width: 44,
+          height: 44,
+          decoration: BoxDecoration(
+            color: iconColor.withOpacity(0.12),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Icon(iconData, color: iconColor, size: 22),
+        ),
         title: Text(
           file.name,
           style: TextStyle(
@@ -3021,23 +3394,11 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
         subtitle: Row(
           children: [
-            Icon(
-              isImage
-                  ? Icons.image_rounded
-                  : isVideo
-                      ? Icons.play_circle_rounded
-                      : file.type == FileType.music
-                          ? Icons.audiotrack_rounded
-                          : Icons.description_rounded,
-              size: 11,
-              color: (isDark ? Colors.white : Colors.black87).withOpacity(0.35),
-            ),
-            SizedBox(width: 4),
             Text(
-              '${isImage ? 'Image' : isVideo ? 'Video' : file.type == FileType.music ? 'Audio' : 'Document'} · ${file.size}',
+              '$typeLabel · ${file.size}',
               style: TextStyle(
                 color: (isDark ? Colors.white : Colors.black87).withOpacity(0.45),
-                fontSize: 11,
+                fontSize: 11.5,
               ),
             ),
           ],
@@ -3052,31 +3413,44 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildPasswordResultTile(PasswordModel password) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Container(
-      margin: EdgeInsets.only(bottom: 8),
+      margin: const EdgeInsets.only(bottom: 8),
       decoration: BoxDecoration(
-        color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withOpacity(0.03),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withOpacity(0.05)),
+        color: (isDark ? Colors.white : Colors.black87).withOpacity(0.03),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: (isDark ? Colors.white : Colors.black87).withOpacity(0.06)),
       ),
       child: ListTile(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
         leading: Container(
-          padding: EdgeInsets.all(8),
+          width: 44,
+          height: 44,
           decoration: BoxDecoration(
-            color: Colors.purple.withOpacity(0.1),
-            borderRadius: BorderRadius.circular(8),
+            color: const Color(0xFF8B5CF6).withOpacity(0.12),
+            borderRadius: BorderRadius.circular(10),
           ),
-          child: Icon(Icons.lock_outline_rounded, color: Colors.purple, size: 20),
+          child: const Icon(Icons.lock_rounded, color: Color(0xFF8B5CF6), size: 20),
         ),
         title: Text(
           password.name,
-          style: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87), fontSize: 14, fontWeight: FontWeight.w600),
+          style: TextStyle(
+            color: isDark ? Colors.white : Colors.black87,
+            fontSize: 14,
+            fontWeight: FontWeight.w600,
+          ),
         ),
         subtitle: Text(
-          password.username,
-          style: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white54 : Colors.black45), fontSize: 11),
+          password.username.isNotEmpty ? password.username : 'Password entry',
+          style: TextStyle(
+            color: (isDark ? Colors.white54 : Colors.black45),
+            fontSize: 11.5,
+          ),
         ),
-        trailing: Icon(Icons.chevron_right_rounded, color: (Theme.of(context).brightness == Brightness.dark ? Colors.white30 : Colors.black26)),
+        trailing: Icon(
+          Icons.chevron_right_rounded,
+          color: (isDark ? Colors.white30 : Colors.black26),
+        ),
         onTap: () {
           _navigateToCategoryByTitle('Passwords');
         },
@@ -3085,31 +3459,44 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildContactResultTile(ContactModel contact) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Container(
-      margin: EdgeInsets.only(bottom: 8),
+      margin: const EdgeInsets.only(bottom: 8),
       decoration: BoxDecoration(
-        color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withOpacity(0.03),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withOpacity(0.05)),
+        color: (isDark ? Colors.white : Colors.black87).withOpacity(0.03),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: (isDark ? Colors.white : Colors.black87).withOpacity(0.06)),
       ),
       child: ListTile(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
         leading: Container(
-          padding: EdgeInsets.all(8),
+          width: 44,
+          height: 44,
           decoration: BoxDecoration(
-            color: Colors.teal.withOpacity(0.1),
-            borderRadius: BorderRadius.circular(8),
+            color: const Color(0xFF0EA5E9).withOpacity(0.12),
+            borderRadius: BorderRadius.circular(10),
           ),
-          child: Icon(Icons.person_outline_rounded, color: Colors.teal, size: 20),
+          child: const Icon(Icons.person_rounded, color: Color(0xFF0EA5E9), size: 20),
         ),
         title: Text(
           contact.name,
-          style: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87), fontSize: 14, fontWeight: FontWeight.w600),
+          style: TextStyle(
+            color: isDark ? Colors.white : Colors.black87,
+            fontSize: 14,
+            fontWeight: FontWeight.w600,
+          ),
         ),
         subtitle: Text(
           contact.number,
-          style: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white54 : Colors.black45), fontSize: 11),
+          style: TextStyle(
+            color: (isDark ? Colors.white54 : Colors.black45),
+            fontSize: 11.5,
+          ),
         ),
-        trailing: Icon(Icons.chevron_right_rounded, color: (Theme.of(context).brightness == Brightness.dark ? Colors.white30 : Colors.black26)),
+        trailing: Icon(
+          Icons.chevron_right_rounded,
+          color: (isDark ? Colors.white30 : Colors.black26),
+        ),
         onTap: () {
           _navigateToCategoryByTitle('Contacts');
         },

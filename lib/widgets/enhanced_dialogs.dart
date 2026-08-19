@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../services/auth_service.dart';
 import 'package:personalcloud/utils/app_theme.dart';
 import 'scale_tap.dart';
@@ -1261,9 +1262,14 @@ class EnhancedDialog {
     bool showForgotPin = false,
     VoidCallback? onForgotPin,
     String? correctPin,
+    int? pinLength,
   }) {
     final controller = TextEditingController();
     bool obscureText = true;
+
+    final int dotCount = (correctPin != null && correctPin.isNotEmpty)
+        ? correctPin.length
+        : (pinLength ?? 4);
 
     return showDialog<String>(
       context: context,
@@ -1382,15 +1388,18 @@ class EnhancedDialog {
                                   child: Center(
                                     child: Row(
                                       mainAxisSize: MainAxisSize.min,
-                                      children: List.generate(6, (index) {
+                                      children: List.generate(dotCount, (index) {
                                         final text = controller.text;
                                         final hasInput = text.length > index;
+                                        final double dotMargin = dotCount <= 4 ? 12 : 8;
+                                        final double dotSize = dotCount <= 4 ? 12 : 10;
+
                                         if (hasInput) {
                                           if (obscureText) {
                                             return Container(
-                                              margin: const EdgeInsets.symmetric(horizontal: 8),
-                                              width: 10,
-                                              height: 10,
+                                              margin: EdgeInsets.symmetric(horizontal: dotMargin),
+                                              width: dotSize,
+                                              height: dotSize,
                                               decoration: BoxDecoration(
                                                 shape: BoxShape.circle,
                                                 color: primaryColor,
@@ -1398,11 +1407,11 @@ class EnhancedDialog {
                                             );
                                           } else {
                                             return Padding(
-                                              padding: const EdgeInsets.symmetric(horizontal: 8),
+                                              padding: EdgeInsets.symmetric(horizontal: dotMargin),
                                               child: Text(
                                                 text[index],
                                                 style: TextStyle(
-                                                  fontSize: 18,
+                                                  fontSize: dotCount <= 4 ? 22 : 18,
                                                   fontWeight: FontWeight.bold,
                                                   color: isDark ? Colors.white : Colors.black87,
                                                 ),
@@ -1411,9 +1420,9 @@ class EnhancedDialog {
                                           }
                                         } else {
                                           return Container(
-                                            margin: const EdgeInsets.symmetric(horizontal: 8),
-                                            width: 8,
-                                            height: 8,
+                                            margin: EdgeInsets.symmetric(horizontal: dotMargin),
+                                            width: dotSize - 2,
+                                            height: dotSize - 2,
                                             decoration: BoxDecoration(
                                               shape: BoxShape.circle,
                                               color: isDark ? Colors.white24 : Colors.black26,
@@ -1449,7 +1458,7 @@ class EnhancedDialog {
                               child: TextField(
                                 controller: controller,
                                 keyboardType: TextInputType.number,
-                                maxLength: 6,
+                                maxLength: dotCount,
                                 autofocus: true,
                                 decoration: const InputDecoration(
                                   counterText: '',
@@ -1465,10 +1474,37 @@ class EnhancedDialog {
                                     );
                                   }
                                   setState(() {});
+
+                                  // Auto unlock when correct PIN is entered!
+                                  if (!isCreating && correctPin != null && correctPin.isNotEmpty) {
+                                    if (clean.length == correctPin.length) {
+                                      if (clean == correctPin) {
+                                        HapticFeedback.mediumImpact();
+                                        Navigator.pop(context, clean);
+                                      } else {
+                                        HapticFeedback.vibrate();
+                                        Future.delayed(const Duration(milliseconds: 250), () {
+                                          if (context.mounted) {
+                                            controller.clear();
+                                            setState(() {});
+                                            showErrorSnackbar(context, 'Incorrect PIN');
+                                          }
+                                        });
+                                      }
+                                    }
+                                  } else if (!isCreating && (correctPin == null || correctPin.isEmpty) && clean.length == dotCount) {
+                                    HapticFeedback.lightImpact();
+                                    Navigator.pop(context, clean);
+                                  }
                                 },
                                 onSubmitted: (value) {
-                                  if (value.trim().isNotEmpty && value.length >= 4) {
-                                    Navigator.pop(context, value.trim());
+                                  final pin = value.trim();
+                                  if (pin.isNotEmpty && pin.length == dotCount) {
+                                    if (correctPin != null && correctPin.isNotEmpty && pin != correctPin) {
+                                      showErrorSnackbar(context, 'Incorrect PIN');
+                                    } else {
+                                      Navigator.pop(context, pin);
+                                    }
                                   }
                                 },
                               ),
@@ -1499,8 +1535,8 @@ class EnhancedDialog {
                             Expanded(
                               child: Text(
                                 isCreating
-                                    ? 'PIN must be 4-6 digits (numbers only)'
-                                    : 'Enter your numeric PIN to access hidden files securely',
+                                    ? 'PIN must be $dotCount digits (numbers only)'
+                                    : 'Enter your $dotCount-digit PIN to access hidden files securely',
                                 style: TextStyle(
                                   fontSize: 12,
                                   color: isDark ? Colors.white70 : Colors.black87,
@@ -1572,10 +1608,14 @@ class EnhancedDialog {
                             child: ScaleTap(
                               onTap: () {
                                 final pin = controller.text.trim();
-                                if (pin.isNotEmpty && pin.length >= 4 && pin.length <= 6) {
-                                  Navigator.pop(context, pin);
+                                if (pin.isNotEmpty && pin.length == dotCount) {
+                                  if (correctPin != null && correctPin.isNotEmpty && pin != correctPin) {
+                                    showErrorSnackbar(context, 'Incorrect PIN');
+                                  } else {
+                                    Navigator.pop(context, pin);
+                                  }
                                 } else {
-                                  showErrorSnackbar(context, 'PIN must be 4-6 digits');
+                                  showErrorSnackbar(context, 'PIN must be $dotCount digits');
                                 }
                               },
                               child: Container(

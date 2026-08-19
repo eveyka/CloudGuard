@@ -395,7 +395,7 @@ class _CategoryForgotPasswordScreenState
                                       if (context.mounted) {
                                         EnhancedDialog.showSuccessSnackbar(
                                           context,
-                                          'Password reset email sent',
+                                          'Reset link sent to ${user!.email}. Please check Inbox & Spam folder.',
                                         );
                                       }
                                     } catch (e) {
