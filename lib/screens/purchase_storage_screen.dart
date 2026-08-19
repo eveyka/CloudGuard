@@ -567,10 +567,10 @@ class _PurchaseStorageScreenState extends State<PurchaseStorageScreen> {
           margin: const EdgeInsets.only(bottom: 16),
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           decoration: BoxDecoration(
-            color: const Color(0xFF10B981).withOpacity(isDark ? 0.12 : 0.08),
+            color: const Color(0xFF10B981).withValues(alpha: isDark ? 0.12 : 0.08),
             borderRadius: BorderRadius.circular(16),
             border: Border.all(
-              color: const Color(0xFF10B981).withOpacity(isDark ? 0.35 : 0.25),
+              color: const Color(0xFF10B981).withValues(alpha: isDark ? 0.35 : 0.25),
               width: 1.1,
             ),
           ),
@@ -580,7 +580,7 @@ class _PurchaseStorageScreenState extends State<PurchaseStorageScreen> {
                 padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: const Color(0xFF10B981).withOpacity(0.18),
+                  color: const Color(0xFF10B981).withValues(alpha: 0.18),
                 ),
                 child: const Icon(
                   Icons.lock_rounded,
@@ -791,10 +791,12 @@ class _PurchaseStorageScreenState extends State<PurchaseStorageScreen> {
               ),
             );
           }).toList(),
-        ),
-      ],
-    );
-  }
+          );
+        },
+      ),
+    ],
+  );
+}
 
   Widget _buildNoPlansFallback() {
     final isDark = Theme.of(context).brightness == Brightness.dark;
