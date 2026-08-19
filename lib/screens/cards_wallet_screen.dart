@@ -4,7 +4,6 @@ import 'package:personalcloud/models/category_model.dart';
 import 'package:personalcloud/models/file_model.dart';
 import 'package:personalcloud/services/auth_service.dart';
 import 'package:personalcloud/services/firestore_service.dart';
-import 'package:personalcloud/services/r2_service.dart';
 import 'package:personalcloud/screens/category_detail_screen.dart';
 import 'package:personalcloud/screens/image_viewer_screen.dart';
 import 'package:personalcloud/widgets/skeleton_loader.dart';
@@ -22,7 +21,6 @@ class CardsWalletScreen extends StatefulWidget {
 class _CardsWalletScreenState extends State<CardsWalletScreen> {
   final FirestoreService _firestoreService = FirestoreService();
   final AuthService _authService = AuthService();
-  final CloudflareR2Service _r2Service = CloudflareR2Service();
 
   void _manageCards() {
     Navigator.push(
@@ -212,8 +210,8 @@ class _CardsWalletScreenState extends State<CardsWalletScreen> {
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
                     colors: [
-                      Colors.black.withOpacity(0.2),
-                      Colors.black.withOpacity(0.8),
+                      Colors.black.withValues(alpha: 0.2),
+                      Colors.black.withValues(alpha: 0.8),
                     ],
                   ).createShader(rect);
                 },
