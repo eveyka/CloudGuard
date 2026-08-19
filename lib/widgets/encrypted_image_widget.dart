@@ -1,4 +1,3 @@
-import 'dart:io';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
@@ -96,13 +95,13 @@ class EncryptedImageWidget extends StatelessWidget {
           fit: fit,
           width: width,
           height: height,
-          placeholder: (_, __) =>
+          placeholder: (context, url) =>
               placeholder ??
               ShimmerImagePlaceholder(
                 borderRadius: borderRadius,
                 icon: Icons.image_rounded,
               ),
-          errorWidget: (_, __, ___) =>
+          errorWidget: (context, url, error) =>
               errorWidget ??
               _fallbackError(),
         ),
@@ -130,7 +129,7 @@ class EncryptedImageWidget extends StatelessWidget {
               fit: fit,
               width: width,
               height: height,
-              errorBuilder: (_, __, ___) => errorWidget ?? _fallbackError(),
+              errorBuilder: (context, error, stackTrace) => errorWidget ?? _fallbackError(),
             );
           }
 
@@ -144,7 +143,7 @@ class EncryptedImageWidget extends StatelessWidget {
     return Container(
       width: width,
       height: height,
-      color: Colors.red.withOpacity(0.08),
+      color: Colors.red.withValues(alpha: 0.08),
       child: const Center(
         child: Icon(Icons.broken_image_rounded, color: Colors.redAccent, size: 24),
       ),
