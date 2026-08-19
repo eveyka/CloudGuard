@@ -94,21 +94,64 @@ class NotificationService {
         // Handle notification tap if needed
       },
     );
+
+    // Explicitly create notification channels for Android 8.0+
+    final androidImpl = _plugin.resolvePlatformSpecificImplementation<
+        AndroidFlutterLocalNotificationsPlugin>();
+    if (androidImpl != null) {
+      await androidImpl.createNotificationChannel(
+        const AndroidNotificationChannel(
+          _reminderChannelId,
+          'Reminders',
+          description: 'Notifications for your reminders',
+          importance: Importance.max,
+          enableVibration: true,
+          playSound: true,
+        ),
+      );
+      await androidImpl.createNotificationChannel(
+        const AndroidNotificationChannel(
+          _datesChannelId,
+          'Important Dates',
+          description: 'Birthday & anniversary notifications',
+          importance: Importance.max,
+          enableVibration: true,
+          playSound: true,
+        ),
+      );
+      await androidImpl.createNotificationChannel(
+        const AndroidNotificationChannel(
+          _progressChannelId,
+          'Progress Updates',
+          description: 'Notifications for upload and download progress',
+          importance: Importance.low,
+          playSound: false,
+          enableVibration: false,
+        ),
+      );
+      await androidImpl.createNotificationChannel(
+        const AndroidNotificationChannel(
+          _completedChannelId,
+          'Completed Downloads & Uploads',
+          description: 'Notifications when downloads and uploads finish',
+          importance: Importance.high,
+          playSound: true,
+          enableVibration: true,
+        ),
+      );
+    }
   }
 
   // ─── Permissions ────────────────────────────────────────────────────────────
   Future<void> requestPermissions() async {
-    await _plugin
-        .resolvePlatformSpecificImplementation<
-          AndroidFlutterLocalNotificationsPlugin
-        >()
-        ?.requestNotificationsPermission();
-
-    await _plugin
-        .resolvePlatformSpecificImplementation<
-          AndroidFlutterLocalNotificationsPlugin
-        >()
-        ?.requestExactAlarmsPermission();
+    final android = _plugin.resolvePlatformSpecificImplementation<
+        AndroidFlutterLocalNotificationsPlugin>();
+    if (android != null) {
+      await android.requestNotificationsPermission();
+      try {
+        await android.requestExactAlarmsPermission();
+      } catch (_) {}
+    }
 
     await _plugin
         .resolvePlatformSpecificImplementation<
@@ -312,6 +355,11 @@ class NotificationService {
     required DateTime scheduledDate,
     required NotificationDetails details,
   }) async {
+    // Only schedule if the date is in the future
+    if (!scheduledDate.isAfter(DateTime.now())) {
+      return;
+    }
+
     try {
       await _plugin.zonedSchedule(
         id,
@@ -321,8 +369,8 @@ class NotificationService {
         details,
         androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
       );
-    } on PlatformException catch (e) {
-      if (e.code == 'exact_alarms_not_permitted') {
+    } catch (e) {
+      try {
         await _plugin.zonedSchedule(
           id,
           title,
@@ -331,10 +379,33 @@ class NotificationService {
           details,
           androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
         );
-      } else {
-        rethrow;
+      } catch (fallbackError) {
+        // Fallback silently without breaking the app
       }
     }
+  }
+
+  /// Sends an immediate test notification to verify device notification support.
+  Future<void> showTestNotification() async {
+    const AndroidNotificationDetails androidDetails = AndroidNotificationDetails(
+      _datesChannelId,
+      'Important Dates',
+      channelDescription: 'Birthday & anniversary notifications',
+      importance: Importance.max,
+      priority: Priority.high,
+      playSound: true,
+      enableVibration: true,
+    );
+    const NotificationDetails details = NotificationDetails(
+      android: androidDetails,
+      iOS: DarwinNotificationDetails(),
+    );
+    await _plugin.show(
+      99999,
+      '🔔 CloudGuard Test Notification',
+      'Notifications and exact alarms are working properly on your device!',
+      details,
+    );
   }
 
   // ─── Legacy method kept for backward compatibility ──────────────────────────

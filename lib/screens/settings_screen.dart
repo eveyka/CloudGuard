@@ -19,6 +19,7 @@ import 'package:personalcloud/screens/theme_appearance_screen.dart';
 import 'package:personalcloud/screens/upload_quality_screen.dart';
 import 'package:personalcloud/utils/app_theme.dart';
 import 'package:personalcloud/models/user_storage_model.dart';
+import 'package:personalcloud/services/notification_service.dart';
 
 class SettingsScreen extends StatefulWidget {
   final bool isTab;
@@ -1489,6 +1490,36 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                 ),
               );
+            },
+          ),
+          _buildSettingsTile(
+            icon: Icons.notifications_active_rounded,
+            iconColor: const Color(0xFF10B981),
+            title: 'Test Notification & Alarms',
+            subtitle: 'Send instant notification to check device alerts',
+            onTap: () async {
+              await NotificationService().requestPermissions();
+              await NotificationService().showTestNotification();
+              if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: const Row(
+                      children: [
+                        Icon(Icons.check_circle_rounded, color: Colors.white, size: 20),
+                        SizedBox(width: 10),
+                        Expanded(
+                          child: Text('Test notification sent! Check your notification bar.'),
+                        ),
+                      ],
+                    ),
+                    backgroundColor: const Color(0xFF10B981),
+                    behavior: SnackBarBehavior.floating,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                );
+              }
             },
           ),
           _buildSettingsTile(
