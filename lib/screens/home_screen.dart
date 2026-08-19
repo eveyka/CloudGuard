@@ -3155,7 +3155,6 @@ class _HomeScreenState extends State<HomeScreen> {
       itemCount: images.length,
       itemBuilder: (context, index) {
         final file = images[index];
-        final effectiveCacheKey = file.path.isNotEmpty ? file.path : file.id;
 
         Widget imageWidget = EncryptedImageWidget(
           file: file,
