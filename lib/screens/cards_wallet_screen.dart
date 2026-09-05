@@ -23,6 +23,11 @@ class _CardsWalletScreenState extends State<CardsWalletScreen> {
   final FirestoreService _firestoreService = FirestoreService();
   final AuthService _authService = AuthService();
   final CloudflareR2Service _r2Service = CloudflareR2Service();
+  final Map<String, Future<String>> _urlFutureCache = {};
+
+  Future<String> _getCachedUrl(String path) {
+    return _urlFutureCache.putIfAbsent(path, () => _r2Service.getPresignedUrl(path));
+  }
 
   void _manageCards() {
     Navigator.push(
@@ -252,7 +257,7 @@ class _CardsWalletScreenState extends State<CardsWalletScreen> {
                 )
               else if (file.path.isNotEmpty)
                 FutureBuilder<String>(
-                  future: _r2Service.getPresignedUrl(file.path),
+                  future: _getCachedUrl(file.path),
                   builder: (context, snap) {
                     if (snap.hasData && snap.data!.isNotEmpty) {
                       return ShaderMask(

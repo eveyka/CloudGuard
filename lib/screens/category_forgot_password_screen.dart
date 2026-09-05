@@ -3,7 +3,6 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:personalcloud/models/category_model.dart';
 import 'package:personalcloud/services/auth_service.dart';
 import 'package:personalcloud/services/firestore_service.dart';
-import 'package:email_otp/email_otp.dart';
 import 'package:personalcloud/widgets/enhanced_dialogs.dart';
 
 class CategoryForgotPasswordScreen extends StatefulWidget {
@@ -24,11 +23,9 @@ class _CategoryForgotPasswordScreenState
       TextEditingController();
   final TextEditingController _newPasswordController = TextEditingController();
   final TextEditingController _emailController = TextEditingController();
-  final TextEditingController _otpController = TextEditingController();
 
   bool _isVerified = false;
   bool _isLoading = false;
-  bool _isOtpSent = false;
   String? _errorMessage;
 
   @override
@@ -37,90 +34,12 @@ class _CategoryForgotPasswordScreenState
     _emailController.text = user?.email ?? '';
   }
 
-  Future<void> _sendOtp() async {
-    if (_emailController.text.isEmpty) {
-      setState(() => _errorMessage = 'Please enter your email');
-      return;
-    }
-    if (_emailController.text.trim() != user?.email) {
-      setState(() => _errorMessage = 'Email does not match your account email');
-      return;
-    }
-    setState(() {
-      _isLoading = true;
-      _errorMessage = null;
-    });
-
-    try {
-      EmailOTP.config(
-        appName: 'CloudGuard',
-        otpType: OTPType.numeric,
-        emailTheme: EmailTheme.v1,
-      );
-
-      // TODO: Configure your generic SMTP app password here!
-      // For Gmail, enable 2-Step Verification and generate an "App Password"
-      EmailOTP.setSMTP(
-        host: "smtp.gmail.com",
-        emailPort: EmailPort.port587,
-        secureType: SecureType.tls,
-        username: "YOUR_GMAIL_ADDRESS@gmail.com", // <-- REPLACE THIS
-        password: "YOUR_16_DIGIT_APP_PASSWORD", // <-- REPLACE THIS
-      );
-
-      bool success = await EmailOTP.sendOTP(
-        email: _emailController.text.trim(),
-      );
-      if (success) {
-        setState(() {
-          _isOtpSent = true;
-          _isLoading = false;
-          _errorMessage = null;
-        });
-      } else {
-        setState(() {
-          _errorMessage = 'Failed: Please add your SMTP/App Password in code';
-          _isLoading = false;
-        });
-      }
-    } catch (e) {
-      setState(() {
-        _errorMessage = 'Error: $e';
-        _isLoading = false;
-      });
-    }
-  }
-
-  void _verifyOtp() {
-    if (_otpController.text.isEmpty) {
-      setState(() => _errorMessage = 'Please enter the OTP');
-      return;
-    }
-    setState(() {
-      _isLoading = true;
-      _errorMessage = null;
-    });
-
-    try {
-      bool isVerified = EmailOTP.verifyOTP(otp: _otpController.text.trim());
-      if (isVerified) {
-        setState(() {
-          _isVerified = true;
-          _isLoading = false;
-          _errorMessage = null;
-        });
-      } else {
-        setState(() {
-          _errorMessage = 'Invalid OTP. Please try again.';
-          _isLoading = false;
-        });
-      }
-    } catch (e) {
-      setState(() {
-        _errorMessage = 'Error: $e';
-        _isLoading = false;
-      });
-    }
+  @override
+  void dispose() {
+    _checkPasswordController.dispose();
+    _newPasswordController.dispose();
+    _emailController.dispose();
+    super.dispose();
   }
 
   User? get user => _authService.currentUser;
@@ -270,9 +189,9 @@ class _CategoryForgotPasswordScreenState
               SizedBox(height: 16),
 
               // Email Identifier
-              if (!_isOtpSent) ...[
-                TextField(
-                  controller: _emailController,
+              TextField(
+                controller: _emailController,
+                readOnly: true,
                   style: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87)),
                   decoration: InputDecoration(
                     labelText: 'Account Email',
@@ -469,168 +388,6 @@ class _CategoryForgotPasswordScreenState
                       ),
                     ],
                   ),
-
-                SizedBox(height: 32),
-                Row(
-                  children: [
-                    Expanded(child: Divider(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white12 : Colors.black12))),
-                    Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 16),
-                      child: Text(
-                        'OR',
-                        style: TextStyle(
-                          color: (Theme.of(context).brightness == Brightness.dark ? Colors.white54 : Colors.black45),
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                    Expanded(child: Divider(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white12 : Colors.black12))),
-                  ],
-                ),
-                SizedBox(height: 32),
-
-                // Send OTP Button
-                Container(
-                  width: double.infinity,
-                  decoration: BoxDecoration(
-                    color: Colors.blueAccent.withOpacity(0.1),
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(
-                      color: Colors.blueAccent.withOpacity(0.3),
-                    ),
-                  ),
-                  child: ElevatedButton(
-                    onPressed: _isLoading ? null : _sendOtp,
-                    style: ElevatedButton.styleFrom(
-                      padding: EdgeInsets.symmetric(vertical: 16),
-                      backgroundColor: Colors.transparent,
-                      shadowColor: Colors.transparent,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                    ),
-                    child: _isLoading
-                        ? SizedBox(
-                            height: 20,
-                            width: 20,
-                            child: CircularProgressIndicator(
-                              color: Colors.blueAccent,
-                              strokeWidth: 2,
-                            ),
-                          )
-                        : Text(
-                            'Send Email OTP',
-                            style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.bold,
-                              color: Colors.blueAccent,
-                            ),
-                          ),
-                  ),
-                ),
-              ] else ...[
-                TextField(
-                  controller: _otpController,
-                  keyboardType: TextInputType.number,
-                  style: TextStyle(
-                    color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
-                    fontSize: 24,
-                    letterSpacing: 8,
-                    fontWeight: FontWeight.bold,
-                  ),
-                  textAlign: TextAlign.center,
-                  decoration: InputDecoration(
-                    labelText: 'Enter 6-digit OTP',
-                    labelStyle: TextStyle(
-                      color: (Theme.of(context).brightness == Brightness.dark ? Colors.white70 : Colors.black54),
-                      fontSize: 16,
-                      letterSpacing: 0,
-                    ),
-                    prefixIcon: Icon(
-                      Icons.password_rounded,
-                      color: Colors.greenAccent,
-                    ),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(16),
-                      borderSide: BorderSide(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white12 : Colors.black12)),
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(16),
-                      borderSide: BorderSide(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white12 : Colors.black12)),
-                    ),
-                    focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(16),
-                      borderSide: BorderSide(
-                        color: Colors.greenAccent,
-                        width: 2,
-                      ),
-                    ),
-                    filled: true,
-                    fillColor: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withOpacity(0.05),
-                  ),
-                ),
-                SizedBox(height: 24),
-                // Verify OTP Button
-                Container(
-                  width: double.infinity,
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: [Colors.green.shade400, Colors.green.shade700],
-                    ),
-                    borderRadius: BorderRadius.circular(16),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.green.withOpacity(0.3),
-                        blurRadius: 8,
-                        offset: Offset(0, 4),
-                      ),
-                    ],
-                  ),
-                  child: ElevatedButton(
-                    onPressed: _isLoading ? null : _verifyOtp,
-                    style: ElevatedButton.styleFrom(
-                      padding: EdgeInsets.symmetric(vertical: 16),
-                      backgroundColor: Colors.transparent,
-                      shadowColor: Colors.transparent,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                    ),
-                    child: _isLoading
-                        ? SizedBox(
-                            height: 20,
-                            width: 20,
-                            child: CircularProgressIndicator(
-                              color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
-                              strokeWidth: 2,
-                            ),
-                          )
-                        : Text(
-                            'Verify OTP',
-                            style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.bold,
-                              color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
-                            ),
-                          ),
-                  ),
-                ),
-                SizedBox(height: 16),
-                TextButton(
-                  onPressed: () {
-                    setState(() {
-                      _isOtpSent = false;
-                      _otpController.clear();
-                      _errorMessage = null;
-                    });
-                  },
-                  child: Text(
-                    'Use a different verification method',
-                    style: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white54 : Colors.black45)),
-                  ),
-                ),
-              ],
 
               if (_errorMessage != null)
                 Padding(

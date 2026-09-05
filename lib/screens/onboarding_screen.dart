@@ -25,7 +25,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       title: 'Your Private Cloud Vault',
       subtitle: 'Fast, Encrypted & Always With You',
       description:
-          'Securely backup and stream your photos, videos, and vital documents with ultra-fast Cloudflare R2 cloud storage.',
+          'Securely backup and stream your photos, videos, and vital documents with ultra-fast secure cloud storage.',
       glowColor: Color(0xFF0284C7),
       gradientColors: [Color(0xFF081326), Color(0xFF0C213D), Color(0xFF060D1A)],
       features: [

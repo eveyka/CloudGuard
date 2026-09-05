@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../services/auth_service.dart';
+import '../services/lock_service.dart';
 import 'package:personalcloud/utils/app_theme.dart';
 import 'scale_tap.dart';
 
@@ -14,6 +15,8 @@ class EnhancedDialog {
     String hint = 'PIN',
     bool showForgotPassword = false,
     VoidCallback? onForgotPassword,
+    String? expectedPassword,
+    bool allowBiometrics = true,
   }) {
     final controller = TextEditingController();
     bool obscureText = true;
@@ -179,7 +182,47 @@ class EnhancedDialog {
                       ),
                     ),
                   ],
-                  const SizedBox(height: 24),
+                  if (allowBiometrics) ...[
+                    const SizedBox(height: 14),
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        onPressed: () async {
+                          final success = await LockService().authenticateWithSystem(
+                            reason: 'Authenticate to unlock $title',
+                          );
+                          if (success && context.mounted) {
+                            HapticFeedback.mediumImpact();
+                            Navigator.pop(
+                              context,
+                              expectedPassword ?? '__BIOMETRIC_SUCCESS__',
+                            );
+                          }
+                        },
+                        icon: Icon(
+                          Icons.fingerprint_rounded,
+                          color: primaryColor,
+                          size: 22,
+                        ),
+                        label: Text(
+                          'Unlock with Biometrics',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            color: primaryColor,
+                          ),
+                        ),
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          side: BorderSide(color: primaryColor.withOpacity(0.35)),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 20),
 
                   // Buttons
                   Row(
@@ -822,107 +865,114 @@ class EnhancedDialog {
     String confirmText = 'Delete',
     String cancelText = 'Cancel',
   }) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
     return showDialog<bool>(
       context: context,
       barrierDismissible: true,
-      barrierColor: Colors.black87,
+      barrierColor: Colors.black.withValues(alpha: 0.65),
       builder: (context) => Dialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
         elevation: 0,
         backgroundColor: Colors.transparent,
         child: Container(
-          constraints: BoxConstraints(maxWidth: 380),
+          constraints: const BoxConstraints(maxWidth: 350),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(28),
+            borderRadius: BorderRadius.circular(24),
             color: Theme.of(context).cardColor,
-            border: Border.all(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.08)),
+            border: Border.all(
+              color: (isDark ? Colors.white : Colors.black87).withValues(alpha: 0.08),
+              width: 1.2,
+            ),
             boxShadow: [
               BoxShadow(
-                color: Colors.red.withValues(alpha: 0.25),
-                blurRadius: 40,
-                offset: Offset(0, 20),
+                color: Colors.black.withValues(alpha: isDark ? 0.4 : 0.12),
+                blurRadius: 32,
+                offset: const Offset(0, 14),
               ),
             ],
           ),
-          padding: EdgeInsets.all(28),
+          padding: const EdgeInsets.fromLTRB(22, 24, 22, 20),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              // Warning Icon with glow
-              Stack(
-                alignment: Alignment.center,
-                children: [
-                  Container(
-                    width: 90,
-                    height: 90,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: Colors.red.withValues(alpha: 0.12),
-                    ),
+              // Refined Layered Trash Icon
+              Container(
+                width: 64,
+                height: 64,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Colors.red.withValues(alpha: 0.1),
+                  border: Border.all(
+                    color: Colors.red.withValues(alpha: 0.22),
+                    width: 1.5,
                   ),
-                  Container(
-                    width: 70,
-                    height: 70,
+                ),
+                child: Center(
+                  child: Container(
+                    width: 46,
+                    height: 46,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       gradient: LinearGradient(
                         begin: Alignment.topLeft,
                         end: Alignment.bottomRight,
-                        colors: [Colors.red.shade400, Colors.red.shade700],
+                        colors: [Colors.red.shade400, Colors.red.shade600],
                       ),
                       boxShadow: [
                         BoxShadow(
-                          color: Colors.red.withValues(alpha: 0.5),
-                          blurRadius: 20,
-                          offset: Offset(0, 8),
+                          color: Colors.red.withValues(alpha: 0.35),
+                          blurRadius: 10,
+                          offset: const Offset(0, 4),
                         ),
                       ],
                     ),
                     child: const Icon(
                       Icons.delete_outline_rounded,
                       color: Colors.white,
-                      size: 34,
+                      size: 24,
                     ),
                   ),
-                ],
+                ),
               ),
-              SizedBox(height: 24),
+              const SizedBox(height: 18),
 
               // Title
               Text(
                 title,
                 style: TextStyle(
-                  fontSize: 22,
+                  fontSize: 20,
                   fontWeight: FontWeight.bold,
-                  color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
+                  letterSpacing: -0.2,
+                  color: isDark ? Colors.white : Colors.black87,
                 ),
                 textAlign: TextAlign.center,
               ),
-              SizedBox(height: 10),
+              const SizedBox(height: 8),
 
               // Message
               Text(
                 message,
                 style: TextStyle(
-                  fontSize: 14,
-                  color: (Theme.of(context).brightness == Brightness.dark ? Colors.white54 : Colors.black45),
-                  height: 1.5,
+                  fontSize: 13.5,
+                  color: isDark ? Colors.white60 : Colors.black54,
+                  height: 1.45,
                 ),
                 textAlign: TextAlign.center,
               ),
-              SizedBox(height: 10),
+              const SizedBox(height: 12),
 
               // Trash info badge
               Container(
-                padding: EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 8,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 13,
+                  vertical: 7,
                 ),
                 decoration: BoxDecoration(
-                  color: Colors.orange.withValues(alpha: 0.1),
+                  color: Colors.amber.withValues(alpha: isDark ? 0.12 : 0.08),
                   borderRadius: BorderRadius.circular(10),
                   border: Border.all(
-                    color: Colors.orange.withValues(alpha: 0.2),
+                    color: Colors.amber.withValues(alpha: isDark ? 0.28 : 0.22),
                   ),
                 ),
                 child: Row(
@@ -930,82 +980,100 @@ class EnhancedDialog {
                   children: [
                     Icon(
                       Icons.restore_from_trash_rounded,
-                      color: Colors.orange,
-                      size: 14,
+                      color: isDark ? Colors.amber.shade400 : Colors.amber.shade800,
+                      size: 15,
                     ),
-                    SizedBox(width: 8),
-                    Text(
-                      'You can restore it from Trash',
-                      style: TextStyle(color: Colors.orange, fontSize: 12),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        'You can restore it from Trash',
+                        style: TextStyle(
+                          color: isDark ? Colors.amber.shade300 : Colors.amber.shade900,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
                   ],
                 ),
               ),
 
-              SizedBox(height: 28),
+              const SizedBox(height: 22),
 
               // Buttons
               Row(
                 children: [
                   Expanded(
-                    child: GestureDetector(
+                    child: ScaleTap(
                       onTap: () => Navigator.pop(context, false),
                       child: Container(
-                        padding: EdgeInsets.symmetric(vertical: 15),
+                        height: 46,
                         decoration: BoxDecoration(
-                          color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.07),
-                          borderRadius: BorderRadius.circular(16),
+                          color: isDark
+                              ? Colors.white.withValues(alpha: 0.06)
+                              : Colors.black.withValues(alpha: 0.05),
+                          borderRadius: BorderRadius.circular(14),
                           border: Border.all(
-                            color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.12),
+                            color: isDark ? Colors.white12 : Colors.black12,
                           ),
                         ),
                         alignment: Alignment.center,
                         child: Text(
                           cancelText,
                           style: TextStyle(
-                            fontSize: 15,
+                            fontSize: 14,
                             fontWeight: FontWeight.w600,
-                            color: (Theme.of(context).brightness == Brightness.dark ? Colors.white70 : Colors.black54),
+                            color: isDark ? Colors.white70 : Colors.black87,
                           ),
                         ),
                       ),
                     ),
                   ),
-                  SizedBox(width: 12),
+                  const SizedBox(width: 10),
                   Expanded(
-                    child: GestureDetector(
+                    child: ScaleTap(
                       onTap: () => Navigator.pop(context, true),
                       child: Container(
-                        padding: EdgeInsets.symmetric(vertical: 15),
+                        height: 46,
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
                         decoration: BoxDecoration(
                           gradient: LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
                             colors: [Colors.red.shade500, Colors.red.shade700],
                           ),
-                          borderRadius: BorderRadius.circular(16),
+                          borderRadius: BorderRadius.circular(14),
                           boxShadow: [
                             BoxShadow(
-                              color: Colors.red.withValues(alpha: 0.4),
-                              blurRadius: 12,
-                              offset: Offset(0, 6),
+                              color: Colors.red.withValues(alpha: 0.35),
+                              blurRadius: 10,
+                              offset: const Offset(0, 4),
                             ),
                           ],
                         ),
                         alignment: Alignment.center,
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.center,
+                          mainAxisSize: MainAxisSize.min,
                           children: [
                             const Icon(
                               Icons.delete_rounded,
                               color: Colors.white,
-                              size: 17,
+                              size: 16,
                             ),
-                            SizedBox(width: 6),
-                            Text(
-                              confirmText,
-                              style: const TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.bold,
-                                color: Colors.white,
+                            const SizedBox(width: 5),
+                            Flexible(
+                              child: Text(
+                                confirmText,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.bold,
+                                  color: Colors.white,
+                                ),
                               ),
                             ),
                           ],
@@ -1021,6 +1089,7 @@ class EnhancedDialog {
       ),
     );
   }
+
 
   // ─── Premium Rename Dialog ──────────────────────────────────────────────────
   static Future<String?> showRenameDialog({
@@ -1263,6 +1332,7 @@ class EnhancedDialog {
     VoidCallback? onForgotPin,
     String? correctPin,
     int? pinLength,
+    bool allowBiometrics = true,
   }) {
     final controller = TextEditingController();
     bool obscureText = true;
@@ -1574,6 +1644,46 @@ class EnhancedDialog {
                           ),
                         ),
                       const SizedBox(height: 12),
+                      if (!isCreating && allowBiometrics) ...[
+                        SizedBox(
+                          width: double.infinity,
+                          child: OutlinedButton.icon(
+                            onPressed: () async {
+                              final success = await LockService().authenticateWithSystem(
+                                reason: 'Authenticate to unlock $title',
+                              );
+                              if (success && context.mounted) {
+                                HapticFeedback.mediumImpact();
+                                Navigator.pop(
+                                  context,
+                                  correctPin ?? '__BIOMETRIC_SUCCESS__',
+                                );
+                              }
+                            },
+                            icon: Icon(
+                              Icons.fingerprint_rounded,
+                              color: primaryColor,
+                              size: 20,
+                            ),
+                            label: Text(
+                              'Unlock with Biometrics',
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: primaryColor,
+                              ),
+                            ),
+                            style: OutlinedButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(vertical: 10),
+                              side: BorderSide(color: primaryColor.withOpacity(0.35)),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                      ],
 
                       // Cancel / Unlock buttons
                       Row(

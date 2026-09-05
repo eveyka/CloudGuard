@@ -169,13 +169,32 @@ class LockWrapper extends StatefulWidget {
   State<LockWrapper> createState() => _LockWrapperState();
 }
 
-class _LockWrapperState extends State<LockWrapper> {
+class _LockWrapperState extends State<LockWrapper> with WidgetsBindingObserver {
   final LockService _lockService = LockService();
   late bool _isLocked = _lockService.isLockEnabled;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    super.didChangeAppLifecycleState(state);
+    if (state == AppLifecycleState.paused) {
+      if (_lockService.isLockEnabled && !_isLocked) {
+        setState(() {
+          _isLocked = true;
+        });
+      }
+    }
   }
 
   void _onAuthenticated() {

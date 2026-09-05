@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:personalcloud/utils/format_helper.dart';
 import 'package:personalcloud/widgets/scale_tap.dart';
 import '../models/category_model.dart';
 
@@ -112,25 +113,13 @@ class CategoryCard extends StatelessWidget {
     this.count,
   });
 
-  String _formatNumber(int n) {
-    if (n < 1000) return n.toString();
-    if (n < 1000000) {
-      final double k = n / 1000.0;
-      final str = k.toStringAsFixed(k < 10 ? 1 : (k < 100 && n % 1000 != 0 ? 1 : 0));
-      return '${str.replaceAll(RegExp(r'\.0$'), '')}k';
-    }
-    final double m = n / 1000000.0;
-    final str = m.toStringAsFixed(1);
-    return '${str.replaceAll(RegExp(r'\.0$'), '')}M';
-  }
-
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final p = _palette(type, title);
     final iconData = _resolvedIcon(type, title);
     final countText = count != null
-        ? (count == 1 ? '1 item' : '${_formatNumber(count!)} items')
+        ? FormatHelper.formatItemCount(count!)
         : (subtitle != null && subtitle!.isNotEmpty ? subtitle! : '0 items');
 
     return ScaleTap(

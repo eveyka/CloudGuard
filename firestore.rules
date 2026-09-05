@@ -26,8 +26,8 @@ service cloud.firestore {
       allow get: if isOwner(userId) || isAdmin();
       allow write: if isOwner(userId) || isAdmin();
       
-      // Allow searching the users collection for Unique ID / Username / Email during login and signup
-      allow list: if true;
+      // Allow searching the users collection for Unique ID / Username / Email during login and signup (must be authenticated)
+      allow list: if isLoggedIn();
 
       // Strictly protect all private user data in subcollections (files, categories, passwords, contacts, etc.)
       match /{allSubcollections=**} {
@@ -37,7 +37,7 @@ service cloud.firestore {
 
     // ─── Global App Settings (Pricing, Configurations) ───────────────────────
     match /settings/{settingId} {
-      allow read: if true;
+      allow read: if isLoggedIn();
       allow write: if isAdmin();
     }
 

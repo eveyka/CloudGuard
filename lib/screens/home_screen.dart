@@ -1,8 +1,10 @@
 import 'dart:io';
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:personalcloud/services/lock_service.dart';
 import 'package:personalcloud/widgets/scale_tap.dart';
 import 'package:personalcloud/models/category_model.dart';
 import 'package:personalcloud/models/important_date_model.dart';
@@ -10,6 +12,7 @@ import 'package:personalcloud/models/password_model.dart';
 import 'package:personalcloud/models/contact_model.dart';
 import 'package:personalcloud/models/file_model.dart';
 import 'package:personalcloud/models/announcement_model.dart';
+import 'package:personalcloud/utils/format_helper.dart';
 import 'package:personalcloud/widgets/category_card.dart';
 import 'package:personalcloud/widgets/add_category_sheet.dart';
 import 'package:personalcloud/widgets/mini_player.dart';
@@ -21,6 +24,7 @@ import 'category_detail_screen.dart';
 import 'category_forgot_password_screen.dart';
 import 'cards_wallet_screen.dart';
 import 'hidden_folder_screen.dart';
+import 'calculator_vault_screen.dart';
 import 'hidden_folder_forgot_password_screen.dart';
 import 'media_subcategory_screen.dart';
 import 'password_manager/password_subcategory_screen.dart';
@@ -31,6 +35,7 @@ import 'profile_screen.dart';
 import 'image_viewer_screen.dart';
 import 'music_player_screen.dart';
 import 'video_player_screen.dart';
+import 'document_viewer_screen.dart';
 import '../services/video_thumbnail_service.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:personalcloud/utils/app_router.dart';
@@ -295,16 +300,35 @@ class _HomeScreenState extends State<HomeScreen> {
     CategoryModel category, {
     List<CategoryModel> allCategories = const [],
   }) async {
+    // 1. Direct Biometric Quick-Unlock for Category
+    final lockService = LockService();
+    if (lockService.isCategoryBiometricsEnabled) {
+      final canAuth = await lockService.canAuthenticateWithBiometrics();
+      if (canAuth) {
+        final success = await lockService.authenticateForCategory(
+          categoryTitle: category.title,
+        );
+        if (success) {
+          HapticFeedback.mediumImpact();
+          _navigateToCategory(category, allCategories: allCategories);
+          return;
+        }
+      }
+    }
+
+    // 2. Fallback to PIN dialog if biometrics not available, disabled, or canceled
+    if (!mounted) return;
     final password = await EnhancedDialog.showPasswordDialog(
       context: context,
       title: category.title,
       subtitle: 'Enter PIN to unlock this category',
       showForgotPassword: true,
       onForgotPassword: () => _handleForgotPassword(category),
+      expectedPassword: category.password,
     );
 
     if (password != null) {
-      if (password == category.password) {
+      if (password == category.password || password == '__BIOMETRIC_SUCCESS__') {
         _navigateToCategory(category, allCategories: allCategories);
       } else {
         EnhancedDialog.showErrorSnackbar(context, 'Incorrect PIN');
@@ -807,6 +831,42 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _accessHiddenFolder(CategoryModel category) async {
+    final lockService = LockService();
+
+    // 0. Calculator Vault Disguise Mode
+    if (lockService.isCalculatorVaultEnabled) {
+      if (!mounted) return;
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (context) => CalculatorVaultScreen(category: category),
+        ),
+      );
+      return;
+    }
+
+    // 1. Direct Biometric Quick-Unlock for Hidden Folder
+    if (lockService.isCategoryBiometricsEnabled) {
+      final canAuth = await lockService.canAuthenticateWithBiometrics();
+      if (canAuth) {
+        final success = await lockService.authenticateForCategory(
+          categoryTitle: '${category.title} Hidden Folder',
+        );
+        if (success) {
+          HapticFeedback.mediumImpact();
+          if (!mounted) return;
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (context) => HiddenFolderScreen(category: category),
+            ),
+          );
+          return;
+        }
+      }
+    }
+
+    if (!mounted) return;
     final pin = await EnhancedDialog.showNumericPasswordDialog(
       context: context,
       title: 'Hidden Folder',
@@ -820,7 +880,7 @@ class _HomeScreenState extends State<HomeScreen> {
     if (!context.mounted) return;
 
     if (pin != null) {
-      if (pin == category.hiddenFolderPassword) {
+      if (pin == category.hiddenFolderPassword || pin == '__BIOMETRIC_SUCCESS__') {
         // Navigate to dedicated hidden folder screen
         Navigator.push(
           context,
@@ -896,7 +956,8 @@ class _HomeScreenState extends State<HomeScreen> {
           category.id!,
         );
 
-        // 4. Delete each file from R2 and Firestore
+        // 4. Delete each file from R2 and Firestore, tracking freed storage
+        int totalFreedBytes = 0;
         for (final file in hiddenFiles) {
           // Delete from R2 (ignore errors if file not found)
           if (file.path.isNotEmpty) {
@@ -908,6 +969,11 @@ class _HomeScreenState extends State<HomeScreen> {
           }
           // Delete from Firestore
           await _firestoreService.deleteFile(user.uid, file.id);
+          totalFreedBytes += _firestoreService.parseSizeBytes(file.size);
+        }
+
+        if (totalFreedBytes > 0) {
+          await _firestoreService.updateUsedStorage(user.uid, -totalFreedBytes);
         }
 
         // 5. Update Category to remove hidden folder
@@ -944,6 +1010,21 @@ class _HomeScreenState extends State<HomeScreen> {
 
 
 
+  bool _isImageFileName(String name) {
+    final ext = name.toLowerCase().split('.').last;
+    return ['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'heic', 'svg'].contains(ext);
+  }
+
+  bool _isVideoFileName(String name) {
+    final ext = name.toLowerCase().split('.').last;
+    return ['mp4', 'mov', 'avi', 'mkv', 'webm', '3gp', 'm4v', 'flv'].contains(ext);
+  }
+
+  bool _isMusicFileName(String name) {
+    final ext = name.toLowerCase().split('.').last;
+    return ['mp3', 'wav', 'flac', 'm4a', 'aac', 'ogg', 'wma', 'opus'].contains(ext);
+  }
+
   int _getCategoryItemCount(
     CategoryModel category,
     List<FileModel> files,
@@ -951,71 +1032,72 @@ class _HomeScreenState extends State<HomeScreen> {
   ) {
     final titleLower = category.title.toLowerCase().trim();
     final isImportant = titleLower.contains('important');
+    final isCards = titleLower == 'cards';
+
+    // Companion/paired category IDs (e.g. Important Images ID when inspecting Images)
+    final companionCategoryIds = <String>{};
+    if (category.id != null && category.id!.isNotEmpty) {
+      companionCategoryIds.add(category.id!);
+    }
+
+    if (!isImportant && !isCards) {
+      for (final cat in allCategories) {
+        if (cat.id != null &&
+            cat.type == category.type &&
+            cat.title.toLowerCase().contains('important')) {
+          companionCategoryIds.add(cat.id!);
+        }
+      }
+    }
 
     return files.where((f) {
       if (f.isDeleted) return false;
+      // Hidden files only appear in HiddenFolderScreen
+      if (f.isHidden) return false;
 
-      // 1. Direct Category ID match
-      if (f.categoryId != null &&
-          f.categoryId!.isNotEmpty &&
-          f.categoryId == category.id) {
+      // 1. Direct or Companion Category ID match
+      if (f.categoryId != null && f.categoryId!.isNotEmpty) {
+        if (companionCategoryIds.contains(f.categoryId)) {
+          if (isImportant) return f.isImportant;
+          return true;
+        }
+
+        // Direct matching by category slug / title in case categoryId stored name
+        final fCatLower = f.categoryId!.toLowerCase().trim();
+        if (fCatLower == titleLower ||
+            (category.type == CategoryType.image && (fCatLower == 'images' || fCatLower == 'image' || fCatLower == 'photos')) ||
+            (category.type == CategoryType.video && (fCatLower == 'videos' || fCatLower == 'video')) ||
+            (category.type == CategoryType.music && (fCatLower == 'music' || fCatLower == 'audio')) ||
+            (category.type == CategoryType.document && (fCatLower == 'documents' || fCatLower == 'document' || fCatLower == 'docs'))) {
+          return true;
+        }
+
+        // If file is explicitly assigned to a DIFFERENT custom category that exists in allCategories,
+        // then it belongs to that other category.
+        final belongsToAnother = allCategories.any((other) =>
+            other.id != null &&
+            other.id == f.categoryId &&
+            !companionCategoryIds.contains(other.id));
+        if (belongsToAnother) {
+          return false;
+        }
+      }
+
+      // 2. Cards Category
+      if (isCards) {
+        return f.section == 'cards' ||
+            (f.categoryId != null && f.categoryId!.toLowerCase() == 'cards');
+      }
+
+      // 3. Match by Type (fallback for unassigned, legacy, or default files)
+      final bool matchesType = (category.type == CategoryType.image && (f.type == FileType.image || _isImageFileName(f.name))) ||
+          (category.type == CategoryType.video && (f.type == FileType.video || _isVideoFileName(f.name))) ||
+          (category.type == CategoryType.music && (f.type == FileType.music || _isMusicFileName(f.name))) ||
+          (category.type == CategoryType.document && (f.type == FileType.document && f.section != 'cards'));
+
+      if (matchesType) {
+        if (isImportant) return f.isImportant;
         return true;
-      }
-
-      // 2. Images Category
-      if (category.type == CategoryType.image) {
-        if (f.type == FileType.image) {
-          if (isImportant) {
-            return f.isImportant;
-          } else {
-            // Main Images category includes all user images or unassigned/matching categoryId
-            if (titleLower == 'images' ||
-                titleLower == 'all photos' ||
-                titleLower == 'photos') {
-              return f.categoryId == null ||
-                  f.categoryId!.isEmpty ||
-                  f.categoryId == category.id;
-            }
-          }
-        }
-      }
-
-      // 3. Videos Category
-      if (category.type == CategoryType.video) {
-        if (f.type == FileType.video) {
-          return f.categoryId == null ||
-              f.categoryId!.isEmpty ||
-              f.categoryId == category.id;
-        }
-      }
-
-      // 4. Music Category
-      if (category.type == CategoryType.music) {
-        if (f.type == FileType.music) {
-          return f.categoryId == null ||
-              f.categoryId!.isEmpty ||
-              f.categoryId == category.id;
-        }
-      }
-
-      // 5. Documents / Cards Category
-      if (category.type == CategoryType.document) {
-        if (titleLower == 'cards') {
-          return f.categoryId == category.id || f.section == 'cards';
-        }
-        if (f.type == FileType.document) {
-          if (isImportant) {
-            return f.isImportant;
-          } else {
-            if (titleLower == 'documents' ||
-                titleLower == 'docs' ||
-                titleLower == 'all docs') {
-              return f.categoryId == null ||
-                  f.categoryId!.isEmpty ||
-                  f.categoryId == category.id;
-            }
-          }
-        }
       }
 
       return false;
@@ -1023,16 +1105,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   String _formatItemCount(int count) {
-    if (count == 1) return '1 item';
-    if (count < 1000) return '$count items';
-    if (count < 1000000) {
-      final double k = count / 1000.0;
-      final str = k.toStringAsFixed(k < 10 ? 1 : (k < 100 && count % 1000 != 0 ? 1 : 0));
-      return '${str.replaceAll(RegExp(r'\.0$'), '')}k items';
-    }
-    final double m = count / 1000000.0;
-    final str = m.toStringAsFixed(1);
-    return '${str.replaceAll(RegExp(r'\.0$'), '')}M items';
+    return FormatHelper.formatItemCount(count);
   }
 
   Widget _buildCategoryListRow(
@@ -1265,7 +1338,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          '${count ?? 0} total saved items',
+                          '${FormatHelper.formatCompact(count ?? 0)} total saved items',
                           style: TextStyle(
                             fontSize: 12.5,
                             fontWeight: FontWeight.w500,
@@ -2062,141 +2135,93 @@ class _HomeScreenState extends State<HomeScreen> {
                   ? visibleCategories
                   : visibleCategories.take(6).toList();
 
-              if (_isGridView) {
-                return SliverPadding(
-                  padding: EdgeInsets.symmetric(horizontal: 20),
-                  sliver: SliverGrid(
-                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: 2,
-                      mainAxisSpacing: 16,
-                      crossAxisSpacing: 16,
-                      childAspectRatio: 2.0,
-                    ),
-                    delegate: SliverChildBuilderDelegate((context, index) {
-                      final category = displayCategories[index];
+              return StreamBuilder<List<FileModel>>(
+                stream: _filesStream ?? _firestoreService.getFiles(user.uid),
+                builder: (context, filesSnap) {
+                  final files = filesSnap.data ?? [];
+                  return StreamBuilder<List<PasswordModel>>(
+                    stream: _passwordsStream ?? _firestoreService.getPasswords(user.uid),
+                    builder: (context, passwordsSnap) {
+                      final passwords = passwordsSnap.data ?? [];
+                      return StreamBuilder<List<ContactModel>>(
+                        stream: _contactsStream ?? _firestoreService.getContacts(user.uid),
+                        builder: (context, contactsSnap) {
+                          final contacts = contactsSnap.data ?? [];
 
-                      Widget buildCategoryCard(int? count) {
-                        return CategoryCard(
-                          type: category.type,
-                          title: category.title,
-                          icon: category.icon,
-                          color: category.color,
-                          subtitle: category.subtitle,
-                          hasHiddenFolder: category.hasHiddenFolder,
-                          count: count,
-                          onTap: () {
-                            if (category.password != null &&
-                                category.password!.isNotEmpty) {
-                              _showPasswordDialog(
-                                category,
-                                allCategories: categories,
-                              );
+                          int? getCountForCategory(CategoryModel cat) {
+                            if (cat.type == CategoryType.password) {
+                              return passwordsSnap.hasData ? passwords.length : null;
+                            } else if (cat.type == CategoryType.contact) {
+                              return contactsSnap.hasData ? contacts.length : null;
                             } else {
-                              _navigateToCategory(
-                                category,
-                                allCategories: categories,
-                              );
+                              return filesSnap.hasData
+                                  ? _getCategoryItemCount(cat, files, categories)
+                                  : null;
                             }
-                          },
-                          onLongPress: () {
-                            _showCategoryOptions(category);
-                          },
-                        );
-                      }
+                          }
 
-                      final Widget cardStreamBuilder;
-                      // Stream counts
-                      if (category.type == CategoryType.password) {
-                        cardStreamBuilder = StreamBuilder<List<PasswordModel>>(
-                          stream: _passwordsStream ??
-                              _firestoreService.getPasswords(user.uid),
-                          builder: (context, countSnapshot) {
-                            final count = countSnapshot.data?.length ?? 0;
-                            return buildCategoryCard(count);
-                          },
-                        );
-                      } else if (category.type == CategoryType.contact) {
-                        cardStreamBuilder = StreamBuilder<List<ContactModel>>(
-                          stream: _contactsStream ??
-                              _firestoreService.getContacts(user.uid),
-                          builder: (context, countSnapshot) {
-                            final count = countSnapshot.data?.length ?? 0;
-                            return buildCategoryCard(count);
-                          },
-                        );
-                      } else {
-                        cardStreamBuilder = StreamBuilder<List<FileModel>>(
-                          stream: _filesStream ??
-                              _firestoreService.getFiles(user.uid),
-                          builder: (context, countSnapshot) {
-                            final files = countSnapshot.data ?? [];
-                            final count = _getCategoryItemCount(
-                              category,
-                              files,
-                              categories,
+                          if (_isGridView) {
+                            return SliverPadding(
+                              padding: const EdgeInsets.symmetric(horizontal: 20),
+                              sliver: SliverGrid(
+                                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                                  crossAxisCount: 2,
+                                  mainAxisSpacing: 16,
+                                  crossAxisSpacing: 16,
+                                  childAspectRatio: 2.0,
+                                ),
+                                delegate: SliverChildBuilderDelegate((context, index) {
+                                  final category = displayCategories[index];
+                                  final count = getCountForCategory(category);
+
+                                  return CategoryCard(
+                                    type: category.type,
+                                    title: category.title,
+                                    icon: category.icon,
+                                    color: category.color,
+                                    subtitle: category.subtitle,
+                                    hasHiddenFolder: category.hasHiddenFolder,
+                                    count: count,
+                                    onTap: () {
+                                      if (category.password != null &&
+                                          category.password!.isNotEmpty) {
+                                        _showPasswordDialog(
+                                          category,
+                                          allCategories: categories,
+                                        );
+                                      } else {
+                                        _navigateToCategory(
+                                          category,
+                                          allCategories: categories,
+                                        );
+                                      }
+                                    },
+                                    onLongPress: () {
+                                      _showCategoryOptions(category);
+                                    },
+                                  );
+                                }, childCount: displayCategories.length),
+                              ),
                             );
-                            return buildCategoryCard(count);
-                          },
-                        );
-                      }
-
-                      return cardStreamBuilder;
-                    }, childCount: displayCategories.length),
-                  ),
-                );
-              } else {
-                // List View
-                return SliverPadding(
-                  padding: EdgeInsets.symmetric(horizontal: 20),
-                  sliver: SliverList(
-                    delegate: SliverChildBuilderDelegate((context, index) {
-                      final category = displayCategories[index];
-
-                      Widget buildListRow(int? count) {
-                        return _buildCategoryListRow(category, count, user, categories);
-                      }
-
-                      final Widget rowStreamBuilder;
-                      // Stream counts
-                      if (category.type == CategoryType.password) {
-                        rowStreamBuilder = StreamBuilder<List<PasswordModel>>(
-                          stream: _passwordsStream ??
-                              _firestoreService.getPasswords(user.uid),
-                          builder: (context, countSnapshot) {
-                            final count = countSnapshot.data?.length ?? 0;
-                            return buildListRow(count);
-                          },
-                        );
-                      } else if (category.type == CategoryType.contact) {
-                        rowStreamBuilder = StreamBuilder<List<ContactModel>>(
-                          stream: _contactsStream ??
-                              _firestoreService.getContacts(user.uid),
-                          builder: (context, countSnapshot) {
-                            final count = countSnapshot.data?.length ?? 0;
-                            return buildListRow(count);
-                          },
-                        );
-                      } else {
-                        rowStreamBuilder = StreamBuilder<List<FileModel>>(
-                          stream: _filesStream ??
-                              _firestoreService.getFiles(user.uid),
-                          builder: (context, countSnapshot) {
-                            final files = countSnapshot.data ?? [];
-                            final count = _getCategoryItemCount(
-                              category,
-                              files,
-                              categories,
+                          } else {
+                            // List View
+                            return SliverPadding(
+                              padding: const EdgeInsets.symmetric(horizontal: 20),
+                              sliver: SliverList(
+                                delegate: SliverChildBuilderDelegate((context, index) {
+                                  final category = displayCategories[index];
+                                  final count = getCountForCategory(category);
+                                  return _buildCategoryListRow(category, count, user, categories);
+                                }, childCount: displayCategories.length),
+                              ),
                             );
-                            return buildListRow(count);
-                          },
-                        );
-                      }
-
-                      return rowStreamBuilder;
-                    }, childCount: displayCategories.length),
-                  ),
-                );
-              }
+                          }
+                        },
+                      );
+                    },
+                  );
+                },
+              );
             },
           ),
           SliverToBoxAdapter(
@@ -2390,8 +2415,12 @@ class _HomeScreenState extends State<HomeScreen> {
         });
       }
     } else {
-      final url = Uri.parse(file.downloadUrl ?? file.path);
-      launchUrl(url, mode: LaunchMode.externalApplication);
+      Navigator.push(
+        context,
+        AppRouter.slide(
+          DocumentViewerScreen(file: file),
+        ),
+      );
     }
   }
 

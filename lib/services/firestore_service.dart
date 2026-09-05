@@ -329,11 +329,8 @@ class FirestoreService {
       int totalCalculatedBytes = 0;
       for (final doc in filesSnapshot.docs) {
         final data = doc.data();
-        final isDeleted = data['isDeleted'] ?? false;
-        if (!isDeleted) {
-          final sizeStr = data['size'] as String? ?? '';
-          totalCalculatedBytes += parseSizeBytes(sizeStr);
-        }
+        final sizeStr = data['size'] as String? ?? '';
+        totalCalculatedBytes += parseSizeBytes(sizeStr);
       }
 
       final userDoc = await _db.collection('users').doc(userId).get();
@@ -667,12 +664,13 @@ class FirestoreService {
         .collection('users')
         .doc(userId)
         .collection('files')
-        .orderBy('dateAdded', descending: true)
         .snapshots()
         .map((snapshot) {
-          return snapshot.docs
+          final files = snapshot.docs
               .map((doc) => FileModel.fromSnapshot(doc))
               .toList();
+          files.sort((a, b) => b.dateAdded.compareTo(a.dateAdded));
+          return files;
         });
   }
 
@@ -764,6 +762,29 @@ class FirestoreService {
         });
   }
 
+  Future<void> batchSoftDeleteFiles(String userId, List<String> fileIds) async {
+    if (fileIds.isEmpty) return;
+    final batch = _db.batch();
+    for (final id in fileIds) {
+      final docRef = _db.collection('users').doc(userId).collection('files').doc(id);
+      batch.update(docRef, {
+        'isDeleted': true,
+        'deletedAt': Timestamp.now(),
+      });
+    }
+    await batch.commit();
+  }
+
+  Future<void> batchToggleImportance(String userId, List<String> fileIds, bool setImportant) async {
+    if (fileIds.isEmpty) return;
+    final batch = _db.batch();
+    for (final id in fileIds) {
+      final docRef = _db.collection('users').doc(userId).collection('files').doc(id);
+      batch.update(docRef, {'isImportant': setImportant});
+    }
+    await batch.commit();
+  }
+
   Future<void> restoreFile(String userId, String fileId) async {
     await _db
         .collection('users')
@@ -774,6 +795,25 @@ class FirestoreService {
           'isDeleted': false,
           'deletedAt': FieldValue.delete(),
         });
+  }
+
+  Future<void> setFileHidden(String userId, String fileId, bool isHidden) async {
+    await _db
+        .collection('users')
+        .doc(userId)
+        .collection('files')
+        .doc(fileId)
+        .update({'isHidden': isHidden});
+  }
+
+  Future<void> batchSetFilesHidden(String userId, List<String> fileIds, bool isHidden) async {
+    if (fileIds.isEmpty) return;
+    final batch = _db.batch();
+    for (final id in fileIds) {
+      final docRef = _db.collection('users').doc(userId).collection('files').doc(id);
+      batch.update(docRef, {'isHidden': isHidden});
+    }
+    await batch.commit();
   }
 
   /// Automatically and permanently purges files that have been in Trash for more than 30 days.
@@ -1164,12 +1204,22 @@ class FirestoreService {
         .collection('notifications')
         .where('isRead', isEqualTo: false)
         .get();
-    
-    final batch = _db.batch();
-    for (var doc in snapshot.docs) {
-      batch.update(doc.reference, {'isRead': true});
+
+    if (snapshot.docs.isEmpty) return;
+
+    // Process in chunks of 400 to strictly respect Firestore's 500-write limit per batch
+    const chunkSize = 400;
+    for (int i = 0; i < snapshot.docs.length; i += chunkSize) {
+      final chunk = snapshot.docs.sublist(
+        i,
+        i + chunkSize > snapshot.docs.length ? snapshot.docs.length : i + chunkSize,
+      );
+      final batch = _db.batch();
+      for (var doc in chunk) {
+        batch.update(doc.reference, {'isRead': true});
+      }
+      await batch.commit();
     }
-    await batch.commit();
   }
 
   Future<void> deleteNotification(String userId, String notificationId) async {

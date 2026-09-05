@@ -100,11 +100,39 @@ class FileModel {
       id: doc.id,
       name: data['name'] ?? '',
       path: rawPath,
-      type: FileType.values.firstWhere(
-        (e) => e.toString().split('.').last == data['type'],
-        orElse: () => FileType.image,
-      ),
-      dateAdded: (data['dateAdded'] as Timestamp).toDate(),
+      type: () {
+        final rawType = (data['type'] as String?)?.toLowerCase().trim() ?? '';
+        if (rawType == 'image' || rawType == 'images' || rawType == 'photo' || rawType == 'photos') {
+          return FileType.image;
+        }
+        if (rawType == 'video' || rawType == 'videos' || rawType == 'movie' || rawType == 'movies') {
+          return FileType.video;
+        }
+        if (rawType == 'music' || rawType == 'audio' || rawType == 'sound' || rawType == 'song' || rawType == 'songs') {
+          return FileType.music;
+        }
+        if (rawType == 'document' || rawType == 'documents' || rawType == 'doc' || rawType == 'docs' || rawType == 'file' || rawType == 'pdf') {
+          return FileType.document;
+        }
+        // Fallback by file extension
+        final fileName = (data['name'] as String? ?? '').toLowerCase();
+        final ext = fileName.contains('.') ? fileName.split('.').last : '';
+        if (['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'heic', 'svg'].contains(ext)) {
+          return FileType.image;
+        }
+        if (['mp4', 'mov', 'avi', 'mkv', 'webm', '3gp', 'm4v', 'flv'].contains(ext)) {
+          return FileType.video;
+        }
+        if (['mp3', 'wav', 'flac', 'm4a', 'aac', 'ogg', 'wma', 'opus'].contains(ext)) {
+          return FileType.music;
+        }
+        return FileType.document;
+      }(),
+      dateAdded: data['dateAdded'] is Timestamp
+          ? (data['dateAdded'] as Timestamp).toDate()
+          : (data['dateAdded'] is DateTime
+              ? data['dateAdded'] as DateTime
+              : DateTime.now()),
       isImportant: data['isImportant'] ?? false,
       size: data['size'] ?? '0 KB',
       downloadUrl: data['downloadUrl'],
@@ -113,6 +141,55 @@ class FileModel {
       isHidden: data['isHidden'] ?? false,
       categoryId: data['categoryId'],
       section: data['section'],
+    );
+  }
+
+  /// Calculates size in bytes from the formatted size string for sorting & calculations
+  int get sizeBytes {
+    if (size.isEmpty) return 0;
+    final parts = size.trim().split(' ');
+    if (parts.isEmpty) return 0;
+    final val = double.tryParse(parts[0]) ?? 0.0;
+    if (parts.length == 1) return val.toInt();
+    final unit = parts[1].toUpperCase();
+    if (unit.startsWith('K')) return (val * 1024).toInt();
+    if (unit.startsWith('M')) return (val * 1024 * 1024).toInt();
+    if (unit.startsWith('G')) return (val * 1024 * 1024 * 1024).toInt();
+    if (unit.startsWith('T')) return (val * 1024 * 1024 * 1024 * 1024).toInt();
+    return val.toInt();
+  }
+
+  FileModel copyWith({
+    String? id,
+    String? name,
+    String? path,
+    FileType? type,
+    DateTime? dateAdded,
+    bool? isImportant,
+    String? size,
+    String? downloadUrl,
+    bool? isDeleted,
+    DateTime? deletedAt,
+    bool? isHidden,
+    String? categoryId,
+    String? section,
+    File? localFile,
+  }) {
+    return FileModel(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      path: path ?? this.path,
+      type: type ?? this.type,
+      dateAdded: dateAdded ?? this.dateAdded,
+      isImportant: isImportant ?? this.isImportant,
+      size: size ?? this.size,
+      downloadUrl: downloadUrl ?? this.downloadUrl,
+      isDeleted: isDeleted ?? this.isDeleted,
+      deletedAt: deletedAt ?? this.deletedAt,
+      isHidden: isHidden ?? this.isHidden,
+      categoryId: categoryId ?? this.categoryId,
+      section: section ?? this.section,
+      localFile: localFile ?? this.localFile,
     );
   }
 }

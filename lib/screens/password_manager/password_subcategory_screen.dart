@@ -5,6 +5,7 @@ import '../../models/password_model.dart';
 import '../../services/auth_service.dart';
 import '../../services/firestore_service.dart';
 import '../../utils/app_theme.dart';
+import '../../utils/format_helper.dart';
 import '../../widgets/enhanced_dialogs.dart';
 import 'password_list_screen.dart';
 
@@ -738,7 +739,7 @@ class _PasswordSubcategoryScreenState
                   Row(
                     children: [
                       Text(
-                        '$count password${count == 1 ? '' : 's'}',
+                        '${FormatHelper.formatCompact(count)} password${count == 1 ? '' : 's'}',
                         style: TextStyle(
                           color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.45),
                           fontSize: 13,

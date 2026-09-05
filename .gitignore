@@ -3,6 +3,7 @@
 *.log
 *.pyc
 *.swp
+flutter_analyze_output.txt
 .DS_Store
 .atom/
 .buildlog/

@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:file_picker/file_picker.dart' as fp;
 import 'package:image_picker/image_picker.dart';
 import 'package:personalcloud/models/category_model.dart';
@@ -18,14 +19,25 @@ import 'package:video_thumbnail/video_thumbnail.dart';
 import 'package:personalcloud/screens/trash_screen.dart';
 import 'package:personalcloud/screens/image_viewer_screen.dart';
 import 'package:personalcloud/screens/video_player_screen.dart';
+import 'package:personalcloud/screens/document_viewer_screen.dart';
+import 'package:personalcloud/screens/document_scanner_screen.dart';
 import 'package:personalcloud/utils/app_router.dart';
+import 'package:personalcloud/utils/format_helper.dart';
 import 'package:personalcloud/screens/music_player_screen.dart';
 import 'package:personalcloud/services/metadata_service.dart';
 import 'package:path/path.dart' as path;
-import 'package:url_launcher/url_launcher.dart';
 import 'package:personalcloud/screens/purchase_storage_screen.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:personalcloud/widgets/scale_tap.dart';
+
+enum FileSortOption {
+  dateNewest,
+  dateOldest,
+  sizeLargest,
+  sizeSmallest,
+  nameAZ,
+  nameZA,
+}
 
 class CategoryDetailScreen extends StatefulWidget {
   final CategoryModel category;
@@ -54,8 +66,276 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
   final AuthService _authService = AuthService();
   final CloudflareR2Service _r2Service = CloudflareR2Service();
   final List<FileModel> _uploadingFiles = [];
+  final Map<String, String> _urlCache = {};
   String? _selectedSection;
   late CategoryModel _localCategory;
+
+  final Set<String> _selectedFileIds = {};
+  bool get _isSelectionMode => _selectedFileIds.isNotEmpty;
+  FileSortOption _sortOption = FileSortOption.dateNewest;
+  List<FileModel> _currentDisplayFiles = [];
+  bool _isFabExpanded = false;
+
+  void _toggleFileSelection(String id) {
+    HapticFeedback.selectionClick();
+    setState(() {
+      if (_selectedFileIds.contains(id)) {
+        _selectedFileIds.remove(id);
+      } else {
+        _selectedFileIds.add(id);
+      }
+    });
+  }
+
+  void _selectAll(List<FileModel> files) {
+    HapticFeedback.selectionClick();
+    setState(() {
+      if (_selectedFileIds.length == files.length) {
+        _selectedFileIds.clear();
+      } else {
+        _selectedFileIds.clear();
+        _selectedFileIds.addAll(files.map((f) => f.id));
+      }
+    });
+  }
+
+  void _clearSelection() {
+    setState(() {
+      _selectedFileIds.clear();
+    });
+  }
+
+  void _applySorting(List<FileModel> files) {
+    switch (_sortOption) {
+      case FileSortOption.dateNewest:
+        files.sort((a, b) => b.dateAdded.compareTo(a.dateAdded));
+        break;
+      case FileSortOption.dateOldest:
+        files.sort((a, b) => a.dateAdded.compareTo(b.dateAdded));
+        break;
+      case FileSortOption.sizeLargest:
+        files.sort((a, b) => b.sizeBytes.compareTo(a.sizeBytes));
+        break;
+      case FileSortOption.sizeSmallest:
+        files.sort((a, b) => a.sizeBytes.compareTo(b.sizeBytes));
+        break;
+      case FileSortOption.nameAZ:
+        files.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+        break;
+      case FileSortOption.nameZA:
+        files.sort((a, b) => b.name.toLowerCase().compareTo(a.name.toLowerCase()));
+        break;
+    }
+  }
+
+  void _showSortBottomSheet() {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) {
+        final isDark = Theme.of(context).brightness == Brightness.dark;
+        final primaryColor = Theme.of(context).colorScheme.primary;
+
+        return Container(
+          decoration: BoxDecoration(
+            color: Theme.of(context).cardColor,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+          ),
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: isDark ? Colors.white24 : Colors.black26,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Icon(Icons.sort_rounded, color: primaryColor, size: 22),
+                  const SizedBox(width: 10),
+                  Text(
+                    'Sort Files',
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                      color: isDark ? Colors.white : Colors.black87,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              _sortTile('Date (Newest First)', FileSortOption.dateNewest, Icons.calendar_today_rounded),
+              _sortTile('Date (Oldest First)', FileSortOption.dateOldest, Icons.history_rounded),
+              _sortTile('Size (Largest First)', FileSortOption.sizeLargest, Icons.arrow_downward_rounded),
+              _sortTile('Size (Smallest First)', FileSortOption.sizeSmallest, Icons.arrow_upward_rounded),
+              _sortTile('Name (A to Z)', FileSortOption.nameAZ, Icons.sort_by_alpha_rounded),
+              _sortTile('Name (Z to A)', FileSortOption.nameZA, Icons.text_rotate_vertical_rounded),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _sortTile(String title, FileSortOption option, IconData icon) {
+    final isSelected = _sortOption == option;
+    final primaryColor = Theme.of(context).colorScheme.primary;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    return ListTile(
+      dense: true,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      leading: Icon(
+        icon,
+        color: isSelected ? primaryColor : (isDark ? Colors.white60 : Colors.black54),
+        size: 20,
+      ),
+      title: Text(
+        title,
+        style: TextStyle(
+          fontSize: 15,
+          fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+          color: isSelected ? primaryColor : (isDark ? Colors.white : Colors.black87),
+        ),
+      ),
+      trailing: isSelected
+          ? Icon(Icons.check_circle_rounded, color: primaryColor, size: 20)
+          : null,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      onTap: () {
+        Navigator.pop(context);
+        setState(() {
+          _sortOption = option;
+        });
+      },
+    );
+  }
+
+  Future<void> _batchDelete(List<FileModel> files) async {
+    final user = _authService.currentUser;
+    if (user == null || _selectedFileIds.isEmpty) return;
+
+    final selectedCount = _selectedFileIds.length;
+    final bool? confirmed = await EnhancedDialog.showDeleteConfirmation(
+      context: context,
+      title: 'Move to Trash',
+      message: 'Are you sure you want to move $selectedCount items to Trash?',
+      confirmText: 'Move to Trash',
+    );
+
+    if (confirmed == true) {
+      final idsToDelete = _selectedFileIds.toList();
+      _clearSelection();
+      try {
+        await _firestoreService.batchSoftDeleteFiles(user.uid, idsToDelete);
+        if (mounted) {
+          EnhancedDialog.showSuccessSnackbar(
+            context,
+            '$selectedCount ${selectedCount == 1 ? "item" : "items"} moved to Trash',
+          );
+        }
+      } catch (e) {
+        if (mounted) {
+          EnhancedDialog.showErrorSnackbar(context, 'Failed to delete items: $e');
+        }
+      }
+    }
+  }
+
+  Future<void> _batchToggleFavorite(List<FileModel> files) async {
+    final user = _authService.currentUser;
+    if (user == null || _selectedFileIds.isEmpty) return;
+
+    final selectedFiles = files.where((f) => _selectedFileIds.contains(f.id)).toList();
+    if (selectedFiles.isEmpty) return;
+
+    final allImportant = selectedFiles.every((f) => f.isImportant);
+    final targetImportance = !allImportant;
+    final ids = _selectedFileIds.toList();
+    final count = ids.length;
+    _clearSelection();
+
+    try {
+      await _firestoreService.batchToggleImportance(user.uid, ids, targetImportance);
+      if (mounted) {
+        EnhancedDialog.showSuccessSnackbar(
+          context,
+          targetImportance
+              ? 'Marked $count items as Favorite'
+              : 'Removed $count items from Favorites',
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        EnhancedDialog.showErrorSnackbar(context, 'Error updating favorites: $e');
+      }
+    }
+  }
+
+  Future<void> _batchDownload(List<FileModel> files) async {
+    final selectedFiles = files.where((f) => _selectedFileIds.contains(f.id)).toList();
+    if (selectedFiles.isEmpty) return;
+
+    final count = selectedFiles.length;
+    _clearSelection();
+
+    EnhancedDialog.showSuccessSnackbar(
+      context,
+      'Starting download for $count ${count == 1 ? "file" : "files"}...',
+    );
+
+    int successCount = 0;
+    for (final file in selectedFiles) {
+      try {
+        await DownloadService().downloadFile(file: file);
+        successCount++;
+      } catch (e) {
+        debugPrint('Error batch downloading ${file.name}: $e');
+      }
+    }
+
+    if (mounted) {
+      EnhancedDialog.showSuccessSnackbar(
+        context,
+        'Downloaded $successCount of $count files',
+      );
+    }
+  }
+
+  Future<void> _batchMoveToVault(List<FileModel> files) async {
+    final user = _authService.currentUser;
+    if (user == null || _selectedFileIds.isEmpty) return;
+
+    final count = _selectedFileIds.length;
+    final ids = _selectedFileIds.toList();
+    _clearSelection();
+
+    try {
+      await _firestoreService.batchSetFilesHidden(user.uid, ids, true);
+      if (mounted) {
+        EnhancedDialog.showSuccessSnackbar(
+          context,
+          '$count ${count == 1 ? "file" : "files"} moved to Hidden Vault',
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        EnhancedDialog.showErrorSnackbar(context, 'Failed to hide files: $e');
+      }
+    }
+  }
+
+  Future<String> _getCachedUrl(String path) {
+    return _r2Service.getPresignedUrl(path);
+  }
 
   @override
   void initState() {
@@ -68,15 +348,6 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
     }
   }
 
-  /// URL cache: file.path → presigned URL. Prevents re-fetching on every rebuild.
-  final Map<String, String> _urlCache = {};
-
-  Future<String> _getCachedUrl(String filePath) async {
-    if (_urlCache.containsKey(filePath)) return _urlCache[filePath]!;
-    final url = await _r2Service.getPresignedUrl(filePath);
-    _urlCache[filePath] = url;
-    return url;
-  }
 
   final Map<String, Map<String, dynamic>> _sections = {
     'government_id': {
@@ -102,12 +373,24 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
   String _subcategoryFilterTitle(String filter) {
     if (filter == 'normal') {
       return widget.category.type == CategoryType.image
-          ? 'Normal Images'
-          : 'Normal Documents';
+          ? 'Images'
+          : widget.category.type == CategoryType.document
+              ? 'Documents'
+              : widget.category.type == CategoryType.video
+                  ? 'Videos'
+                  : widget.category.type == CategoryType.music
+                      ? 'Music'
+                      : widget.category.title;
     } else if (filter == 'important') {
       return widget.category.type == CategoryType.image
           ? 'Important Images'
-          : 'Important Documents';
+          : widget.category.type == CategoryType.document
+              ? 'Important Documents'
+              : widget.category.type == CategoryType.video
+                  ? 'Important Videos'
+                  : widget.category.type == CategoryType.music
+                      ? 'Important Music'
+                      : 'Important ${widget.category.title}';
     } else if (filter.startsWith('custom_')) {
       return filter.substring(7);
     }
@@ -323,6 +606,11 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
       final max = storageDetails.maxStorage;
 
       if (used + fileSize > max) {
+        if (mounted) {
+          setState(() {
+            _uploadingFiles.removeWhere((f) => f.id == tempId);
+          });
+        }
         if (context.mounted) {
           showDialog(
             context: context,
@@ -614,6 +902,27 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
               SizedBox(height: 16),
 
               // Action tiles
+              if (file.type == FileType.document) ...[
+                _optionTile(
+                  icon: Icons.visibility_rounded,
+                  label: 'View Document',
+                  subtitle: 'Open in-app reader & print',
+                  color: Colors.blueAccent,
+                  onTap: () {
+                    Navigator.pop(sheetCtx);
+                    Navigator.push(
+                      context,
+                      AppRouter.slide(
+                        DocumentViewerScreen(
+                          file: file,
+                          isFromImportantCategory: _isImportantCategory,
+                        ),
+                      ),
+                    );
+                  },
+                ),
+                SizedBox(height: 8),
+              ],
               if (widget.category.title.toLowerCase() != 'cards') ...[
                 _optionTile(
                   icon: Icons.edit_rounded,
@@ -635,6 +944,17 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                 onTap: () {
                   Navigator.pop(sheetCtx);
                   _downloadFile(context, file);
+                },
+              ),
+              const SizedBox(height: 8),
+              _optionTile(
+                icon: Icons.lock_rounded,
+                label: 'Move to Hidden Vault',
+                subtitle: 'Protect file with secret PIN lock',
+                color: Colors.amber,
+                onTap: () {
+                  Navigator.pop(sheetCtx);
+                  _moveToHiddenVault(context, file);
                 },
               ),
 
@@ -768,6 +1088,24 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
         EnhancedDialog.showErrorSnackbar(context, 'Download failed: $e');
       }
       debugPrint('Download Error: $e');
+    }
+  }
+
+  Future<void> _moveToHiddenVault(BuildContext context, FileModel file) async {
+    final user = _authService.currentUser;
+    if (user == null) return;
+    try {
+      await _firestoreService.setFileHidden(user.uid, file.id, true);
+      if (context.mounted) {
+        EnhancedDialog.showSuccessSnackbar(
+          context,
+          '"${file.name}" moved to Hidden Vault',
+        );
+      }
+    } catch (e) {
+      if (context.mounted) {
+        EnhancedDialog.showErrorSnackbar(context, 'Failed to hide file: $e');
+      }
     }
   }
 
@@ -987,225 +1325,661 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
     }
 
     return PopScope(
-      canPop: _selectedSection == null,
+      canPop: _selectedSection == null && !_isSelectionMode,
       onPopInvokedWithResult: (didPop, result) {
         if (didPop) return;
-        setState(() {
-          _selectedSection = null;
-        });
+        if (_isSelectionMode) {
+          _clearSelection();
+          return;
+        }
+        if (_selectedSection != null) {
+          setState(() {
+            _selectedSection = null;
+          });
+        }
       },
       child: Scaffold(
         backgroundColor: Theme.of(context).scaffoldBackgroundColor,
         appBar: AppBar(
           title: Text(
-            _selectedSection != null
-                ? _sections[_selectedSection]!['title']
-                : widget.subcategoryFilter != null
-                    ? _subcategoryFilterTitle(widget.subcategoryFilter!)
-                    : widget.category.title,
+            _isSelectionMode
+                ? '${_selectedFileIds.length} selected'
+                : _selectedSection != null
+                    ? _sections[_selectedSection]!['title']
+                    : widget.subcategoryFilter != null
+                        ? _subcategoryFilterTitle(widget.subcategoryFilter!)
+                        : widget.category.title,
             style: TextStyle(
               color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
               fontWeight: FontWeight.bold,
             ),
           ),
-          leading: IconButton(
-            icon: Icon(Icons.arrow_back_ios_new, color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87)),
-            onPressed: () {
-              if (_selectedSection != null) {
-                setState(() {
-                  _selectedSection = null;
-                });
-              } else {
-                Navigator.pop(context);
-              }
-            },
-          ),
-          actions: [
-            IconButton(
-              icon: Icon(
-                Icons.more_vert_rounded,
-                color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
-                size: 24,
-              ),
-              onPressed: () => _showCategoryOptionsSheet(context),
+          leading: _isSelectionMode
+              ? IconButton(
+                  icon: Icon(
+                    Icons.close_rounded,
+                    color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
+                  ),
+                  onPressed: _clearSelection,
+                )
+              : IconButton(
+                  icon: Icon(Icons.arrow_back_ios_new, color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87)),
+                  onPressed: () {
+                    if (_selectedSection != null) {
+                      setState(() {
+                        _selectedSection = null;
+                      });
+                    } else {
+                      Navigator.pop(context);
+                    }
+                  },
+                ),
+          actions: _isSelectionMode
+              ? [
+                  IconButton(
+                    icon: Icon(
+                      _selectedFileIds.length == _currentDisplayFiles.length && _currentDisplayFiles.isNotEmpty
+                          ? Icons.deselect_rounded
+                          : Icons.select_all_rounded,
+                      color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
+                    ),
+                    tooltip: 'Select All',
+                    onPressed: () => _selectAll(_currentDisplayFiles),
+                  ),
+                  IconButton(
+                    icon: Icon(
+                      Icons.star_outline_rounded,
+                      color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
+                    ),
+                    tooltip: 'Favorite / Star',
+                    onPressed: () => _batchToggleFavorite(_currentDisplayFiles),
+                  ),
+                  IconButton(
+                    icon: Icon(
+                      Icons.download_rounded,
+                      color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
+                    ),
+                    tooltip: 'Download',
+                    onPressed: () => _batchDownload(_currentDisplayFiles),
+                  ),
+                  IconButton(
+                    icon: const Icon(
+                      Icons.lock_rounded,
+                      color: Colors.amber,
+                    ),
+                    tooltip: 'Move to Vault',
+                    onPressed: () => _batchMoveToVault(_currentDisplayFiles),
+                  ),
+                  IconButton(
+                    icon: const Icon(
+                      Icons.delete_outline_rounded,
+                      color: Colors.redAccent,
+                    ),
+                    tooltip: 'Move to Trash',
+                    onPressed: () => _batchDelete(_currentDisplayFiles),
+                  ),
+                ]
+              : [
+                  IconButton(
+                    icon: Icon(
+                      Icons.sort_rounded,
+                      color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
+                      size: 24,
+                    ),
+                    tooltip: 'Sort Files',
+                    onPressed: _showSortBottomSheet,
+                  ),
+                  IconButton(
+                    icon: Icon(
+                      Icons.more_vert_rounded,
+                      color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
+                      size: 24,
+                    ),
+                    onPressed: () => _showCategoryOptionsSheet(context),
+                  ),
+                ],
+        ),
+        body: Stack(
+          children: [
+            StreamBuilder<List<FileModel>>(
+              stream: _firestoreService.getFiles(user.uid),
+              builder: (context, snapshot) {
+                if (snapshot.connectionState == ConnectionState.waiting && !snapshot.hasData) {
+                  final isMediaGrid = widget.category.type == CategoryType.image ||
+                      widget.category.type == CategoryType.video;
+                  return isMediaGrid
+                      ? const SkeletonFilesGrid(itemCount: 8)
+                      : const SkeletonFilesList(itemCount: 8);
+                }
+
+                if (snapshot.hasError) {
+                  return Center(child: Text('Error: ${snapshot.error}'));
+                }
+
+                final remoteFiles = snapshot.data ?? [];
+                final filteredUploading = _uploadingFiles.where((upFile) {
+                  final alreadyExists = remoteFiles.any((remFile) =>
+                      remFile.id == upFile.id ||
+                      (upFile.path.isNotEmpty && remFile.path == upFile.path));
+                  return !alreadyExists;
+                }).toList();
+
+                final allFiles = <FileModel>[
+                  ...filteredUploading,
+                  ...remoteFiles,
+                ];
+
+                // Filtering Logic
+                final displayFiles = allFiles.where((file) {
+                  // 0. Filter out deleted files
+                  if (file.isDeleted) return false;
+
+                  // 1. Exclude Hidden Files FIRST (Hidden files only show in HiddenFolderScreen)
+                  if (file.isHidden) return false;
+
+                  // ── Subcategory-filter mode ──────────────────────────────────
+                  if (widget.subcategoryFilter != null) {
+                    final sf = widget.subcategoryFilter!;
+                    if (sf == 'normal') {
+                      if (file.categoryId == widget.category.id) return true;
+                      final isTypeMatch = (widget.category.type == CategoryType.image && file.type == FileType.image) ||
+                          (widget.category.type == CategoryType.document && file.type == FileType.document);
+                      return isTypeMatch &&
+                          (file.categoryId == null ||
+                              file.categoryId!.isEmpty ||
+                              file.categoryId!.toLowerCase() == widget.category.title.toLowerCase());
+                    } else if (sf == 'important') {
+                      // Important sub-view: same category, IS starred
+                      return file.categoryId == widget.category.id && file.isImportant;
+                    } else if (sf.startsWith('custom_')) {
+                      final sectionName = sf.substring(7);
+                      return file.categoryId == widget.category.id &&
+                          file.section == sectionName;
+                    }
+                    return false;
+                  }
+                  // ────────────────────────────────────────────────────────────
+
+                  // 2. Precise Category Match (Prioritize folder behavior)
+                  // isImportant is a tag — files stay in their category regardless.
+                  if (file.categoryId != null && file.categoryId!.isNotEmpty) {
+                    if (_isImportantCategory) {
+                      final matchesType = (widget.category.type == CategoryType.image && file.type == FileType.image) ||
+                                          (widget.category.type == CategoryType.document && file.type == FileType.document) ||
+                                          (widget.category.type == CategoryType.music && file.type == FileType.music) ||
+                                          (widget.category.type == CategoryType.video && file.type == FileType.video);
+                      return file.categoryId == widget.category.id || (matchesType && file.isImportant);
+                    }
+                    if (file.categoryId == widget.category.id) return true;
+                    if (file.categoryId!.toLowerCase() == widget.category.title.toLowerCase()) return true;
+                  }
+
+                  // --- Fallback for legacy files (No categoryId) ---
+
+                  // 3. Filter by Type
+                  if (widget.category.type == CategoryType.image &&
+                      file.type != FileType.image) {
+                    return false;
+                  }
+                  if (widget.category.type == CategoryType.document &&
+                      file.type != FileType.document) {
+                    return false;
+                  }
+                  if (widget.category.type == CategoryType.music &&
+                      file.type != FileType.music) {
+                    return false;
+                  }
+                  if (widget.category.type == CategoryType.video &&
+                      file.type != FileType.video) {
+                    return false;
+                  }
+
+                  // 4. Legacy Important category: only show starred files.
+                  //    All other categories: show all files regardless of star status.
+                  if (_isImportantCategory) {
+                    if (!file.isImportant) return false;
+                  }
+
+                  return true;
+                }).toList();
+
+                _applySorting(displayFiles);
+                _currentDisplayFiles = displayFiles;
+
+                // Special case for Important Documents (Folder View)
+                if (_isImportantCategory &&
+                    widget.category.type == CategoryType.document) {
+                  if (_selectedSection == null) {
+                    return _buildFolderSelector(displayFiles);
+                  } else {
+                    // Filter files for the selected section
+                    final sectionFiles = displayFiles.where((f) {
+                      if (_selectedSection == 'other') {
+                        return f.section == null || f.section == 'other';
+                      }
+                      return f.section == _selectedSection;
+                    }).toList();
+                    _currentDisplayFiles = sectionFiles;
+                    return _buildSingleSectionView(sectionFiles, _selectedSection!);
+                  }
+                }
+
+                if (displayFiles.isEmpty) {
+                  return _buildEmptyState();
+                }
+
+                return Column(
+                  children: [
+                    _buildCategoryHeader(displayFiles),
+                    Expanded(
+                      child: widget.category.type == CategoryType.image
+                          ? _buildImageGrid(displayFiles)
+                          : widget.category.type == CategoryType.video
+                              ? _buildVideoGrid(displayFiles)
+                              : widget.category.type == CategoryType.music
+                                  ? _buildMusicList(displayFiles)
+                                  : _buildDocumentList(displayFiles),
+                    ),
+                  ],
+                );
+              },
             ),
+            if (_isFabExpanded)
+              Positioned.fill(
+                child: GestureDetector(
+                  onTap: () => setState(() => _isFabExpanded = false),
+                  child: Container(
+                    color: Colors.black.withValues(alpha: 0.45),
+                  ),
+                ),
+              ),
           ],
         ),
-        body: StreamBuilder<List<FileModel>>(
-          stream: _firestoreService.getFiles(user.uid),
-          builder: (context, snapshot) {
-            if (snapshot.connectionState == ConnectionState.waiting && !snapshot.hasData) {
-              final isMediaGrid = widget.category.type == CategoryType.image ||
-                  widget.category.type == CategoryType.video;
-              return isMediaGrid
-                  ? const SkeletonFilesGrid(itemCount: 8)
-                  : const SkeletonFilesList(itemCount: 8);
-            }
-
-            if (snapshot.hasError) {
-              return Center(child: Text('Error: ${snapshot.error}'));
-            }
-
-            final remoteFiles = snapshot.data ?? [];
-            final filteredUploading = _uploadingFiles.where((upFile) {
-              final alreadyExists = remoteFiles.any((remFile) =>
-                  remFile.id == upFile.id ||
-                  (upFile.path.isNotEmpty && remFile.path == upFile.path));
-              return !alreadyExists;
-            }).toList();
-
-            final allFiles = <FileModel>[
-              ...filteredUploading,
-              ...remoteFiles,
-            ];
-
-            // Filtering Logic
-            final displayFiles = allFiles.where((file) {
-              // 0. Filter out deleted files
-              if (file.isDeleted) return false;
-
-              // 1. Exclude Hidden Files FIRST (Hidden files only show in HiddenFolderScreen)
-              if (file.isHidden) return false;
-
-              // ── Subcategory-filter mode ──────────────────────────────────
-              if (widget.subcategoryFilter != null) {
-                final sf = widget.subcategoryFilter!;
-                if (sf == 'normal') {
-                  // Show ALL files in this category — isImportant is now a
-                  // non-destructive tag (like a favourite). Starred images stay
-                  // here AND also appear in the Important view.
-                  return file.categoryId == widget.category.id;
-                } else if (sf == 'important') {
-                  // Important sub-view: same category, IS starred
-                  return file.categoryId == widget.category.id && file.isImportant;
-                } else if (sf.startsWith('custom_')) {
-                  final sectionName = sf.substring(7);
-                  return file.categoryId == widget.category.id &&
-                      file.section == sectionName;
-                }
-                return false;
-              }
-              // ────────────────────────────────────────────────────────────
-
-              // 2. Precise Category Match (Prioritize folder behavior)
-              // isImportant is a tag — files stay in their category regardless.
-              if (file.categoryId != null) {
-                if (_isImportantCategory) {
-                  final matchesType = (widget.category.type == CategoryType.image && file.type == FileType.image) ||
-                                      (widget.category.type == CategoryType.document && file.type == FileType.document) ||
-                                      (widget.category.type == CategoryType.music && file.type == FileType.music) ||
-                                      (widget.category.type == CategoryType.video && file.type == FileType.video);
-                  return file.categoryId == widget.category.id || (matchesType && file.isImportant);
-                }
-                return file.categoryId == widget.category.id;
-              }
-
-              // --- Fallback for legacy files (No categoryId) ---
-
-              // 3. Filter by Type
-              if (widget.category.type == CategoryType.image &&
-                  file.type != FileType.image) {
-                return false;
-              }
-              if (widget.category.type == CategoryType.document &&
-                  file.type != FileType.document) {
-                return false;
-              }
-              if (widget.category.type == CategoryType.music &&
-                  file.type != FileType.music) {
-                return false;
-              }
-              if (widget.category.type == CategoryType.video &&
-                  file.type != FileType.video) {
-                return false;
-              }
-
-              // 4. Legacy Important category: only show starred files.
-              //    All other categories: show all files regardless of star status.
-              if (_isImportantCategory) {
-                if (!file.isImportant) return false;
-              }
-
-              return true;
-            }).toList();
-
-            // Special case for Important Documents (Folder View)
-            if (_isImportantCategory &&
-                widget.category.type == CategoryType.document) {
-              if (_selectedSection == null) {
-                return _buildFolderSelector(displayFiles);
-              } else {
-                // Filter files for the selected section
-                final sectionFiles = displayFiles.where((f) {
-                  if (_selectedSection == 'other') {
-                    return f.section == null || f.section == 'other';
-                  }
-                  return f.section == _selectedSection;
-                }).toList();
-                return _buildSingleSectionView(sectionFiles, _selectedSection!);
-              }
-            }
-
-            if (displayFiles.isEmpty) {
-              return _buildEmptyState();
-            }
-
-            if (widget.category.type == CategoryType.image) {
-              return _buildImageGrid(displayFiles);
-            } else if (widget.category.type == CategoryType.video) {
-              return _buildVideoGrid(displayFiles);
-            } else if (widget.category.type == CategoryType.music) {
-              return _buildMusicList(displayFiles);
-            } else {
-              return _buildDocumentList(displayFiles);
-            }
-          },
-        ),
-        floatingActionButton:
-            _isImportantCategory &&
-                widget.category.type == CategoryType.document &&
-                widget.subcategoryFilter == null
-            ? (_selectedSection == null
-                  ? null
-                  : _buildFab(context, section: _selectedSection))
-            : _buildFab(
-                context,
-                section: widget.subcategoryFilter != null &&
-                        widget.subcategoryFilter!.startsWith('custom_')
-                    ? widget.subcategoryFilter!.substring(7)
-                    : null,
-              ),
+        floatingActionButton: _isSelectionMode
+            ? null
+            : (_isImportantCategory &&
+                    widget.category.type == CategoryType.document &&
+                    widget.subcategoryFilter == null
+                ? (_selectedSection == null
+                      ? null
+                      : _buildSpeedDialFab(context, section: _selectedSection))
+                : _buildSpeedDialFab(
+                    context,
+                    section: widget.subcategoryFilter != null &&
+                            widget.subcategoryFilter!.startsWith('custom_')
+                        ? widget.subcategoryFilter!.substring(7)
+                        : null,
+                  )),
       ),
     );
   }
 
-  Widget _buildFab(BuildContext context, {String? section}) {
-    final label = widget.category.type == CategoryType.image
-        ? 'Upload Image'
-        : widget.category.type == CategoryType.music
-        ? 'Upload Music'
-        : widget.category.type == CategoryType.video
-        ? 'Upload Video'
-        : 'Upload File';
+  Widget _buildCategoryHeader(List<FileModel> files) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final categoryColor = widget.category.color;
 
-    return FloatingActionButton.extended(
-      key: ValueKey('fab'),
-      onPressed: () => _pickAndUploadFile(context, section: section),
-      label: Text(
-        label,
-        style: TextStyle(
-          fontWeight: FontWeight.bold,
-          fontSize: 15,
+    int totalBytes = 0;
+    for (final f in files) {
+      totalBytes += f.sizeBytes;
+    }
+    final formattedSize = FormatHelper.formatBytes(totalBytes);
+
+    final title = _selectedSection != null
+        ? _sections[_selectedSection]!['title']
+        : widget.subcategoryFilter != null
+            ? _subcategoryFilterTitle(widget.subcategoryFilter!)
+            : widget.category.title;
+
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: isDark
+              ? [categoryColor.withValues(alpha: 0.2), const Color(0xFF161F30)]
+              : [categoryColor.withValues(alpha: 0.12), Colors.white],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: categoryColor.withValues(alpha: 0.28),
+          width: 1.2,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: categoryColor.withValues(alpha: isDark ? 0.12 : 0.06),
+            blurRadius: 12,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: LinearGradient(
+                colors: [
+                  categoryColor,
+                  categoryColor.withValues(alpha: 0.75),
+                ],
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: categoryColor.withValues(alpha: 0.35),
+                  blurRadius: 8,
+                  offset: const Offset(0, 2),
+                ),
+              ],
+            ),
+            child: Icon(
+              widget.category.icon,
+              color: Colors.white,
+              size: 20,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  title,
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                    color: isDark ? Colors.white : Colors.black87,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: 3),
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+                      decoration: BoxDecoration(
+                        color: categoryColor.withValues(alpha: 0.15),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        '${files.length} ${files.length == 1 ? "file" : "files"}',
+                        style: TextStyle(
+                          color: categoryColor,
+                          fontSize: 11,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                    if (totalBytes > 0) ...[
+                      const SizedBox(width: 8),
+                      Text(
+                        '•  $formattedSize',
+                        style: TextStyle(
+                          color: isDark ? Colors.white54 : Colors.black45,
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSpeedDialFab(BuildContext context, {String? section}) {
+    final categoryColor = widget.category.color;
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        if (_isFabExpanded) ...[
+          _buildSpeedDialOption(
+            label: 'Scan with Camera',
+            icon: Icons.document_scanner_rounded,
+            color: Colors.teal,
+            onTap: () {
+              setState(() => _isFabExpanded = false);
+              _scanDocumentToCategory();
+            },
+          ),
+          const SizedBox(height: 10),
+          _buildSpeedDialOption(
+            label: 'Upload Media',
+            icon: Icons.photo_library_rounded,
+            color: Colors.blueAccent,
+            onTap: () {
+              setState(() => _isFabExpanded = false);
+              _pickAndUploadFile(context, section: section);
+            },
+          ),
+          const SizedBox(height: 10),
+          _buildSpeedDialOption(
+            label: 'Upload File / Doc',
+            icon: Icons.upload_file_rounded,
+            color: Colors.orangeAccent,
+            onTap: () {
+              setState(() => _isFabExpanded = false);
+              _showDocumentUploadChooser(context, section: section);
+            },
+          ),
+          const SizedBox(height: 14),
+        ],
+        FloatingActionButton.extended(
+          heroTag: 'category_speed_fab',
+          onPressed: () {
+            setState(() {
+              _isFabExpanded = !_isFabExpanded;
+            });
+          },
+          backgroundColor: categoryColor,
+          foregroundColor: ThemeData.estimateBrightnessForColor(categoryColor) == Brightness.dark
+              ? Colors.white
+              : const Color(0xFF1F1B00),
+          elevation: 6,
+          icon: AnimatedRotation(
+            turns: _isFabExpanded ? 0.125 : 0.0,
+            duration: const Duration(milliseconds: 200),
+            child: const Icon(Icons.add_rounded, size: 24),
+          ),
+          label: Text(
+            _isFabExpanded ? 'Close' : 'Add to ${widget.category.title}',
+            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildSpeedDialOption({
+    required String label,
+    required IconData icon,
+    required Color color,
+    required VoidCallback onTap,
+  }) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Material(
+          color: Theme.of(context).cardColor,
+          elevation: 4,
+          borderRadius: BorderRadius.circular(10),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            child: Text(
+              label,
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                fontSize: 12,
+                color: isDark ? Colors.white : Colors.black87,
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        FloatingActionButton.small(
+          heroTag: 'cat_dial_$label',
+          onPressed: onTap,
+          backgroundColor: color,
+          foregroundColor: Colors.white,
+          elevation: 4,
+          child: Icon(icon, size: 20),
+        ),
+      ],
+    );
+  }
+
+  void _scanDocumentToCategory() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => DocumentScannerScreen(
+          targetCategory: widget.category,
         ),
       ),
-      icon: Icon(Icons.add_rounded, size: 22),
-      backgroundColor: widget.category.color,
-      foregroundColor: ThemeData.estimateBrightnessForColor(widget.category.color) == Brightness.dark
-          ? Colors.white
-          : const Color(0xFF1F1B00),
-      elevation: 6,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
+    );
+  }
+
+  String _getFileExtension(String name) {
+    final ext = path.extension(name).replaceAll('.', '').toUpperCase();
+    return ext.isEmpty ? 'FILE' : (ext.length > 4 ? ext.substring(0, 4) : ext);
+  }
+
+  Future<void> _toggleSingleFavorite(FileModel file) async {
+    final user = _authService.currentUser;
+    if (user == null) return;
+    try {
+      await _firestoreService.toggleFileImportance(user.uid, file.id, file.isImportant);
+      if (mounted) {
+        EnhancedDialog.showSuccessSnackbar(
+          context,
+          !file.isImportant
+              ? '"${file.name}" added to favorites'
+              : '"${file.name}" removed from favorites',
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        EnhancedDialog.showErrorSnackbar(context, 'Error updating favorite: $e');
+      }
+    }
+  }
+
+  void _showDocumentUploadChooser(BuildContext context, {String? section}) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => Container(
+        decoration: BoxDecoration(
+          color: Theme.of(context).cardColor,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        padding: EdgeInsets.fromLTRB(24, 16, 24, MediaQuery.of(context).padding.bottom + 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Center(
+              child: Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: isDark ? Colors.white24 : Colors.black26,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+            const SizedBox(height: 18),
+            Text(
+              'Add Document',
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                fontSize: 18,
+                color: isDark ? Colors.white : Colors.black87,
+              ),
+            ),
+            const SizedBox(height: 16),
+            ListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              leading: Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: Colors.teal.withOpacity(0.15),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: const Icon(Icons.document_scanner_rounded, color: Colors.teal, size: 24),
+              ),
+              title: Text(
+                'Scan with Camera',
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 15,
+                  color: isDark ? Colors.white : Colors.black87,
+                ),
+              ),
+              subtitle: Text(
+                'Capture pages and compile into multi-page PDF',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: isDark ? Colors.white54 : Colors.black54,
+                ),
+              ),
+              onTap: () {
+                Navigator.pop(ctx);
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => DocumentScannerScreen(
+                      targetCategory: widget.category,
+                    ),
+                  ),
+                );
+              },
+            ),
+            const SizedBox(height: 8),
+            ListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              leading: Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: Colors.blue.withOpacity(0.15),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: const Icon(Icons.file_upload_outlined, color: Colors.blue, size: 24),
+              ),
+              title: Text(
+                'Upload from Device',
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 15,
+                  color: isDark ? Colors.white : Colors.black87,
+                ),
+              ),
+              subtitle: Text(
+                'Pick PDF, DOC, PPT, Excel, or other files',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: isDark ? Colors.white54 : Colors.black54,
+                ),
+              ),
+              onTap: () {
+                Navigator.pop(ctx);
+                _pickAndUploadFile(context, section: section);
+              },
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -1274,7 +2048,7 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                         ),
                         SizedBox(height: 4),
                         Text(
-                          '$count items',
+                          FormatHelper.formatItemCount(count),
                           style: TextStyle(
                             color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.5),
                             fontSize: 14,
@@ -1333,12 +2107,19 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
       itemBuilder: (context, index) {
         final file = files[index];
         final isUploading = file.localFile != null && file.downloadUrl == null;
+        final isSelected = _selectedFileIds.contains(file.id);
+
         return Container(
           key: ValueKey('sec_${file.id}'),
           decoration: BoxDecoration(
             color: Theme.of(context).cardColor.withValues(alpha: 0.6),
             borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.08)),
+            border: Border.all(
+              color: isSelected
+                  ? Theme.of(context).colorScheme.primary
+                  : (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.08),
+              width: isSelected ? 1.5 : 1.0,
+            ),
             boxShadow: [
               BoxShadow(
                 color: Colors.black.withValues(alpha: 0.2),
@@ -1383,13 +2164,42 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                       ),
                     ),
                   )
-                : IconButton(
-                    icon: Icon(Icons.more_vert),
-                    onPressed: () => _showFileOptionsBottomSheet(context, file),
-                  ),
+                : _isSelectionMode
+                    ? Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 8.0),
+                        child: Container(
+                          width: 22,
+                          height: 22,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: isSelected
+                                ? Theme.of(context).colorScheme.primary
+                                : Colors.transparent,
+                            border: Border.all(
+                              color: isSelected
+                                  ? Theme.of(context).colorScheme.primary
+                                  : (Theme.of(context).brightness == Brightness.dark
+                                      ? Colors.white38
+                                      : Colors.black38),
+                              width: 1.6,
+                            ),
+                          ),
+                          child: isSelected
+                              ? const Icon(Icons.check, size: 14, color: Colors.white)
+                              : null,
+                        ),
+                      )
+                    : IconButton(
+                        icon: Icon(Icons.more_vert),
+                        onPressed: () => _showFileOptionsBottomSheet(context, file),
+                      ),
             onTap: isUploading
                 ? null
                 : () async {
+                    if (_isSelectionMode) {
+                      _toggleFileSelection(file.id);
+                      return;
+                    }
                     if (file.type == FileType.image) {
                       // 1. Open Images in-app
                       final allImages = files
@@ -1411,19 +2221,23 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                           ),
                         );
                       }
-                    } else if (file.downloadUrl != null) {
-                      // 2. Open Documents externally (PDFs etc) behavior
-                      if (await canLaunchUrl(Uri.parse(file.downloadUrl!))) {
-                        await launchUrl(
-                          Uri.parse(file.downloadUrl!),
-                          mode: LaunchMode.externalApplication,
-                        );
-                      } else {
-                        if (context.mounted) {
-                          EnhancedDialog.showErrorSnackbar(context, 'Could not open file');
-                        }
-                      }
+                    } else {
+                      // Open Document in-app
+                      Navigator.push(
+                        context,
+                        AppRouter.slide(
+                          DocumentViewerScreen(
+                            file: file,
+                            isFromImportantCategory: _isImportantCategory,
+                          ),
+                        ),
+                      );
                     }
+                  },
+            onLongPress: isUploading
+                ? null
+                : () {
+                    _toggleFileSelection(file.id);
                   },
           ),
         );
@@ -1450,7 +2264,7 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
       }
 
       return FutureBuilder<String>(
-        future: _r2Service.getPresignedUrl(file.path),
+        future: _getCachedUrl(file.path),
         builder: (context, snapshot) {
           if (snapshot.hasData) {
             return Container(
@@ -1519,56 +2333,113 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
   }
 
   Widget _buildEmptyState() {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     IconData icon;
     String text;
     String subText;
-    Color iconColor;
+    final Color iconColor = widget.category.color;
 
     switch (widget.category.type) {
       case CategoryType.image:
-        icon = widget.category.icon;
+        icon = Icons.photo_library_outlined;
         text = 'No Images Saved Yet';
-        subText = 'Tap + to upload a new image';
+        subText = 'Start preserving your memories in the secure vault';
         break;
       case CategoryType.video:
-        icon = widget.category.icon;
+        icon = Icons.video_library_outlined;
         text = 'No Videos Saved Yet';
-        subText = 'Tap + to upload a video';
+        subText = 'Store your precious moments and playback anytime';
         break;
       case CategoryType.music:
-        icon = widget.category.icon;
-        text = 'No Music Saved Yet';
-        subText = 'Tap + to add new music';
+        icon = Icons.library_music_outlined;
+        text = 'No Music Tracks Yet';
+        subText = 'Build your offline collection and personal audio hub';
         break;
       default:
-        icon = widget.category.icon;
+        icon = Icons.folder_open_rounded;
         text = 'No Documents Saved Yet';
-        subText = 'Tap + to upload a new document';
+        subText = 'Scan or upload confidential papers, PDFs, and notes';
     }
 
-    iconColor = widget.category.color;
+    final isDocument = widget.category.type == CategoryType.document;
 
     return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(
-            icon,
-            size: 64,
-            color: iconColor.withValues(alpha: 0.4),
-          ),
-          SizedBox(height: 16),
-          Text(
-            text,
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.w500,
-              color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.5),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(30),
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: RadialGradient(
+                  colors: [
+                    iconColor.withValues(alpha: 0.22),
+                    iconColor.withValues(alpha: 0.03),
+                  ],
+                ),
+                border: Border.all(
+                  color: iconColor.withValues(alpha: 0.35),
+                  width: 2,
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: iconColor.withValues(alpha: 0.15),
+                    blurRadius: 28,
+                    spreadRadius: 2,
+                  ),
+                ],
+              ),
+              child: Icon(
+                icon,
+                size: 64,
+                color: iconColor,
+              ),
             ),
-          ),
-          SizedBox(height: 8),
-          Text(subText, style: TextStyle(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.4))),
-        ],
+            const SizedBox(height: 24),
+            Text(
+              text,
+              style: TextStyle(
+                fontSize: 22,
+                fontWeight: FontWeight.bold,
+                color: isDark ? Colors.white : Colors.black87,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              subText,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 14,
+                height: 1.4,
+                color: isDark ? Colors.white60 : Colors.black54,
+              ),
+            ),
+            const SizedBox(height: 24),
+            ElevatedButton.icon(
+              onPressed: () => isDocument
+                  ? _showDocumentUploadChooser(context, section: _selectedSection)
+                  : _pickAndUploadFile(context, section: _selectedSection),
+              icon: Icon(isDocument ? Icons.document_scanner_rounded : Icons.add_rounded, size: 20),
+              label: Text(
+                isDocument ? 'Scan or Upload Document' : 'Upload First File',
+                style: const TextStyle(fontWeight: FontWeight.bold),
+              ),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: iconColor,
+                foregroundColor: ThemeData.estimateBrightnessForColor(iconColor) == Brightness.dark
+                    ? Colors.white
+                    : const Color(0xFF1F1B00),
+                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                elevation: 4,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -1581,12 +2452,19 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
       itemBuilder: (context, index) {
         final file = files[index];
         final isUploading = file.localFile != null && file.downloadUrl == null;
+        final isSelected = _selectedFileIds.contains(file.id);
+
         return Container(
           key: ValueKey('mus_${file.id}'),
           decoration: BoxDecoration(
             color: Theme.of(context).cardColor.withValues(alpha: 0.6),
             borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.08)),
+            border: Border.all(
+              color: isSelected
+                  ? Theme.of(context).colorScheme.primary
+                  : (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.08),
+              width: isSelected ? 1.5 : 1.0,
+            ),
             boxShadow: [
               BoxShadow(
                 color: Colors.black.withValues(alpha: 0.2),
@@ -1673,32 +2551,74 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                       ),
                     ),
                   )
-                : Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (file.isImportant)
-                        Icon(Icons.star, color: Colors.amber),
-                      IconButton(
-                        icon: Icon(Icons.more_vert),
-                        onPressed: () => _showFileOptionsBottomSheet(context, file),
+                : _isSelectionMode
+                    ? Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 8.0),
+                        child: Container(
+                          width: 22,
+                          height: 22,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: isSelected
+                                ? Theme.of(context).colorScheme.primary
+                                : Colors.transparent,
+                            border: Border.all(
+                              color: isSelected
+                                  ? Theme.of(context).colorScheme.primary
+                                  : (Theme.of(context).brightness == Brightness.dark
+                                      ? Colors.white38
+                                      : Colors.black38),
+                              width: 1.6,
+                            ),
+                          ),
+                          child: isSelected
+                              ? const Icon(Icons.check, size: 14, color: Colors.white)
+                              : null,
+                        ),
+                      )
+                    : Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          IconButton(
+                            icon: Icon(
+                              file.isImportant ? Icons.star_rounded : Icons.star_outline_rounded,
+                              color: file.isImportant ? Colors.amber : Colors.grey,
+                            ),
+                            tooltip: file.isImportant ? 'Starred' : 'Star',
+                            onPressed: () {
+                              HapticFeedback.selectionClick();
+                              _toggleSingleFavorite(file);
+                            },
+                          ),
+                          IconButton(
+                            icon: const Icon(Icons.more_vert),
+                            onPressed: () => _showFileOptionsBottomSheet(context, file),
+                          ),
+                        ],
                       ),
-                    ],
-                  ),
             onTap: isUploading
                 ? null
                 : () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => MusicPlayerScreen(
-                          file: file,
-                          playlist: files,
-                          initialIndex: index,
+                    if (_isSelectionMode) {
+                      _toggleFileSelection(file.id);
+                    } else {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => MusicPlayerScreen(
+                            file: file,
+                            playlist: files,
+                            initialIndex: index,
+                          ),
                         ),
-                      ),
-                    );
+                      );
+                    }
                   },
-            onLongPress: isUploading ? null : () => _showFileOptionsBottomSheet(context, file),
+            onLongPress: isUploading
+                ? null
+                : () {
+                    _toggleFileSelection(file.id);
+                  },
           ),
         );
       },
@@ -1838,21 +2758,31 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
           imageContent = Container(color: Theme.of(context).cardColor);
         }
 
+        final isSelected = _selectedFileIds.contains(file.id);
+
         return GestureDetector(
           key: ValueKey('card_img_${file.id}'),
-          onTap: () => Navigator.push(
-            context,
-            AppRouter.fade(
-              ImageViewerScreen(
-                file: file,
-                allImages: files,
-                initialIndex: index,
-                isFromImportantCategory: _isImportantCategory,
-                isImageCategory: widget.category.type == CategoryType.image,
-              ),
-            ),
-          ),
-          onLongPress: () => _showFileOptionsBottomSheet(context, file),
+          onTap: () {
+            if (_isSelectionMode) {
+              _toggleFileSelection(file.id);
+            } else {
+              Navigator.push(
+                context,
+                AppRouter.fade(
+                  ImageViewerScreen(
+                    file: file,
+                    allImages: files,
+                    initialIndex: index,
+                    isFromImportantCategory: _isImportantCategory,
+                    isImageCategory: widget.category.type == CategoryType.image,
+                  ),
+                ),
+              );
+            }
+          },
+          onLongPress: () {
+            _toggleFileSelection(file.id);
+          },
           child: ClipRRect(
             borderRadius: BorderRadius.circular(2),
             child: Stack(
@@ -1860,21 +2790,84 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
               children: [
                 imageContent,
 
-                // Important star badge
-                if (file.isImportant)
+                // Selection tint overlay
+                if (isSelected)
+                  Container(
+                    color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.35),
+                  ),
+
+                // Selection checkmark badge
+                if (_isSelectionMode)
+                  Positioned(
+                    top: 6,
+                    left: 6,
+                    child: Container(
+                      width: 22,
+                      height: 22,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: isSelected
+                            ? Theme.of(context).colorScheme.primary
+                            : Colors.black45,
+                        border: Border.all(
+                          color: Colors.white,
+                          width: 1.5,
+                        ),
+                      ),
+                      child: isSelected
+                          ? const Icon(
+                              Icons.check,
+                              size: 14,
+                              color: Colors.white,
+                            )
+                          : null,
+                    ),
+                  ),
+
+                // Format extension badge pill (top-left)
+                if (!_isSelectionMode)
                   Positioned(
                     top: 5,
-                    right: 5,
+                    left: 5,
                     child: Container(
-                      padding: EdgeInsets.all(3),
+                      padding: const EdgeInsets.symmetric(horizontal: 4.5, vertical: 1.5),
                       decoration: BoxDecoration(
-                        color: Colors.black.withValues(alpha: 0.55),
-                        borderRadius: BorderRadius.circular(5),
+                        color: Colors.black.withValues(alpha: 0.6),
+                        borderRadius: BorderRadius.circular(4),
                       ),
-                      child: Icon(
-                        Icons.star_rounded,
-                        color: Colors.amber,
-                        size: 11,
+                      child: Text(
+                        _getFileExtension(file.name),
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 7.5,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.3,
+                        ),
+                      ),
+                    ),
+                  ),
+
+                // Important star button with quick toggle (top-right)
+                if (!_isSelectionMode)
+                  Positioned(
+                    top: 4,
+                    right: 4,
+                    child: GestureDetector(
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        _toggleSingleFavorite(file);
+                      },
+                      child: Container(
+                        padding: const EdgeInsets.all(3.5),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.6),
+                          shape: BoxShape.circle,
+                        ),
+                        child: Icon(
+                          file.isImportant ? Icons.star_rounded : Icons.star_outline_rounded,
+                          color: file.isImportant ? Colors.amber : Colors.white70,
+                          size: 13,
+                        ),
                       ),
                     ),
                   ),
@@ -2005,19 +2998,123 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
   }
 
   Widget _buildVideoCard(FileModel file) {
-    return _VideoCard(
-      key: ValueKey('vid_${file.id}'),
-      file: file,
-      getCachedUrl: _getCachedUrl,
-      onTap: () => Navigator.push(
-        context,
-        AppRouter.fade(
-          VideoPlayerScreen(file: file),
+    final isSelected = _selectedFileIds.contains(file.id);
+
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: _VideoCard(
+            key: ValueKey('vid_${file.id}'),
+            file: file,
+            getCachedUrl: _getCachedUrl,
+            onTap: () {
+              if (_isSelectionMode) {
+                _toggleFileSelection(file.id);
+              } else {
+                Navigator.push(
+                  context,
+                  AppRouter.fade(
+                    VideoPlayerScreen(file: file),
+                  ),
+                );
+              }
+            },
+            onLongPress: () {
+              _toggleFileSelection(file.id);
+            },
+            onOptionsTap: () {
+              if (_isSelectionMode) {
+                _toggleFileSelection(file.id);
+              } else {
+                _showFileOptionsBottomSheet(context, file);
+              }
+            },
+            placeholder: _videoPlaceholder(),
+          ),
         ),
-      ),
-      onLongPress: () => _showFileOptionsBottomSheet(context, file),
-      onOptionsTap: () => _showFileOptionsBottomSheet(context, file),
-      placeholder: _videoPlaceholder(),
+        if (isSelected)
+          Positioned.fill(
+            child: IgnorePointer(
+              child: Container(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(18),
+                  color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.3),
+                  border: Border.all(
+                    color: Theme.of(context).colorScheme.primary,
+                    width: 2,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        if (_isSelectionMode)
+          Positioned(
+            top: 8,
+            left: 8,
+            child: GestureDetector(
+              onTap: () => _toggleFileSelection(file.id),
+              child: Container(
+                width: 24,
+                height: 24,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: isSelected
+                      ? Theme.of(context).colorScheme.primary
+                      : Colors.black45,
+                  border: Border.all(color: Colors.white, width: 1.5),
+                ),
+                child: isSelected
+                    ? const Icon(Icons.check, size: 16, color: Colors.white)
+                    : null,
+              ),
+            ),
+          ),
+        if (!_isSelectionMode) ...[
+          Positioned(
+            top: 8,
+            left: 8,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+              decoration: BoxDecoration(
+                color: Colors.black.withValues(alpha: 0.6),
+                borderRadius: BorderRadius.circular(6),
+                border: Border.all(color: Colors.white.withValues(alpha: 0.15), width: 0.8),
+              ),
+              child: Text(
+                _getFileExtension(file.name),
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 8,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 0.3,
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            top: 8,
+            right: 8,
+            child: GestureDetector(
+              onTap: () {
+                HapticFeedback.selectionClick();
+                _toggleSingleFavorite(file);
+              },
+              child: Container(
+                padding: const EdgeInsets.all(5),
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.6),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  file.isImportant ? Icons.star_rounded : Icons.star_outline_rounded,
+                  color: file.isImportant ? Colors.amber : Colors.white70,
+                  size: 14,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ],
     );
   }
 
@@ -2035,12 +3132,19 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
       itemBuilder: (context, index) {
         final file = files[index];
         final isUploading = file.localFile != null && file.downloadUrl == null;
+        final isSelected = _selectedFileIds.contains(file.id);
+
         return Container(
           key: ValueKey('doc_${file.id}'),
           decoration: BoxDecoration(
             color: Theme.of(context).cardColor.withValues(alpha: 0.6),
             borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.08)),
+            border: Border.all(
+              color: isSelected
+                  ? Theme.of(context).colorScheme.primary
+                  : (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.08),
+              width: isSelected ? 1.5 : 1.0,
+            ),
             boxShadow: [
               BoxShadow(
                 color: Colors.black.withValues(alpha: 0.2),
@@ -2085,20 +3189,58 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                       ),
                     ),
                   )
-                : Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (file.isImportant)
-                        Icon(Icons.star, color: Colors.amber),
-                      IconButton(
-                        icon: Icon(Icons.more_vert),
-                        onPressed: () => _showFileOptionsBottomSheet(context, file),
+                : _isSelectionMode
+                    ? Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 8.0),
+                        child: Container(
+                          width: 22,
+                          height: 22,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: isSelected
+                                ? Theme.of(context).colorScheme.primary
+                                : Colors.transparent,
+                            border: Border.all(
+                              color: isSelected
+                                  ? Theme.of(context).colorScheme.primary
+                                  : (Theme.of(context).brightness == Brightness.dark
+                                      ? Colors.white38
+                                      : Colors.black38),
+                              width: 1.6,
+                            ),
+                          ),
+                          child: isSelected
+                              ? const Icon(Icons.check, size: 14, color: Colors.white)
+                              : null,
+                        ),
+                      )
+                    : Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          IconButton(
+                            icon: Icon(
+                              file.isImportant ? Icons.star_rounded : Icons.star_outline_rounded,
+                              color: file.isImportant ? Colors.amber : Colors.grey,
+                            ),
+                            tooltip: file.isImportant ? 'Starred' : 'Star',
+                            onPressed: () {
+                              HapticFeedback.selectionClick();
+                              _toggleSingleFavorite(file);
+                            },
+                          ),
+                          IconButton(
+                            icon: Icon(Icons.more_vert),
+                            onPressed: () => _showFileOptionsBottomSheet(context, file),
+                          ),
+                        ],
                       ),
-                    ],
-                  ),
             onTap: isUploading
                 ? null
                 : () async {
+                    if (_isSelectionMode) {
+                      _toggleFileSelection(file.id);
+                      return;
+                    }
                     if (_isImage(file)) {
                       // 1. Open Images in-app (Smart Detection)
                       final allImages = files.where((f) => _isImage(f)).toList();
@@ -2118,14 +3260,24 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                           ),
                         );
                       }
-                    } else if (file.downloadUrl != null) {
-                      final uri = Uri.parse(file.downloadUrl!);
-                      if (await canLaunchUrl(uri)) {
-                        await launchUrl(uri, mode: LaunchMode.externalApplication);
-                      }
+                    } else {
+                      // Open Document in-app
+                      Navigator.push(
+                        context,
+                        AppRouter.slide(
+                          DocumentViewerScreen(
+                            file: file,
+                            isFromImportantCategory: _isImportantCategory,
+                          ),
+                        ),
+                      );
                     }
                   },
-            onLongPress: isUploading ? null : () => _showFileOptionsBottomSheet(context, file),
+            onLongPress: isUploading
+                ? null
+                : () {
+                    _toggleFileSelection(file.id);
+                  },
           ),
         );
       },

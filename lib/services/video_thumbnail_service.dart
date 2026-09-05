@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:flutter/foundation.dart';
 import 'package:dio/dio.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:video_thumbnail/video_thumbnail.dart';
@@ -118,16 +119,26 @@ class VideoThumbnailService {
         receiveTimeout: const Duration(seconds: 8),
       ));
       
-      // Download first 1.5 MB using Range header
-      await dio.download(
-        url,
-        tempVideoFile.path,
-        options: Options(
-          headers: {
-            'Range': 'bytes=0-1500000', // First 1.5 MB
-          },
-        ),
-      );
+      // Download first 1.5 MB using Range header (or fallback to full if smaller than 1.5MB)
+      try {
+        await dio.download(
+          url,
+          tempVideoFile.path,
+          options: Options(
+            headers: {
+              'Range': 'bytes=0-1500000', // First 1.5 MB
+            },
+            validateStatus: (status) => status != null && (status == 200 || status == 206),
+          ),
+        );
+      } on DioException catch (dioErr) {
+        if (dioErr.response?.statusCode == 416 || dioErr.response?.statusCode == 400) {
+          debugPrint('VideoThumbnailService: Range 416 returned. Downloading full small video...');
+          await dio.download(url, tempVideoFile.path);
+        } else {
+          rethrow;
+        }
+      }
       
       if (await tempVideoFile.exists()) {
         final length = await tempVideoFile.length();

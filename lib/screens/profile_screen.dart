@@ -150,7 +150,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
       await FirebaseFirestore.instance
           .collection('users')
           .doc(user.uid)
-          .set({'photoURL': result.downloadUrl}, SetOptions(merge: true));
+          .set({
+            'photoURL': result.downloadUrl,
+            'photoPath': result.objectName,
+          }, SetOptions(merge: true));
 
       if (mounted) {
         EnhancedDialog.showSuccessSnackbar(

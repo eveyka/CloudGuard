@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:personalcloud/models/category_model.dart';
 import 'package:personalcloud/screens/lock_screen.dart';
+import 'package:personalcloud/screens/calculator_vault_screen.dart';
 import 'package:personalcloud/services/firestore_service.dart';
 import 'package:personalcloud/services/lock_service.dart';
 import 'package:personalcloud/widgets/enhanced_dialogs.dart';
@@ -23,6 +24,9 @@ class _VaultSecurityScreenState extends State<VaultSecurityScreen> {
 
   bool _isAppLockEnabled = false;
   LockType _lockType = LockType.system;
+  bool _isCategoryBiometricsEnabled = true;
+  bool _isCalculatorVaultEnabled = false;
+  String? _decoyPin;
   bool _isLoading = true;
 
   @override
@@ -37,6 +41,9 @@ class _VaultSecurityScreenState extends State<VaultSecurityScreen> {
       setState(() {
         _isAppLockEnabled = _lockService.isLockEnabled;
         _lockType = _lockService.lockType;
+        _isCategoryBiometricsEnabled = _lockService.isCategoryBiometricsEnabled;
+        _isCalculatorVaultEnabled = _lockService.isCalculatorVaultEnabled;
+        _decoyPin = _lockService.decoyPin;
         _isLoading = false;
       });
     }
@@ -177,6 +184,55 @@ class _VaultSecurityScreenState extends State<VaultSecurityScreen> {
     );
   }
 
+  // ─── Calculator Disguise & Decoy Handlers ─────────────────────────────
+
+  Future<void> _toggleCalculatorVault(bool enabled) async {
+    await _lockService.setCalculatorVaultEnabled(enabled);
+    setState(() => _isCalculatorVaultEnabled = enabled);
+    if (mounted) {
+      EnhancedDialog.showSuccessSnackbar(
+        context,
+        enabled
+            ? 'Calculator Disguise enabled! Hidden vault now masquerades as a calculator.'
+            : 'Calculator Disguise disabled',
+      );
+    }
+  }
+
+  Future<void> _changeDecoyPin() async {
+    final pin = await EnhancedDialog.showNumericPasswordDialog(
+      context: context,
+      title: _decoyPin == null ? 'Set Decoy PIN' : 'Change Decoy PIN',
+      subtitle: 'Create a separate PIN that displays an empty vault when entered under pressure.',
+      isCreating: true,
+    );
+
+    if (pin != null && pin.length >= 4) {
+      await _lockService.setDecoyPin(pin);
+      setState(() => _decoyPin = pin);
+      if (mounted) {
+        EnhancedDialog.showSuccessSnackbar(context, 'Decoy PIN saved successfully');
+      }
+    }
+  }
+
+  Future<void> _removeDecoyPin() async {
+    await _lockService.setDecoyPin(null);
+    setState(() => _decoyPin = null);
+    if (mounted) {
+      EnhancedDialog.showSuccessSnackbar(context, 'Decoy PIN removed');
+    }
+  }
+
+  void _previewCalculatorVault() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => const CalculatorVaultScreen(),
+      ),
+    );
+  }
+
   // ─── Individual Category / Folder Lock Handlers ────────────────────────
 
   Future<void> _toggleCategoryLock(CategoryModel category) async {
@@ -205,7 +261,7 @@ class _VaultSecurityScreenState extends State<VaultSecurityScreen> {
       );
 
       if (pin == null) return;
-      if (pin != category.password) {
+      if (pin != category.password && pin != '__BIOMETRIC_SUCCESS__') {
         if (mounted) EnhancedDialog.showErrorSnackbar(context, 'Incorrect PIN');
         return;
       }
@@ -458,7 +514,14 @@ class _VaultSecurityScreenState extends State<VaultSecurityScreen> {
 
                     const SizedBox(height: 26),
 
-                    // ── 3. Folder Locks Section ──
+                    // ── 3. Calculator Disguise & Decoy Section ──
+                    _buildSectionHeader('CALCULATOR DISGUISE & DECOY VAULT', Icons.calculate_rounded, isDark),
+                    const SizedBox(height: 10),
+                    _buildCalculatorDisguiseCard(isDark: isDark, primaryColor: primaryColor),
+
+                    const SizedBox(height: 26),
+
+                    // ── 4. Folder Locks Section ──
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
@@ -772,6 +835,153 @@ class _VaultSecurityScreenState extends State<VaultSecurityScreen> {
                 onTap: _changeAppPin,
               ),
             ],
+          ],
+          const Divider(height: 1),
+          SwitchListTile(
+            title: const Text(
+              'Category Biometric Quick-Unlock',
+              style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14.5),
+            ),
+            subtitle: Text(
+              'Directly scan fingerprint or face to unlock protected categories & hidden folders',
+              style: TextStyle(
+                fontSize: 12,
+                color: isDark ? Colors.white54 : Colors.black54,
+              ),
+            ),
+            value: _isCategoryBiometricsEnabled,
+            onChanged: (val) async {
+              await _lockService.setCategoryBiometricsEnabled(val);
+              setState(() => _isCategoryBiometricsEnabled = val);
+              if (mounted) {
+                EnhancedDialog.showSuccessSnackbar(
+                  context,
+                  val ? 'Category biometric unlock enabled' : 'Category biometric unlock disabled',
+                );
+              }
+            },
+            activeThumbColor: const Color(0xFF06B6D4),
+            secondary: Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: (_isCategoryBiometricsEnabled ? const Color(0xFF06B6D4) : Colors.grey)
+                    .withValues(alpha: 0.15),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Icon(
+                Icons.fingerprint_rounded,
+                color: _isCategoryBiometricsEnabled ? const Color(0xFF06B6D4) : Colors.grey,
+                size: 22,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCalculatorDisguiseCard({required bool isDark, required Color primaryColor}) {
+    return Material(
+      color: isDark ? const Color(0xFF1E293B) : Colors.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: BorderSide(
+          color: isDark ? Colors.white.withValues(alpha: 0.08) : Colors.black.withValues(alpha: 0.05),
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          SwitchListTile(
+            title: const Text(
+              'Calculator Vault Disguise',
+              style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
+            ),
+            subtitle: Text(
+              'Replaces secret vault prompt with a realistic arithmetic calculator. Enter secret PIN + "=" to unlock.',
+              style: TextStyle(
+                fontSize: 12,
+                color: isDark ? Colors.white54 : Colors.black54,
+              ),
+            ),
+            value: _isCalculatorVaultEnabled,
+            onChanged: _toggleCalculatorVault,
+            activeThumbColor: const Color(0xFFF59E0B),
+            secondary: Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: (_isCalculatorVaultEnabled ? const Color(0xFFF59E0B) : Colors.grey)
+                    .withValues(alpha: 0.15),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Icon(
+                Icons.calculate_rounded,
+                color: _isCalculatorVaultEnabled ? const Color(0xFFF59E0B) : Colors.grey,
+                size: 22,
+              ),
+            ),
+          ),
+          if (_isCalculatorVaultEnabled) ...[
+            const Divider(height: 1),
+            ListTile(
+              leading: Container(
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                  color: Colors.amber.withValues(alpha: 0.15),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: const Icon(Icons.visibility_off_rounded, color: Colors.amber, size: 18),
+              ),
+              title: const Text(
+                'Decoy Duress PIN',
+                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+              ),
+              subtitle: Text(
+                _decoyPin != null
+                    ? 'Active (PIN configured). Opens fake empty vault.'
+                    : 'Not configured. Tap to create a fake vault PIN.',
+                style: TextStyle(fontSize: 11.5, color: isDark ? Colors.white54 : Colors.black54),
+              ),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (_decoyPin != null)
+                    IconButton(
+                      icon: const Icon(Icons.delete_outline_rounded, color: Colors.redAccent, size: 20),
+                      tooltip: 'Remove Decoy PIN',
+                      onPressed: _removeDecoyPin,
+                    ),
+                  TextButton(
+                    onPressed: _changeDecoyPin,
+                    child: Text(
+                      _decoyPin == null ? 'Set PIN' : 'Change',
+                      style: const TextStyle(color: Color(0xFFF59E0B), fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const Divider(height: 1),
+            ListTile(
+              leading: Container(
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                  color: Colors.teal.withValues(alpha: 0.15),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: const Icon(Icons.play_circle_fill_rounded, color: Colors.tealAccent, size: 18),
+              ),
+              title: const Text(
+                'Test Calculator Disguise',
+                style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500),
+              ),
+              subtitle: Text(
+                'Try entering calculations or your PIN + "="',
+                style: TextStyle(fontSize: 11.5, color: isDark ? Colors.white54 : Colors.black54),
+              ),
+              trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 14),
+              onTap: _previewCalculatorVault,
+            ),
           ],
         ],
       ),

@@ -72,11 +72,23 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen>
         }
       }
 
-      // Connect callbacks for notification controls
+      // Connect callbacks for notification controls with mounted guard
       if (_audioHandler is AudioPlayerHandler) {
         final handler = _audioHandler as AudioPlayerHandler;
-        handler.onSkipNext = _playNext;
-        handler.onSkipPrevious = _playPrevious;
+        handler.onSkipNext = () {
+          if (mounted) {
+            setState(() {
+              _currentIndex = handler.currentIndex;
+            });
+          }
+        };
+        handler.onSkipPrevious = () {
+          if (mounted) {
+            setState(() {
+              _currentIndex = handler.currentIndex;
+            });
+          }
+        };
       }
 
       _setupAudioPlayer();
@@ -209,25 +221,12 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen>
 
   Future<void> _playNext() async {
     if (widget.playlist.isEmpty || _audioHandler == null) return;
-
-    setState(() {
-      _currentIndex = (_currentIndex + 1) % widget.playlist.length;
-    });
-
-    await _audioHandler!.stop();
-    await _loadAndPlay();
+    await _audioHandler!.skipToNext();
   }
 
   Future<void> _playPrevious() async {
     if (widget.playlist.isEmpty || _audioHandler == null) return;
-
-    setState(() {
-      _currentIndex =
-          (_currentIndex - 1 + widget.playlist.length) % widget.playlist.length;
-    });
-
-    await _audioHandler!.stop();
-    await _loadAndPlay();
+    await _audioHandler!.skipToPrevious();
   }
 
   void _seekTo(double value) {
@@ -255,13 +254,6 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen>
         EnhancedDialog.showErrorSnackbar(context, 'Download failed: $e');
       }
     }
-  }
-
-  @override
-  void dispose() {
-    // Only dispose the rotation controller, not the audio handler
-    _rotationController.dispose();
-    super.dispose();
   }
 
   Widget _buildPlaceholder() {
@@ -567,5 +559,16 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen>
         ),
       ),
     );
+  }
+
+  @override
+  void dispose() {
+    _rotationController.dispose();
+    if (_audioHandler is AudioPlayerHandler) {
+      final handler = _audioHandler as AudioPlayerHandler;
+      handler.onSkipNext = null;
+      handler.onSkipPrevious = null;
+    }
+    super.dispose();
   }
 }

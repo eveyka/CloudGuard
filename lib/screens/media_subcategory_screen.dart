@@ -1,7 +1,9 @@
 
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_animate/flutter_animate.dart';
+import 'package:personalcloud/services/lock_service.dart';
 import 'package:personalcloud/models/category_model.dart';
 import 'package:personalcloud/models/file_model.dart';
 import 'package:personalcloud/services/auth_service.dart';
@@ -13,6 +15,7 @@ import 'package:personalcloud/widgets/enhanced_dialogs.dart';
 import 'package:personalcloud/widgets/skeleton_loader.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:personalcloud/utils/app_router.dart';
+import 'package:personalcloud/utils/format_helper.dart';
 
 /// A model representing a subcategory tile shown on the landing page.
 class _SubcategoryItem {
@@ -50,6 +53,11 @@ class _MediaSubcategoryScreenState extends State<MediaSubcategoryScreen> {
   final FirestoreService _firestoreService = FirestoreService();
   final AuthService _authService = AuthService();
   final CloudflareR2Service _r2Service = CloudflareR2Service();
+  final Map<String, Future<String>> _urlFutureCache = {};
+
+  Future<String> _getCachedUrl(String path) {
+    return _urlFutureCache.putIfAbsent(path, () => _r2Service.getPresignedUrl(path));
+  }
 
   /// Custom subcategory keys added by the user (stored in category.customSubcategories)
   List<String> _customSubcategories = [];
@@ -88,7 +96,7 @@ class _MediaSubcategoryScreenState extends State<MediaSubcategoryScreen> {
     return [
       _SubcategoryItem(
         key: 'normal',
-        title: 'Normal $catName',
+        title: catName,
         icon: isImage ? Icons.photo_library_rounded : Icons.folder_open_rounded,
         color: widget.category.color,
         isBuiltIn: true,
@@ -253,11 +261,36 @@ class _MediaSubcategoryScreenState extends State<MediaSubcategoryScreen> {
   }
 
   void _showPasswordDialog(CategoryModel category) async {
+    // 1. Direct Biometric Quick-Unlock for Category
+    final lockService = LockService();
+    if (lockService.isCategoryBiometricsEnabled) {
+      final canAuth = await lockService.canAuthenticateWithBiometrics();
+      if (canAuth) {
+        final success = await lockService.authenticateForCategory(
+          categoryTitle: category.title,
+        );
+        if (success) {
+          HapticFeedback.mediumImpact();
+          if (mounted) {
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => CategoryDetailScreen(category: category),
+              ),
+            );
+          }
+          return;
+        }
+      }
+    }
+
+    if (!mounted) return;
     final password = await EnhancedDialog.showPasswordDialog(
       context: context,
       title: category.title,
       subtitle: 'Enter PIN to unlock this category',
       showForgotPassword: true,
+      expectedPassword: category.password,
       onForgotPassword: () {
         Navigator.push(
           context,
@@ -269,7 +302,7 @@ class _MediaSubcategoryScreenState extends State<MediaSubcategoryScreen> {
     );
 
     if (password != null) {
-      if (password == category.password) {
+      if (password == category.password || password == '__BIOMETRIC_SUCCESS__') {
         if (mounted) {
           Navigator.push(
             context,
@@ -366,8 +399,20 @@ class _MediaSubcategoryScreenState extends State<MediaSubcategoryScreen> {
           // Filter to only files in this category (non-deleted, non-hidden)
           final categoryFiles = allFiles.where((f) {
             if (f.isDeleted || f.isHidden) return false;
-            return f.categoryId == widget.category.id ||
-                f.categoryId == _importantCategory?.id;
+            if (f.categoryId == widget.category.id ||
+                f.categoryId == _importantCategory?.id) {
+              return true;
+            }
+            final isCorrectType = isImage
+                ? f.type == FileType.image
+                : f.type == FileType.document;
+            if (isCorrectType &&
+                (f.categoryId == null ||
+                    f.categoryId!.isEmpty ||
+                    f.categoryId == widget.category.title.toLowerCase())) {
+              return true;
+            }
+            return false;
           }).toList();
 
           return CustomScrollView(
@@ -572,7 +617,7 @@ class _MediaSubcategoryScreenState extends State<MediaSubcategoryScreen> {
                           TextSpan(
                             children: [
                               TextSpan(
-                                text: '${files.length} file${files.length == 1 ? '' : 's'}',
+                                text: '${FormatHelper.formatCompact(files.length)} file${files.length == 1 ? '' : 's'}',
                                 style: TextStyle(
                                   color: primaryColor,
                                   fontWeight: FontWeight.w600,
@@ -614,6 +659,7 @@ class _MediaSubcategoryScreenState extends State<MediaSubcategoryScreen> {
     String key,
     List<FileModel> all,
   ) {
+    final isImage = widget.category.type == CategoryType.image;
     return all.where((f) {
       if (f.isDeleted || f.isHidden) return false;
 
@@ -622,8 +668,16 @@ class _MediaSubcategoryScreenState extends State<MediaSubcategoryScreen> {
         return f.categoryId == _importantCategory?.id ||
             (f.categoryId == widget.category.id && f.isImportant);
       } else if (key == 'normal') {
-        // All files in this exact category (starred files stay here too)
-        return f.categoryId == widget.category.id;
+        // All files in this exact category (starred files stay here too), plus unassigned files
+        if (f.categoryId == widget.category.id) return true;
+        final isCorrectType = isImage ? f.type == FileType.image : f.type == FileType.document;
+        if (isCorrectType &&
+            (f.categoryId == null ||
+                f.categoryId!.isEmpty ||
+                f.categoryId == widget.category.title.toLowerCase())) {
+          return true;
+        }
+        return false;
       } else if (key.startsWith('custom_')) {
         final customName = key.substring(7); // remove 'custom_'
         return f.categoryId == widget.category.id &&
@@ -692,7 +746,7 @@ class _MediaSubcategoryScreenState extends State<MediaSubcategoryScreen> {
                       ),
                       SizedBox(height: 2),
                       Text(
-                        '$fileCount ${isImage ? 'image' : 'file'}${fileCount == 1 ? '' : 's'}',
+                        '${FormatHelper.formatCompact(fileCount)} ${isImage ? 'image' : 'file'}${fileCount == 1 ? '' : 's'}',
                         style: TextStyle(
                           color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withOpacity(0.5),
                           fontSize: 12,
@@ -801,7 +855,7 @@ class _MediaSubcategoryScreenState extends State<MediaSubcategoryScreen> {
 
     if (file.path.isNotEmpty && !file.path.startsWith('http')) {
       return FutureBuilder<String>(
-        future: _r2Service.getPresignedUrl(file.path),
+        future: _getCachedUrl(file.path),
         builder: (ctx, snap) {
           if (snap.hasData && snap.data!.isNotEmpty) {
             return CachedNetworkImage(

@@ -113,7 +113,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
       await FirebaseFirestore.instance
           .collection('users')
           .doc(user.uid)
-          .set({'photoURL': result.downloadUrl}, SetOptions(merge: true));
+          .set({
+            'photoURL': result.downloadUrl,
+            'photoPath': result.objectName,
+          }, SetOptions(merge: true));
 
       if (mounted) {
         EnhancedDialog.showSuccessSnackbar(
@@ -141,7 +144,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Future<void> _calculateCacheSize() async {
     try {
       final tempDir = await getTemporaryDirectory();
-      double tempSize = _getDirectorySize(tempDir);
+      double tempSize = await _getDirectorySize(tempDir);
       if (mounted) {
         setState(() {
           _cacheSizeStr = '${tempSize.toStringAsFixed(1)} MB';
@@ -150,17 +153,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
     } catch (_) {}
   }
 
-  double _getDirectorySize(Directory directory) {
+  Future<double> _getDirectorySize(Directory directory) async {
     double totalSize = 0;
     try {
-      if (directory.existsSync()) {
-        directory
-            .listSync(recursive: true, followLinks: false)
-            .forEach((FileSystemEntity entity) {
+      if (await directory.exists()) {
+        await for (final FileSystemEntity entity
+            in directory.list(recursive: true, followLinks: false)) {
           if (entity is File) {
-            totalSize += entity.lengthSync();
+            try {
+              totalSize += await entity.length();
+            } catch (_) {}
           }
-        });
+        }
       }
     } catch (_) {}
     return totalSize / (1024 * 1024);
@@ -169,16 +173,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Future<void> _clearCache() async {
     try {
       final tempDir = await getTemporaryDirectory();
-      if (tempDir.existsSync()) {
-        tempDir.listSync().forEach((entity) {
+      if (await tempDir.exists()) {
+        await for (final entity in tempDir.list()) {
           try {
-            entity.deleteSync(recursive: true);
+            await entity.delete(recursive: true);
           } catch (_) {}
-        });
+        }
       }
       if (mounted) {
         EnhancedDialog.showSuccessSnackbar(context, 'Cache cleared successfully! 🧹');
-        _calculateCacheSize();
+        await _calculateCacheSize();
       }
     } catch (e) {
       if (mounted) {

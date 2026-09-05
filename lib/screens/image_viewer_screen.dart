@@ -71,31 +71,59 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
     _isImportant = _images[_currentIndex].isImportant;
     _pageController = PageController(initialPage: widget.initialIndex);
 
+    // Warm up cache synchronously from R2 memory cache
+    for (final img in _images) {
+      if (img.path.isNotEmpty) {
+        final syncUrl = _r2Service.getCachedUrlSync(img.path);
+        if (syncUrl != null && syncUrl.isNotEmpty) {
+          _urlCache[img.path] = syncUrl;
+        }
+      }
+    }
+
     // Pre-fetch URLs for current + adjacent images
     _prefetchUrls();
   }
 
   void _prefetchUrls() {
     if (_images.isEmpty) return;
-    // 1. Prefetch current image first
     if (_images[_currentIndex].path.isNotEmpty) {
-      _getCachedUrl(_images[_currentIndex].path);
+      _getCachedUrl(_images[_currentIndex].path, isCurrent: true);
     }
-    // 2. Prefetch adjacent next & previous images immediately
-    for (int offset = 1; offset < _images.length; offset++) {
-      final nextIdx = _currentIndex + offset;
+    _prefetchAdjacent(_currentIndex);
+  }
+
+  void _prefetchAdjacent(int index) {
+    for (int offset = 1; offset <= 3; offset++) {
+      final nextIdx = index + offset;
       if (nextIdx < _images.length && _images[nextIdx].path.isNotEmpty) {
-        _getCachedUrl(_images[nextIdx].path);
+        _getCachedUrl(_images[nextIdx].path, isCurrent: false);
       }
-      final prevIdx = _currentIndex - offset;
+      final prevIdx = index - offset;
       if (prevIdx >= 0 && _images[prevIdx].path.isNotEmpty) {
-        _getCachedUrl(_images[prevIdx].path);
+        _getCachedUrl(_images[prevIdx].path, isCurrent: false);
       }
     }
   }
 
-  Future<String> _getCachedUrl(String filePath) async {
-    if (_urlCache.containsKey(filePath)) return _urlCache[filePath]!;
+  Future<String> _getCachedUrl(String filePath, {bool isCurrent = false}) async {
+    if (_urlCache.containsKey(filePath)) {
+      final cached = _urlCache[filePath]!;
+      if (mounted && cached.isNotEmpty) {
+        precacheImage(CachedNetworkImageProvider(cached, cacheKey: filePath), context).catchError((_) {});
+      }
+      return cached;
+    }
+
+    final syncUrl = _r2Service.getCachedUrlSync(filePath);
+    if (syncUrl != null && syncUrl.isNotEmpty) {
+      _urlCache[filePath] = syncUrl;
+      if (mounted) {
+        precacheImage(CachedNetworkImageProvider(syncUrl, cacheKey: filePath), context).catchError((_) {});
+      }
+      return syncUrl;
+    }
+
     try {
       final url = await _r2Service.getPresignedUrl(filePath);
       _urlCache[filePath] = url;
@@ -103,7 +131,11 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
         if (url.isNotEmpty) {
           precacheImage(CachedNetworkImageProvider(url, cacheKey: filePath), context).catchError((_) {});
         }
-        setState(() {});
+        // Only trigger setState if this image is currently visible on screen
+        // to keep swiping transitions silky smooth without frame drops
+        if (isCurrent || (_currentIndex < _images.length && _images[_currentIndex].path == filePath)) {
+          setState(() {});
+        }
       }
       return url;
     } catch (e) {
@@ -184,45 +216,53 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
     final dateFormat = DateFormat('MMM dd, yyyy • hh:mm a');
 
     return DraggableScrollableSheet(
-      initialChildSize: 0.55,
-      minChildSize: 0.35,
+      initialChildSize: 0.65,
+      minChildSize: 0.4,
       maxChildSize: 0.92,
       builder: (ctx, scrollController) {
         return ClipRRect(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
           child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+            filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
             child: Container(
               decoration: BoxDecoration(
-                color: Colors.black.withOpacity(0.88),
+                color: const Color(0xFF141419).withValues(alpha: 0.95),
                 borderRadius: const BorderRadius.vertical(
-                  top: Radius.circular(24),
+                  top: Radius.circular(28),
                 ),
-                border: Border.all(color: Colors.white12),
+                border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
               ),
               child: Column(
                 children: [
                   // Handle
                   Container(
                     margin: const EdgeInsets.only(top: 12, bottom: 16),
-                    width: 36,
+                    width: 40,
                     height: 4,
                     decoration: BoxDecoration(
-                      color: Colors.white30,
+                      color: Colors.white.withValues(alpha: 0.25),
                       borderRadius: BorderRadius.circular(2),
                     ),
                   ),
+
                   // Header
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 20),
                     child: Row(
                       children: [
-                        const Icon(
-                          Icons.info_outline_rounded,
-                          color: Colors.white70,
-                          size: 20,
+                        Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: Colors.lightBlueAccent.withValues(alpha: 0.15),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: const Icon(
+                            Icons.info_outline_rounded,
+                            color: Colors.lightBlueAccent,
+                            size: 20,
+                          ),
                         ),
-                        const SizedBox(width: 10),
+                        const SizedBox(width: 12),
                         const Expanded(
                           child: Text(
                             'Image Details',
@@ -233,97 +273,202 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
                             ),
                           ),
                         ),
-                        // Download button
+                        // Close button
                         GestureDetector(
-                          onTap: () {
-                            Navigator.pop(ctx);
-                            _downloadImage(file);
-                          },
+                          onTap: () => Navigator.pop(ctx),
                           child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 8,
-                            ),
+                            padding: const EdgeInsets.all(6),
                             decoration: BoxDecoration(
-                              gradient: LinearGradient(
-                                colors: [
-                                  Theme.of(context).colorScheme.primary,
-                                  Theme.of(context).colorScheme.secondary,
-                                ],
-                              ),
-                              borderRadius: BorderRadius.circular(12),
+                              color: Colors.white.withValues(alpha: 0.08),
+                              shape: BoxShape.circle,
                             ),
-                            child: const Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  Icons.download_rounded,
-                                  color: Colors.white,
-                                  size: 16,
-                                ),
-                                SizedBox(width: 6),
-                                Text(
-                                  'Save',
-                                  style: TextStyle(
-                                    color: Colors.white,
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 13,
-                                  ),
-                                ),
-                              ],
+                            child: const Icon(
+                              Icons.close_rounded,
+                              color: Colors.white70,
+                              size: 18,
                             ),
                           ),
                         ),
                       ],
                     ),
                   ),
-                  const SizedBox(height: 16),
-                  const Divider(color: Colors.white12, height: 1),
-                  // Details list
+                  const SizedBox(height: 14),
+                  Divider(color: Colors.white.withValues(alpha: 0.08), height: 1),
+
+                  // Details Body
                   Expanded(
                     child: FutureBuilder<Map<String, String>>(
                       future: _getImageMetadata(file),
                       builder: (context, metaSnap) {
+                        final resolution = metaSnap.data?['resolution'] ?? '–';
+                        final dimensions = metaSnap.data?['dimensions'] ?? '–';
+
                         return ListView(
                           controller: scrollController,
-                          padding: EdgeInsets.all(20),
+                          padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
                           children: [
-                            _detailTile(
-                              Icons.image_outlined,
-                              'File Name',
-                              file.name,
+                            // ── 1. Tech Specs Grid (3 cards) ──
+                            Row(
+                              children: [
+                                _metricCard(
+                                  icon: Icons.aspect_ratio_rounded,
+                                  iconColor: Colors.lightBlueAccent,
+                                  label: 'DIMENSIONS',
+                                  value: dimensions,
+                                ),
+                                const SizedBox(width: 10),
+                                _metricCard(
+                                  icon: Icons.camera_alt_outlined,
+                                  iconColor: Colors.tealAccent,
+                                  label: 'RESOLUTION',
+                                  value: resolution,
+                                ),
+                                const SizedBox(width: 10),
+                                _metricCard(
+                                  icon: Icons.data_usage_rounded,
+                                  iconColor: Colors.purpleAccent,
+                                  label: 'FILE SIZE',
+                                  value: file.size,
+                                ),
+                              ],
                             ),
-                            _detailTile(
-                              Icons.storage_outlined,
-                              'File Size',
-                              file.size,
-                            ),
-                            if (metaSnap.hasData &&
-                                metaSnap.data!['resolution'] != null)
-                              _detailTile(
-                                Icons.photo_size_select_large_outlined,
-                                'Resolution',
-                                metaSnap.data!['resolution']!,
+
+                            const SizedBox(height: 18),
+
+                            // ── 2. Structured Properties Card ──
+                            Container(
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: 0.06),
+                                borderRadius: BorderRadius.circular(18),
+                                border: Border.all(
+                                  color: Colors.white.withValues(alpha: 0.08),
+                                ),
                               ),
-                            if (metaSnap.hasData &&
-                                metaSnap.data!['dimensions'] != null)
-                              _detailTile(
-                                Icons.aspect_ratio_outlined,
-                                'Dimensions',
-                                metaSnap.data!['dimensions']!,
+                              child: Column(
+                                children: [
+                                  // File Name
+                                  _groupedDetailRow(
+                                    icon: Icons.insert_drive_file_outlined,
+                                    iconColor: Colors.blueAccent,
+                                    label: 'File Name',
+                                    value: file.name,
+                                  ),
+                                  Divider(
+                                    height: 1,
+                                    color: Colors.white.withValues(alpha: 0.06),
+                                    indent: 54,
+                                    endIndent: 16,
+                                  ),
+                                  // Added Date
+                                  _groupedDetailRow(
+                                    icon: Icons.calendar_today_rounded,
+                                    iconColor: Colors.indigoAccent,
+                                    label: 'Added On',
+                                    value: dateFormat.format(file.dateAdded),
+                                  ),
+                                  Divider(
+                                    height: 1,
+                                    color: Colors.white.withValues(alpha: 0.06),
+                                    indent: 54,
+                                    endIndent: 16,
+                                  ),
+                                  // Vault / Starred Status
+                                  _groupedDetailRow(
+                                    icon: file.isImportant
+                                        ? Icons.star_rounded
+                                        : Icons.star_border_rounded,
+                                    iconColor: file.isImportant
+                                        ? Colors.amber
+                                        : Colors.white60,
+                                    label: 'Vault Status',
+                                    value: file.isImportant
+                                        ? 'Important File'
+                                        : 'Normal File',
+                                    trailingWidget: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 4,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: file.isImportant
+                                            ? Colors.amber.withValues(alpha: 0.18)
+                                            : Colors.white.withValues(alpha: 0.08),
+                                        borderRadius: BorderRadius.circular(20),
+                                        border: Border.all(
+                                          color: file.isImportant
+                                              ? Colors.amber.withValues(alpha: 0.5)
+                                              : Colors.white12,
+                                        ),
+                                      ),
+                                      child: Text(
+                                        file.isImportant ? 'Starred ⭐' : 'Standard',
+                                        style: TextStyle(
+                                          color: file.isImportant
+                                              ? Colors.amber
+                                              : Colors.white60,
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
-                            _detailTile(
-                              Icons.calendar_today_outlined,
-                              'Added On',
-                              dateFormat.format(file.dateAdded),
                             ),
-                            _detailTile(
-                              file.isImportant ? Icons.star : Icons.star_border,
-                              'Important',
-                              file.isImportant ? 'Yes' : 'No',
-                              valueColor: file.isImportant
-                                  ? Colors.amber
-                                  : Colors.white60,
+
+                            const SizedBox(height: 24),
+
+                            // ── 3. Bottom Save Action Button ──
+                            Material(
+                              color: Colors.transparent,
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(16),
+                                onTap: () {
+                                  Navigator.pop(ctx);
+                                  _downloadImage(file);
+                                },
+                                child: Ink(
+                                  height: 48,
+                                  decoration: BoxDecoration(
+                                    gradient: LinearGradient(
+                                      colors: [
+                                        Theme.of(context).colorScheme.primary,
+                                        Theme.of(context).colorScheme.secondary,
+                                      ],
+                                    ),
+                                    borderRadius: BorderRadius.circular(16),
+                                    boxShadow: [
+                                      BoxShadow(
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .primary
+                                            .withValues(alpha: 0.35),
+                                        blurRadius: 14,
+                                        offset: const Offset(0, 4),
+                                      ),
+                                    ],
+                                  ),
+                                  child: const Row(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      Icon(
+                                        Icons.download_rounded,
+                                        color: Colors.white,
+                                        size: 20,
+                                      ),
+                                      SizedBox(width: 8),
+                                      Text(
+                                        'Save to Gallery',
+                                        style: TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
                             ),
                           ],
                         );
@@ -339,24 +484,77 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
     );
   }
 
-  Widget _detailTile(
-    IconData icon,
-    String label,
-    String value, {
-    Color? valueColor,
+  Widget _metricCard({
+    required IconData icon,
+    required Color iconColor,
+    required String label,
+    required String value,
+  }) {
+    return Expanded(
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.06),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(icon, size: 14, color: iconColor),
+                const SizedBox(width: 5),
+                Expanded(
+                  child: Text(
+                    label,
+                    style: const TextStyle(
+                      color: Colors.white54,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.5,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              value,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 13,
+                fontWeight: FontWeight.bold,
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _groupedDetailRow({
+    required IconData icon,
+    required Color iconColor,
+    required String label,
+    required String value,
+    Widget? trailingWidget,
   }) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
             padding: const EdgeInsets.all(8),
             decoration: BoxDecoration(
-              color: Colors.white10,
+              color: iconColor.withValues(alpha: 0.15),
               borderRadius: BorderRadius.circular(10),
             ),
-            child: Icon(icon, size: 18, color: Colors.lightBlueAccent),
+            child: Icon(icon, size: 18, color: iconColor),
           ),
           const SizedBox(width: 14),
           Expanded(
@@ -365,13 +563,17 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
               children: [
                 Text(
                   label,
-                  style: const TextStyle(color: Colors.white54, fontSize: 11),
+                  style: const TextStyle(
+                    color: Colors.white54,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w500,
+                  ),
                 ),
                 const SizedBox(height: 3),
                 Text(
                   value,
-                  style: TextStyle(
-                    color: valueColor ?? Colors.white,
+                  style: const TextStyle(
+                    color: Colors.white,
                     fontSize: 14,
                     fontWeight: FontWeight.w600,
                   ),
@@ -381,6 +583,7 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
               ],
             ),
           ),
+          if (trailingWidget != null) trailingWidget,
         ],
       ),
     );
@@ -418,8 +621,8 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
               },
             ),
           );
-      return completer.future.timeout(
-        Duration(seconds: 5),
+      return await completer.future.timeout(
+        const Duration(seconds: 5),
         onTimeout: () => metadata,
       );
     } catch (_) {
@@ -611,11 +814,8 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
         children: [
           // ── Image viewer ──
           GestureDetector(
+            behavior: HitTestBehavior.translucent,
             onTap: _toggleUI,
-            onVerticalDragEnd: (d) {
-              if ((d.primaryVelocity ?? 0) > 600) Navigator.pop(context);
-              if ((d.primaryVelocity ?? 0) < -600) _showImageDetails();
-            },
             child: Container(
               color: Colors.black,
               width: double.infinity,
@@ -623,13 +823,16 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
               child: hasMultiple
                   ? PhotoViewGallery.builder(
                       pageController: _pageController,
-                      onPageChanged: (i) => setState(() {
-                        _currentIndex = i;
-                        _isImportant = _images[i].isImportant;
-                      }),
+                      onPageChanged: (i) {
+                        setState(() {
+                          _currentIndex = i;
+                          _isImportant = _images[i].isImportant;
+                        });
+                        _prefetchAdjacent(i);
+                      },
                       itemCount: _images.length,
                       scrollPhysics: const BouncingScrollPhysics(
-                        parent: AlwaysScrollableScrollPhysics(),
+                        parent: PageScrollPhysics(),
                       ),
                       backgroundDecoration: const BoxDecoration(
                         color: Colors.black,
@@ -644,14 +847,17 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
                             minScale: PhotoViewComputedScale.contained,
                             maxScale: PhotoViewComputedScale.covered * 4.1,
                             heroAttributes: PhotoViewHeroAttributes(tag: 'img_${file.id}'),
+                            onTapUp: (context, details, controllerValue) => _toggleUI(),
                           );
                         }
 
                         final String? cachedUrl = _urlCache[file.path] ??
+                            _r2Service.getCachedUrlSync(file.path) ??
                             ((file.path.isEmpty && file.downloadUrl != null && file.downloadUrl!.isNotEmpty)
                                 ? file.downloadUrl
                                 : null);
                         if (cachedUrl != null && cachedUrl.isNotEmpty) {
+                          _urlCache[file.path] = cachedUrl;
                           return PhotoViewGalleryPageOptions(
                             imageProvider: CachedNetworkImageProvider(
                               cachedUrl,
@@ -661,6 +867,7 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
                             minScale: PhotoViewComputedScale.contained,
                             maxScale: PhotoViewComputedScale.covered * 4.1,
                             heroAttributes: PhotoViewHeroAttributes(tag: 'img_${file.id}'),
+                            onTapUp: (context, details, controllerValue) => _toggleUI(),
                             errorBuilder: (context, error, stackTrace) => Center(
                               child: Icon(
                                 Icons.broken_image_outlined,
@@ -676,17 +883,21 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
                           initialScale: PhotoViewComputedScale.contained,
                           minScale: PhotoViewComputedScale.contained,
                           maxScale: PhotoViewComputedScale.covered * 4.1,
+                          onTapUp: (context, details, controllerValue) => _toggleUI(),
                         );
                       },
                     )
                   : (_currentFile.localFile != null ||
                           (_urlCache[_currentFile.path] != null &&
-                              _urlCache[_currentFile.path]!.isNotEmpty))
+                              _urlCache[_currentFile.path]!.isNotEmpty) ||
+                          (_r2Service.getCachedUrlSync(_currentFile.path) != null &&
+                              _r2Service.getCachedUrlSync(_currentFile.path)!.isNotEmpty))
                       ? PhotoView(
                           imageProvider: _currentFile.localFile != null
                               ? FileImage(_currentFile.localFile!)
                               : CachedNetworkImageProvider(
-                                  _urlCache[_currentFile.path]!,
+                                  _urlCache[_currentFile.path] ??
+                                      _r2Service.getCachedUrlSync(_currentFile.path)!,
                                   cacheKey: _currentFile.path,
                                 ),
                           initialScale: PhotoViewComputedScale.contained,
@@ -695,11 +906,13 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
                           gaplessPlayback: true,
                           heroAttributes:
                               PhotoViewHeroAttributes(tag: 'img_${_currentFile.id}'),
+                          onTapUp: (context, details, controllerValue) => _toggleUI(),
                         )
                       : PhotoView.customChild(
                           initialScale: PhotoViewComputedScale.contained,
                           minScale: PhotoViewComputedScale.contained,
                           maxScale: PhotoViewComputedScale.covered * 4.1,
+                          onTapUp: (context, details, controllerValue) => _toggleUI(),
                           child: _buildImageViewerWidget(_currentFile),
                         ),
             ),
@@ -737,17 +950,7 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
                 opacity: _showUI ? 1.0 : 0.0,
                 child: IgnorePointer(
                   ignoring: !_showUI,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (hasMultiple)
-                        Padding(
-                          padding: EdgeInsets.symmetric(vertical: 8),
-                          child: _buildPageDots(),
-                        ),
-                      _buildBottomBar(),
-                    ],
-                  ),
+                  child: _buildBottomBar(),
                 ),
               ),
             ),
@@ -761,9 +964,9 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
   Widget _buildTopBar(bool hasMultiple) {
     return Container(
       padding: EdgeInsets.fromLTRB(
-        8,
-        MediaQuery.of(context).padding.top + 4,
-        8,
+        12,
+        MediaQuery.of(context).padding.top + 6,
+        12,
         16,
       ),
       decoration: BoxDecoration(
@@ -771,7 +974,7 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: [
-            Colors.black.withValues(alpha: 0.78),
+            Colors.black.withOpacity(0.8),
             Colors.transparent,
           ],
         ),
@@ -784,9 +987,9 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
             child: Container(
               padding: const EdgeInsets.all(9),
               decoration: BoxDecoration(
-                color: Colors.black.withValues(alpha: 0.55),
+                color: Colors.black.withOpacity(0.55),
                 shape: BoxShape.circle,
-                border: Border.all(color: Colors.white.withValues(alpha: 0.2)),
+                border: Border.all(color: Colors.white.withOpacity(0.2)),
               ),
               child: const Icon(
                 Icons.arrow_back_ios_new_rounded,
@@ -795,49 +998,34 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
               ),
             ),
           ),
-          const SizedBox(width: 10),
-          // Title
+          const SizedBox(width: 12),
+          // Clean title without awkward counter
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  _currentFile.name,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w600,
-                    fontSize: 15,
-                    shadows: [
-                      Shadow(color: Colors.black87, blurRadius: 6),
-                    ],
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                if (hasMultiple)
-                  Text(
-                    '${_currentIndex + 1} / ${_images.length}',
-                    style: const TextStyle(
-                      color: Colors.white70,
-                      fontSize: 12,
-                      shadows: [
-                        Shadow(color: Colors.black87, blurRadius: 4),
-                      ],
-                    ),
-                  ),
-              ],
+            child: Text(
+              _currentFile.name,
+              style: const TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.w600,
+                fontSize: 16,
+                letterSpacing: 0.2,
+                shadows: [
+                  Shadow(color: Colors.black87, blurRadius: 8),
+                ],
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
             ),
           ),
-          // More button
+          const SizedBox(width: 8),
+          // More options button
           GestureDetector(
             onTap: _showOptionsMenu,
             child: Container(
               padding: const EdgeInsets.all(9),
               decoration: BoxDecoration(
-                color: Colors.black.withValues(alpha: 0.55),
+                color: Colors.black.withOpacity(0.55),
                 shape: BoxShape.circle,
-                border: Border.all(color: Colors.white.withValues(alpha: 0.2)),
+                border: Border.all(color: Colors.white.withOpacity(0.2)),
               ),
               child: const Icon(
                 Icons.more_vert_rounded,
@@ -851,82 +1039,292 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
     );
   }
 
+  // ─── More Options Sheet (Grouped Modern Structure) ───
   void _showOptionsMenu() {
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
+      isScrollControlled: true,
       builder: (_) => ClipRRect(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
         child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+          filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
           child: Container(
-            padding: EdgeInsets.fromLTRB(20, 16, 20, 32),
+            padding: EdgeInsets.fromLTRB(
+              20,
+              12,
+              20,
+              MediaQuery.of(context).padding.bottom + 20,
+            ),
             decoration: BoxDecoration(
-              color: Colors.black.withOpacity(0.88),
+              color: const Color(0xFF141419).withValues(alpha: 0.95),
               borderRadius: const BorderRadius.vertical(
-                top: Radius.circular(24),
+                top: Radius.circular(28),
               ),
-              border: Border.all(color: Colors.white12),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
             ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Container(
-                  width: 36,
-                  height: 4,
-                  margin: const EdgeInsets.only(bottom: 20),
-                  decoration: BoxDecoration(
-                    color: Colors.white30,
-                    borderRadius: BorderRadius.circular(2),
+                // Pull handle
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    margin: const EdgeInsets.only(bottom: 20),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.25),
+                      borderRadius: BorderRadius.circular(2),
+                    ),
                   ),
                 ),
-                _optionTile(
-                  Icons.info_outline_rounded,
-                  'Image Details',
-                  Colors.lightBlueAccent,
-                  () {
-                    Navigator.pop(context);
-                    _showImageDetails();
-                  },
-                ),
-                const SizedBox(height: 16),
-                // Divider with label
-                Row(
-                  children: [
-                    const Expanded(child: Divider(color: Colors.white12)),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      child: Text(
-                        'Danger Zone',
-                        style: TextStyle(
-                          color: Colors.red.shade300,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                          letterSpacing: 1,
+
+                // Group 1: General Actions Card
+                Container(
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.06),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+                  ),
+                  child: Material(
+                    color: Colors.transparent,
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(16),
+                      onTap: () {
+                        Navigator.pop(context);
+                        _showImageDetails();
+                      },
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 14,
+                        ),
+                        child: Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(10),
+                              decoration: BoxDecoration(
+                                color: Colors.lightBlueAccent.withValues(alpha: 0.15),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: const Icon(
+                                Icons.info_outline_rounded,
+                                color: Colors.lightBlueAccent,
+                                size: 20,
+                              ),
+                            ),
+                            const SizedBox(width: 14),
+                            const Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Image Details',
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.w600,
+                                      fontSize: 15,
+                                    ),
+                                  ),
+                                  SizedBox(height: 2),
+                                  Text(
+                                    'View resolution, dimensions & specs',
+                                    style: TextStyle(
+                                      color: Colors.white54,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Icon(
+                              Icons.arrow_forward_ios_rounded,
+                              color: Colors.white.withValues(alpha: 0.3),
+                              size: 14,
+                            ),
+                          ],
                         ),
                       ),
                     ),
-                    const Expanded(child: Divider(color: Colors.white12)),
-                  ],
+                  ),
                 ),
-                const SizedBox(height: 12),
-                _optionTile(
-                  Icons.edit_rounded,
-                  'Rename File',
-                  Colors.orangeAccent,
-                  () {
-                    Navigator.pop(context);
-                    _showRenameDialog(context, _currentFile);
-                  },
+
+                const SizedBox(height: 20),
+
+                // Danger Zone Section Header
+                Padding(
+                  padding: const EdgeInsets.only(left: 4, bottom: 8),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.shield_outlined,
+                        size: 14,
+                        color: Colors.redAccent.shade100,
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        'DANGER ZONE',
+                        style: TextStyle(
+                          color: Colors.redAccent.shade100,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 1.2,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-                _optionTile(
-                  Icons.delete_rounded,
-                  'Delete File',
-                  Colors.redAccent,
-                  () {
-                    Navigator.pop(context);
-                    _confirmDelete(context, _currentFile);
-                  },
+
+                // Group 2: Danger Zone Grouped Card
+                Container(
+                  decoration: BoxDecoration(
+                    color: Colors.red.withValues(alpha: 0.06),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: Colors.red.withValues(alpha: 0.2)),
+                  ),
+                  child: Column(
+                    children: [
+                      // Rename File
+                      Material(
+                        color: Colors.transparent,
+                        child: InkWell(
+                          borderRadius: const BorderRadius.vertical(
+                            top: Radius.circular(16),
+                          ),
+                          onTap: () {
+                            Navigator.pop(context);
+                            _showRenameDialog(context, _currentFile);
+                          },
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 13,
+                            ),
+                            child: Row(
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.all(10),
+                                  decoration: BoxDecoration(
+                                    color: Colors.orangeAccent.withValues(alpha: 0.18),
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: const Icon(
+                                    Icons.edit_rounded,
+                                    color: Colors.orangeAccent,
+                                    size: 20,
+                                  ),
+                                ),
+                                const SizedBox(width: 14),
+                                const Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        'Rename File',
+                                        style: TextStyle(
+                                          color: Colors.white,
+                                          fontWeight: FontWeight.w600,
+                                          fontSize: 15,
+                                        ),
+                                      ),
+                                      SizedBox(height: 2),
+                                      Text(
+                                        'Change file display name',
+                                        style: TextStyle(
+                                          color: Colors.white54,
+                                          fontSize: 12,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                Icon(
+                                  Icons.arrow_forward_ios_rounded,
+                                  color: Colors.white.withValues(alpha: 0.3),
+                                  size: 14,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+
+                      Divider(
+                        height: 1,
+                        color: Colors.white.withValues(alpha: 0.08),
+                        indent: 60,
+                        endIndent: 16,
+                      ),
+
+                      // Delete File
+                      Material(
+                        color: Colors.transparent,
+                        child: InkWell(
+                          borderRadius: const BorderRadius.vertical(
+                            bottom: Radius.circular(16),
+                          ),
+                          onTap: () {
+                            Navigator.pop(context);
+                            _confirmDelete(context, _currentFile);
+                          },
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 13,
+                            ),
+                            child: Row(
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.all(10),
+                                  decoration: BoxDecoration(
+                                    color: Colors.redAccent.withValues(alpha: 0.18),
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: const Icon(
+                                    Icons.delete_outline_rounded,
+                                    color: Colors.redAccent,
+                                    size: 20,
+                                  ),
+                                ),
+                                const SizedBox(width: 14),
+                                const Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        'Delete File',
+                                        style: TextStyle(
+                                          color: Colors.redAccent,
+                                          fontWeight: FontWeight.w600,
+                                          fontSize: 15,
+                                        ),
+                                      ),
+                                      SizedBox(height: 2),
+                                      Text(
+                                        'Move to Trash vault',
+                                        style: TextStyle(
+                                          color: Colors.white54,
+                                          fontSize: 12,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                Icon(
+                                  Icons.arrow_forward_ios_rounded,
+                                  color: Colors.redAccent.withValues(alpha: 0.4),
+                                  size: 14,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),
@@ -936,248 +1334,181 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
     );
   }
 
-  Widget _optionTile(
-    IconData icon,
-    String label,
-    Color color,
-    VoidCallback onTap,
-  ) {
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
-      leading: Container(
-        padding: const EdgeInsets.all(8),
-        decoration: BoxDecoration(
-          color: color.withOpacity(0.15),
-          borderRadius: BorderRadius.circular(10),
-        ),
-        child: Icon(icon, color: color, size: 20),
-      ),
-      title: Text(
-        label,
-        style: const TextStyle(
-          color: Colors.white,
-          fontWeight: FontWeight.w500,
-          fontSize: 15,
-        ),
-      ),
-      trailing: const Icon(
-        Icons.arrow_forward_ios_rounded,
-        color: Colors.white30,
-        size: 14,
-      ),
-      onTap: onTap,
-    );
-  }
-
-  // ─── Bottom action bar content ───
+  // ─── Floating Glassmorphic Bottom Control Dock ───
   Widget _buildBottomBar() {
     final isDownloading = _downloadingFileIds.contains(_currentFile.id);
     final progress = _downloadProgressMap[_currentFile.id];
 
-    return ClipRect(
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-        child: Container(
-          padding: EdgeInsets.fromLTRB(
-            24,
-            16,
-            24,
-            MediaQuery.of(context).padding.bottom + 16,
-          ),
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.bottomCenter,
-              end: Alignment.topCenter,
-              colors: [
-                Colors.black.withValues(alpha: 0.85),
-                Colors.black.withValues(alpha: 0.4),
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        16,
+        0,
+        16,
+        MediaQuery.of(context).padding.bottom + 12,
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(26),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+            decoration: BoxDecoration(
+              color: const Color(0xFF16161D).withValues(alpha: 0.85),
+              borderRadius: BorderRadius.circular(26),
+              border: Border.all(
+                color: Colors.white.withValues(alpha: 0.14),
+                width: 1,
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.45),
+                  blurRadius: 20,
+                  offset: const Offset(0, 8),
+                ),
               ],
             ),
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-            children: [
-              _bottomAction(
-                Icons.download_rounded,
-                isDownloading
-                    ? (progress != null ? '${(progress * 100).toInt()}%' : 'Saving…')
-                    : 'Save',
-                isDownloading ? () {} : () => _downloadImage(_currentFile),
-                isLoading: isDownloading,
-                progress: progress,
-              ),
-              _bottomAction(
-                Icons.info_outline_rounded,
-                'Details',
-                _showImageDetails,
-              ),
-              // ── Star / Favourite button ──
-              GestureDetector(
-                onTap: _toggleImportant,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    AnimatedContainer(
-                      duration: const Duration(milliseconds: 250),
-                      curve: Curves.easeOut,
-                      padding: const EdgeInsets.all(13),
-                      decoration: BoxDecoration(
-                        color: _isImportant
-                            ? Colors.amber.withValues(alpha: 0.22)
-                            : Colors.white.withValues(alpha: 0.12),
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: _isImportant
-                              ? Colors.amber.withValues(alpha: 0.6)
-                              : Colors.white.withValues(alpha: 0.25),
-                        ),
-                        boxShadow: _isImportant
-                            ? [
-                                BoxShadow(
-                                  color: Colors.amber.withValues(alpha: 0.35),
-                                  blurRadius: 12,
-                                  spreadRadius: 1,
-                                ),
-                              ]
-                            : null,
-                      ),
-                      child: Icon(
-                        _isImportant
-                            ? Icons.star_rounded
-                            : Icons.star_border_rounded,
-                        color: _isImportant ? Colors.amber : Colors.white,
-                        size: 22,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      _isImportant ? 'Starred' : 'Star',
-                      style: TextStyle(
-                        color: _isImportant ? Colors.amber : Colors.white70,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ],
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+              children: [
+                // 1. Save / Download Action
+                _bottomAction(
+                  icon: Icons.download_rounded,
+                  label: isDownloading
+                      ? (progress != null
+                          ? '${(progress * 100).toInt()}%'
+                          : 'Saving…')
+                      : 'Save',
+                  onTap: isDownloading
+                      ? () {}
+                      : () => _downloadImage(_currentFile),
+                  isLoading: isDownloading,
+                  progress: progress,
+                  accentColor: Theme.of(context).colorScheme.primary,
                 ),
-              ),
-              _bottomAction(Icons.tune_rounded, 'More', _showOptionsMenu),
-            ],
+                // 2. Details Action
+                _bottomAction(
+                  icon: Icons.info_outline_rounded,
+                  label: 'Details',
+                  onTap: _showImageDetails,
+                  accentColor: Colors.lightBlueAccent,
+                ),
+                // 3. Star / Favourite Action
+                _bottomAction(
+                  icon: _isImportant
+                      ? Icons.star_rounded
+                      : Icons.star_border_rounded,
+                  label: _isImportant ? 'Starred' : 'Star',
+                  onTap: _toggleImportant,
+                  isActive: _isImportant,
+                  accentColor: Colors.amber,
+                ),
+                // 4. More Options Action
+                _bottomAction(
+                  icon: Icons.tune_rounded,
+                  label: 'More',
+                  onTap: _showOptionsMenu,
+                  accentColor: Colors.white,
+                ),
+              ],
+            ),
           ),
         ),
       ),
     );
   }
 
-  Widget _bottomAction(
-    IconData icon,
-    String label,
-    VoidCallback onTap, {
+  Widget _bottomAction({
+    required IconData icon,
+    required String label,
+    required VoidCallback onTap,
     bool isLoading = false,
+    bool isActive = false,
     double? progress,
+    Color accentColor = Colors.white,
   }) {
-    final primaryColor = Theme.of(context).colorScheme.primary;
-    return GestureDetector(
-      onTap: onTap,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          AnimatedContainer(
-            duration: const Duration(milliseconds: 250),
-            curve: Curves.easeOut,
-            padding: const EdgeInsets.all(13),
-            decoration: BoxDecoration(
-              color: isLoading
-                  ? primaryColor.withValues(alpha: 0.22)
-                  : Colors.white.withValues(alpha: 0.12),
-              shape: BoxShape.circle,
-              border: Border.all(
-                color: isLoading
-                    ? primaryColor.withValues(alpha: 0.7)
-                    : Colors.white.withValues(alpha: 0.25),
-              ),
-              boxShadow: isLoading
-                  ? [
-                      BoxShadow(
-                        color: primaryColor.withValues(alpha: 0.35),
-                        blurRadius: 12,
-                        spreadRadius: 1,
-                      ),
-                    ]
-                  : null,
-            ),
-            child: isLoading
-                ? SizedBox(
-                    width: 22,
-                    height: 22,
-                    child: CircularProgressIndicator(
-                      value: progress,
-                      strokeWidth: 2.4,
-                      valueColor: AlwaysStoppedAnimation<Color>(primaryColor),
-                      backgroundColor: Colors.white24,
+    return Expanded(
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: onTap,
+          splashColor: accentColor.withValues(alpha: 0.18),
+          highlightColor: accentColor.withValues(alpha: 0.08),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 250),
+                  curve: Curves.easeOut,
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: isActive
+                        ? accentColor.withValues(alpha: 0.2)
+                        : (isLoading
+                            ? accentColor.withValues(alpha: 0.16)
+                            : Colors.white.withValues(alpha: 0.08)),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: isActive
+                          ? accentColor.withValues(alpha: 0.7)
+                          : (isLoading
+                              ? accentColor.withValues(alpha: 0.6)
+                              : Colors.white.withValues(alpha: 0.12)),
+                      width: isActive ? 1.4 : 1,
                     ),
-                  )
-                : Icon(icon, color: Colors.white, size: 22),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            label,
-            style: TextStyle(
-              color: isLoading ? primaryColor : Colors.white70,
-              fontSize: 11,
-              fontWeight: isLoading ? FontWeight.bold : FontWeight.w500,
+                    boxShadow: isActive
+                        ? [
+                            BoxShadow(
+                              color: accentColor.withValues(alpha: 0.35),
+                              blurRadius: 10,
+                              spreadRadius: 1,
+                            ),
+                          ]
+                        : null,
+                  ),
+                  child: Center(
+                    child: isLoading
+                        ? SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(
+                              value: progress,
+                              strokeWidth: 2.2,
+                              valueColor:
+                                  AlwaysStoppedAnimation<Color>(accentColor),
+                              backgroundColor: Colors.white24,
+                            ),
+                          )
+                        : Icon(
+                            icon,
+                            color: isActive ? accentColor : Colors.white,
+                            size: 22,
+                          ),
+                  ),
+                ),
+                const SizedBox(height: 5),
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: isActive
+                        ? accentColor
+                        : (isLoading
+                            ? accentColor
+                            : Colors.white.withValues(alpha: 0.85)),
+                    fontSize: 11,
+                    fontWeight:
+                        isActive || isLoading ? FontWeight.w700 : FontWeight.w500,
+                  ),
+                ),
+              ],
             ),
           ),
-        ],
-      ),
-    );
-  }
-
-  // ─── Page dots ───
-  Widget _buildPageDots() {
-    final count = _images.length;
-    if (count <= 1 || count > 20) return SizedBox.shrink();
-    return Container(
-      padding: EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.45),
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: List.generate(count, (i) {
-          final active = i == _currentIndex;
-          return GestureDetector(
-            onTap: () {
-              _pageController.animateToPage(
-                i,
-                duration: const Duration(milliseconds: 260),
-                curve: Curves.easeOutCubic,
-              );
-            },
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 250),
-              curve: Curves.easeOutCubic,
-              margin: const EdgeInsets.symmetric(horizontal: 3),
-              width: active ? 20 : 6,
-              height: 6,
-              decoration: BoxDecoration(
-                color: active
-                    ? Theme.of(context).colorScheme.primary
-                    : Colors.white.withValues(alpha: 0.35),
-                borderRadius: BorderRadius.circular(3),
-                boxShadow: active
-                    ? [
-                        BoxShadow(
-                          color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.6),
-                          blurRadius: 6,
-                        ),
-                      ]
-                    : null,
-              ),
-            ),
-          );
-        }),
+        ),
       ),
     );
   }

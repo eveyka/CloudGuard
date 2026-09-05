@@ -1,5 +1,4 @@
 import 'dart:io';
-import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
 import 'package:minio/minio.dart';
 import 'package:path/path.dart' as path;
@@ -18,6 +17,10 @@ class R2UploadResult {
 class CloudflareR2Service {
   static Minio? _minio;
   static String? _bucketName;
+  static final Map<String, String> _urlCache = {};
+  static final Map<String, DateTime> _urlCacheTimestamps = {};
+  static final Map<String, Future<String>> _inFlightRequests = {};
+  static const Duration _cacheTtl = Duration(days: 6);
 
   CloudflareR2Service();
 
@@ -105,7 +108,7 @@ class CloudflareR2Service {
         endpoint.isEmpty ||
         _bucketName == null ||
         _bucketName!.isEmpty) {
-      throw Exception('Cloudflare R2 is not configured by the administrator.');
+      throw Exception('Cloud storage is not configured by the administrator.');
     }
 
     // Minio's endPoint must be a plain hostname — strip scheme and trailing slashes
@@ -198,25 +201,80 @@ class CloudflareR2Service {
       expires: 60 * 60 * 24 * 7,
     ); // 7 days
 
+    _urlCache[objectName] = url;
+    _urlCacheTimestamps[objectName] = DateTime.now();
     return R2UploadResult(downloadUrl: url, objectName: objectName);
   }
 
-  Future<String> getPresignedUrl(String objectName) async {
+  /// Returns a cached presigned URL immediately if available and valid, without async delay.
+  String? getCachedUrlSync(String objectName) {
+    if (objectName.isEmpty) return null;
+    final now = DateTime.now();
+    if (_urlCache.containsKey(objectName)) {
+      final timestamp = _urlCacheTimestamps[objectName];
+      if (timestamp != null && now.difference(timestamp) < _cacheTtl) {
+        return _urlCache[objectName];
+      }
+    }
+    return null;
+  }
+
+  Future<String> getPresignedUrl(String objectName, {bool forceRefresh = false}) async {
+    final now = DateTime.now();
+    if (!forceRefresh && _urlCache.containsKey(objectName)) {
+      final timestamp = _urlCacheTimestamps[objectName];
+      if (timestamp != null && now.difference(timestamp) < _cacheTtl) {
+        return _urlCache[objectName]!;
+      }
+    }
+
+    // Reuse pending in-flight future to avoid duplicate concurrent calls
+    if (!forceRefresh && _inFlightRequests.containsKey(objectName)) {
+      return _inFlightRequests[objectName]!;
+    }
+
+    final future = _generateAndCachePresignedUrl(objectName);
+    _inFlightRequests[objectName] = future;
+    try {
+      final result = await future;
+      return result;
+    } finally {
+      _inFlightRequests.remove(objectName);
+    }
+  }
+
+  Future<String> _generateAndCachePresignedUrl(String objectName) async {
     try {
       await _ensureInitialized();
-      return await _minio!.presignedGetObject(
+      final url = await _minio!.presignedGetObject(
         _bucketName!,
         objectName,
         expires: 60 * 60 * 24 * 7, // 7 days
       );
+      _urlCache[objectName] = url;
+      _urlCacheTimestamps[objectName] = DateTime.now();
+      return url;
     } catch (e) {
-      debugPrint('Error generating presigned URL: $e');
+      debugPrint('Error generating presigned URL for $objectName: $e');
       rethrow;
+    }
+  }
+
+  void clearUrlCache([String? objectName]) {
+    if (objectName != null) {
+      _urlCache.remove(objectName);
+      _urlCacheTimestamps.remove(objectName);
+      _inFlightRequests.remove(objectName);
+    } else {
+      _urlCache.clear();
+      _urlCacheTimestamps.clear();
+      _inFlightRequests.clear();
     }
   }
 
   Future<void> deleteFile(String objectName) async {
     try {
+      clearUrlCache(objectName);
       await _ensureInitialized();
       await _minio!.removeObject(_bucketName!, objectName);
     } catch (e) {

@@ -35,7 +35,7 @@ class _StorageOverviewScreenState extends State<StorageOverviewScreen> {
   Future<void> _calculateCacheSize() async {
     try {
       final tempDir = await getTemporaryDirectory();
-      int tempBytes = _getDirectorySizeBytes(tempDir);
+      int tempBytes = await _getDirectorySizeBytes(tempDir);
       if (mounted) {
         setState(() {
           _cacheSizeStr = _formatBytes(tempBytes);
@@ -44,15 +44,17 @@ class _StorageOverviewScreenState extends State<StorageOverviewScreen> {
     } catch (_) {}
   }
 
-  int _getDirectorySizeBytes(Directory dir) {
+  Future<int> _getDirectorySizeBytes(Directory dir) async {
     int size = 0;
     try {
-      if (dir.existsSync()) {
-        dir.listSync(recursive: true, followLinks: false).forEach((file) {
+      if (await dir.exists()) {
+        await for (final file in dir.list(recursive: true, followLinks: false)) {
           if (file is File) {
-            size += file.lengthSync();
+            try {
+              size += await file.length();
+            } catch (_) {}
           }
-        });
+        }
       }
     } catch (_) {}
     return size;
@@ -62,10 +64,10 @@ class _StorageOverviewScreenState extends State<StorageOverviewScreen> {
     setState(() => _isCleaning = true);
     try {
       final tempDir = await getTemporaryDirectory();
-      if (tempDir.existsSync()) {
-        for (var file in tempDir.listSync()) {
+      if (await tempDir.exists()) {
+        await for (final file in tempDir.list()) {
           try {
-            file.deleteSync(recursive: true);
+            await file.delete(recursive: true);
           } catch (_) {}
         }
       }

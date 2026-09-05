@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:personalcloud/models/file_model.dart';
 import 'package:personalcloud/services/metadata_service.dart';
+import 'package:personalcloud/services/r2_service.dart';
 
 class AudioPlayerHandler extends BaseAudioHandler with SeekHandler {
   final AudioPlayer _audioPlayer = AudioPlayer();
@@ -45,19 +46,26 @@ class AudioPlayerHandler extends BaseAudioHandler with SeekHandler {
               ProcessingState.buffering: AudioProcessingState.buffering,
               ProcessingState.ready: AudioProcessingState.ready,
               ProcessingState.completed: AudioProcessingState.completed,
-            }[_audioPlayer.processingState]!,
+            }[_audioPlayer.processingState] ?? AudioProcessingState.idle,
             playing: _audioPlayer.playing,
             updatePosition: _audioPlayer.position,
             bufferedPosition: _audioPlayer.bufferedPosition,
             speed: _audioPlayer.speed,
-            queueIndex: 0,
+            queueIndex: currentIndex,
           ),
         );
       },
       onError: (Object e, StackTrace stackTrace) {
-        print('Audio playback error: $e');
+        debugPrint('Audio playback error: $e');
       },
     );
+
+    // Auto-advance track on song complete
+    _audioPlayer.playerStateStream.listen((state) {
+      if (state.processingState == ProcessingState.completed) {
+        skipToNext();
+      }
+    });
 
     // Listen to position changes
     _audioPlayer.positionStream.listen((position) {
@@ -145,13 +153,50 @@ class AudioPlayerHandler extends BaseAudioHandler with SeekHandler {
   @override
   Future<void> seek(Duration position) => _audioPlayer.seek(position);
 
+  Future<void> _playCurrentIndex() async {
+    if (currentPlaylist.isEmpty || currentIndex < 0 || currentIndex >= currentPlaylist.length) return;
+    final file = currentPlaylist[currentIndex];
+    currentFile = file;
+
+    String? mediaUrl = file.downloadUrl;
+    if (file.path.isNotEmpty && !file.path.startsWith('http')) {
+      try {
+        final freshUrl = await CloudflareR2Service().getPresignedUrl(file.path);
+        if (freshUrl.isNotEmpty) mediaUrl = freshUrl;
+      } catch (e) {
+        debugPrint('AudioHandler: Failed to refresh presigned URL: $e');
+      }
+    }
+    if (mediaUrl == null || mediaUrl.isEmpty) return;
+
+    final fileName = file.name.replaceAll(
+      RegExp(r'\.(mp3|wav|flac|m4a|aac|ogg|wma|opus)$', caseSensitive: false),
+      '',
+    );
+    await playFromUrl(
+      mediaUrl,
+      fileName,
+      file: file,
+      playlist: currentPlaylist,
+      index: currentIndex,
+    );
+  }
+
   @override
   Future<void> skipToNext() async {
+    if (currentPlaylist.isNotEmpty) {
+      currentIndex = (currentIndex + 1) % currentPlaylist.length;
+      await _playCurrentIndex();
+    }
     onSkipNext?.call();
   }
 
   @override
   Future<void> skipToPrevious() async {
+    if (currentPlaylist.isNotEmpty) {
+      currentIndex = (currentIndex - 1 + currentPlaylist.length) % currentPlaylist.length;
+      await _playCurrentIndex();
+    }
     onSkipPrevious?.call();
   }
 

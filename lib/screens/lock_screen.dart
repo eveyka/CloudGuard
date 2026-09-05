@@ -13,33 +13,87 @@ class LockScreen extends StatefulWidget {
   State<LockScreen> createState() => _LockScreenState();
 }
 
-class _LockScreenState extends State<LockScreen> {
+class _LockScreenState extends State<LockScreen> with WidgetsBindingObserver {
   final LockService _lockService = LockService();
   String _pin = '';
   bool _isLoading = false;
+  bool _isAuthenticating = false;
+  bool _canUseBiometrics = false;
 
   @override
   void initState() {
     super.initState();
-    _checkLockTypeAndAuthenticate();
+    WidgetsBinding.instance.addObserver(this);
+    _initAndAuthenticate();
   }
 
-  Future<void> _checkLockTypeAndAuthenticate() async {
-    // Ensure service is initialized (it might be already, but safe check)
-    await _lockService.init(); // It's cheap if already init
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
 
-    if (_lockService.lockType == LockType.system) {
-      _authenticateSystem();
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    super.didChangeAppLifecycleState(state);
+    if (state == AppLifecycleState.resumed) {
+      _checkAndAuthenticateOnForeground();
+    }
+  }
+
+  Future<void> _initAndAuthenticate() async {
+    await _lockService.init();
+    final canBio = await _lockService.canAuthenticateWithBiometrics();
+    if (mounted) {
+      setState(() {
+        _canUseBiometrics = canBio;
+      });
+    }
+
+    // Wait until the initial frame is rendered and confirm app is in foreground
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        _checkAndAuthenticateOnForeground();
+      }
+    });
+  }
+
+  Future<void> _checkAndAuthenticateOnForeground() async {
+    // Only attempt biometric auth when app is actively in the foreground
+    final lifecycleState = WidgetsBinding.instance.lifecycleState;
+    if (lifecycleState != null && lifecycleState != AppLifecycleState.resumed) {
+      return;
+    }
+
+    if (_isAuthenticating) return;
+
+    if (_lockService.lockType == LockType.system || _canUseBiometrics) {
+      // 150ms buffer allows Android Activity focus to settle after app switch
+      await Future.delayed(const Duration(milliseconds: 150));
+      if (!mounted) return;
+      await _authenticateSystem();
     }
   }
 
   Future<void> _authenticateSystem() async {
-    setState(() => _isLoading = true);
-    final success = await _lockService.authenticateWithSystem();
-    setState(() => _isLoading = false);
+    if (_isAuthenticating) return;
+    _isAuthenticating = true;
+    if (mounted) setState(() => _isLoading = true);
 
-    if (success) {
-      widget.onAuthenticated();
+    try {
+      final success = await _lockService.authenticateWithSystem();
+      if (success && mounted) {
+        widget.onAuthenticated();
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+          _isAuthenticating = false;
+        });
+      } else {
+        _isAuthenticating = false;
+      }
     }
   }
 
@@ -102,7 +156,7 @@ class _LockScreenState extends State<LockScreen> {
                   ]
                 : [
                     Theme.of(context).scaffoldBackgroundColor,
-                    AppTheme.cuteCreamAccent.withOpacity(0.4),
+                    AppTheme.cuteCreamAccent.withValues(alpha: 0.4),
                     Theme.of(context).scaffoldBackgroundColor,
                   ],
           ),
@@ -254,16 +308,16 @@ class _LockScreenState extends State<LockScreen> {
 
   Widget _buildKeypad() {
     return Container(
-      padding: EdgeInsets.symmetric(horizontal: 40),
+      padding: const EdgeInsets.symmetric(horizontal: 40),
       child: Column(
         children: [
           _buildKeypadRow(['1', '2', '3']),
-          SizedBox(height: 20),
+          const SizedBox(height: 20),
           _buildKeypadRow(['4', '5', '6']),
-          SizedBox(height: 20),
+          const SizedBox(height: 20),
           _buildKeypadRow(['7', '8', '9']),
-          SizedBox(height: 20),
-          _buildKeypadRow(['', '0', 'DEL']),
+          const SizedBox(height: 20),
+          _buildKeypadRow([_canUseBiometrics ? 'BIO' : '', '0', 'DEL']),
         ],
       ),
     );
@@ -273,7 +327,31 @@ class _LockScreenState extends State<LockScreen> {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: keys.map((key) {
-        if (key.isEmpty) return SizedBox(width: 70, height: 70);
+        if (key.isEmpty) return const SizedBox(width: 70, height: 70);
+
+        if (key == 'BIO') {
+          return InkWell(
+            onTap: _authenticateSystem,
+            borderRadius: BorderRadius.circular(35),
+            child: Container(
+              width: 70,
+              height: 70,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.12),
+                border: Border.all(
+                  color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.25),
+                ),
+              ),
+              alignment: Alignment.center,
+              child: Icon(
+                Icons.fingerprint_rounded,
+                size: 32,
+                color: Theme.of(context).colorScheme.primary,
+              ),
+            ),
+          );
+        }
 
         if (key == 'DEL') {
           return InkWell(
@@ -283,7 +361,11 @@ class _LockScreenState extends State<LockScreen> {
               width: 70,
               height: 70,
               alignment: Alignment.center,
-              child: Icon(Icons.backspace_rounded, color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.6)),
+              child: Icon(
+                Icons.backspace_rounded,
+                color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87)
+                    .withValues(alpha: 0.6),
+              ),
             ),
           );
         }
@@ -296,8 +378,12 @@ class _LockScreenState extends State<LockScreen> {
             height: 70,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.05),
-              border: Border.all(color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87).withValues(alpha: 0.08)),
+              color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87)
+                  .withValues(alpha: 0.05),
+              border: Border.all(
+                color: (Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87)
+                    .withValues(alpha: 0.08),
+              ),
             ),
             alignment: Alignment.center,
             child: Text(
