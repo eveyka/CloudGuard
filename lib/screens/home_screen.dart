@@ -1721,8 +1721,13 @@ class _HomeScreenState extends State<HomeScreen> {
                     String liveName = user.displayName ?? 'U';
                     if (snap.hasData && snap.data != null) {
                       final data = snap.data!;
-                      livePhoto = data['photoURL'] ?? livePhoto;
+                      livePhoto = _r2Service.resolveMediaUrl(
+                        data['photoPath']?.toString(),
+                        (data['photoURL'] ?? livePhoto)?.toString(),
+                      );
                       liveName = data['displayName'] ?? liveName;
+                    } else {
+                      livePhoto = _r2Service.resolveMediaUrl(null, livePhoto);
                     }
 
                     return Container(
@@ -1747,26 +1752,49 @@ class _HomeScreenState extends State<HomeScreen> {
                           ),
                         ],
                       ),
-                      child: CircleAvatar(
-                        radius: 18,
-                        backgroundColor:
-                            Theme.of(context).scaffoldBackgroundColor,
-                        backgroundImage: (livePhoto != null &&
-                                livePhoto.isNotEmpty)
-                            ? CachedNetworkImageProvider(livePhoto)
-                            : null,
-                        child: (livePhoto == null || livePhoto.isEmpty)
-                            ? Text(
-                                liveName.isNotEmpty
-                                    ? liveName.substring(0, 1).toUpperCase()
-                                    : 'U',
-                                style: TextStyle(
-                                  color:
-                                      Theme.of(context).colorScheme.primary,
-                                  fontWeight: FontWeight.bold,
+                      child: Container(
+                        width: 36,
+                        height: 36,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: Theme.of(context).scaffoldBackgroundColor,
+                        ),
+                        child: ClipOval(
+                          child: (livePhoto != null && livePhoto.isNotEmpty)
+                              ? CachedNetworkImage(
+                                  imageUrl: livePhoto,
+                                  fit: BoxFit.cover,
+                                  width: 36,
+                                  height: 36,
+                                  placeholder: (_, _) => Center(
+                                    child: Text(
+                                      liveName.isNotEmpty ? liveName.substring(0, 1).toUpperCase() : 'U',
+                                      style: TextStyle(
+                                        color: Theme.of(context).colorScheme.primary,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                  ),
+                                  errorWidget: (_, _, _) => Center(
+                                    child: Text(
+                                      liveName.isNotEmpty ? liveName.substring(0, 1).toUpperCase() : 'U',
+                                      style: TextStyle(
+                                        color: Theme.of(context).colorScheme.primary,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                  ),
+                                )
+                              : Center(
+                                  child: Text(
+                                    liveName.isNotEmpty ? liveName.substring(0, 1).toUpperCase() : 'U',
+                                    style: TextStyle(
+                                      color: Theme.of(context).colorScheme.primary,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
                                 ),
-                              )
-                            : null,
+                        ),
                       ),
                     );
                   },

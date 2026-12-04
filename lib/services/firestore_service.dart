@@ -488,11 +488,11 @@ class FirestoreService {
 
   Stream<List<ReminderModel>> getReminders(String userId) {
     return _reactiveStream(['reminders'], () async {
-      final res = await _api.get('/api/data/reminders');
-      final items = (res['items'] as List?) ?? [];
-      return items
-          .map((e) => ReminderModel.fromMap(Map<String, dynamic>.from(e as Map)))
-          .toList();
+      final items = await _fetchWithOfflineCache(
+        'cache_${userId}_reminders',
+        '/api/data/reminders',
+      );
+      return items.map((e) => ReminderModel.fromMap(e)).toList();
     });
   }
 
@@ -521,8 +521,13 @@ class FirestoreService {
       );
       final notes = <NoteModel>[];
       for (final e in items) {
+        final decryptedTitle = await _crypto.decryptText((e['title'] ?? '').toString());
         final decryptedContent = await _crypto.decryptText((e['content'] ?? '').toString());
-        notes.add(NoteModel.fromMap({...e, 'content': decryptedContent}));
+        notes.add(NoteModel.fromMap({
+          ...e,
+          'title': decryptedTitle,
+          'content': decryptedContent,
+        }));
       }
       return notes.where((n) => n.isArchived == isArchived).toList();
     });
@@ -530,6 +535,7 @@ class FirestoreService {
 
   Future<String> addNote(String userId, NoteModel note) async {
     final map = note.toMap();
+    map['title'] = await _crypto.encryptText(note.title);
     map['content'] = await _crypto.encryptText(note.content);
     final res = await _api.post('/api/data/notes', map);
     _notify('notes');
@@ -538,6 +544,7 @@ class FirestoreService {
 
   Future<void> updateNote(String userId, NoteModel note) async {
     final map = note.toMap();
+    map['title'] = await _crypto.encryptText(note.title);
     map['content'] = await _crypto.encryptText(note.content);
     await _api.put('/api/data/notes/${note.id}', map);
     _notify('notes');
@@ -562,11 +569,11 @@ class FirestoreService {
 
   Stream<List<ImportantDateModel>> getImportantDates(String userId) {
     return _reactiveStream(['important_dates'], () async {
-      final res = await _api.get('/api/data/important_dates');
-      final items = (res['items'] as List?) ?? [];
-      return items
-          .map((e) => ImportantDateModel.fromMap(Map<String, dynamic>.from(e as Map)))
-          .toList();
+      final items = await _fetchWithOfflineCache(
+        'cache_${userId}_important_dates',
+        '/api/data/important_dates',
+      );
+      return items.map((e) => ImportantDateModel.fromMap(e)).toList();
     });
   }
 

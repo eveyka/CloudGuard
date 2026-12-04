@@ -20,12 +20,41 @@ class CloudflareR2Service {
 
   String _buildAuthenticatedUrl(String objectName) {
     final token = _api.token ?? '';
-    return Uri.parse('${ApiClient.baseUrl}/api/r2/download').replace(
-      queryParameters: {
-        'key': objectName,
-        if (token.isNotEmpty) 'token': token,
-      },
-    ).toString();
+    return Uri.parse('${ApiClient.baseUrl}/api/r2/download')
+        .replace(
+          queryParameters: {
+            'key': objectName,
+            if (token.isNotEmpty) 'token': token,
+          },
+        )
+        .toString();
+  }
+
+  /// Resolves a live, non-expiring Worker URL from `photoPath` or an old R2 presigned `photoUrl`.
+  String? resolveMediaUrl(String? objectPath, String? fallbackUrl) {
+    if (objectPath != null && objectPath.trim().isNotEmpty) {
+      return _buildAuthenticatedUrl(objectPath.trim());
+    }
+    if (fallbackUrl == null || fallbackUrl.trim().isEmpty) return null;
+    final trimmed = fallbackUrl.trim();
+    // Repair legacy R2 presigned URLs or old Worker URLs with expired JWTs
+    try {
+      final uri = Uri.parse(trimmed);
+      final keyParam = uri.queryParameters['key'];
+      if (keyParam != null && keyParam.isNotEmpty) {
+        return _buildAuthenticatedUrl(keyParam);
+      }
+      if (trimmed.contains('r2.cloudflarestorage.com') && uri.pathSegments.isNotEmpty) {
+        final startIdx = uri.pathSegments[0] == 'personalcloud-files' ? 1 : 0;
+        if (startIdx < uri.pathSegments.length) {
+          final extractedKey = uri.pathSegments.sublist(startIdx).join('/');
+          if (extractedKey.isNotEmpty) {
+            return _buildAuthenticatedUrl(extractedKey);
+          }
+        }
+      }
+    } catch (_) {}
+    return trimmed;
   }
 
   Future<R2UploadResult> uploadFile(
@@ -34,14 +63,13 @@ class CloudflareR2Service {
     String? category, {
     String? customFileName,
     void Function(int sent, int total)? onProgress,
-  }) =>
-      _uploadImpl(
-        file,
-        userId,
-        category,
-        customFileName: customFileName,
-        onProgress: onProgress,
-      );
+  }) => _uploadImpl(
+    file,
+    userId,
+    category,
+    customFileName: customFileName,
+    onProgress: onProgress,
+  );
 
   Future<R2UploadResult> _uploadImpl(
     File file,
@@ -53,7 +81,9 @@ class CloudflareR2Service {
     final fileName = customFileName ?? path.basename(file.path);
     final sanitizedName = fileName.replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_');
     final timestamp = DateTime.now().millisecondsSinceEpoch;
-    final folder = (category != null && category.isNotEmpty) ? category : 'files';
+    final folder = (category != null && category.isNotEmpty)
+        ? category
+        : 'files';
     final objectName = 'users/$userId/$folder/${timestamp}_$sanitizedName';
 
     final bytes = await file.readAsBytes();
@@ -79,7 +109,10 @@ class CloudflareR2Service {
     return null;
   }
 
-  Future<String> getPresignedUrl(String objectName, {bool forceRefresh = false}) async {
+  Future<String> getPresignedUrl(
+    String objectName, {
+    bool forceRefresh = false,
+  }) async {
     if (!forceRefresh) {
       final cached = getCachedUrlSync(objectName);
       if (cached != null) return cached;

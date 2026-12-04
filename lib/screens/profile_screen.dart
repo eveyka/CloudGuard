@@ -727,12 +727,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
           if (userSnap.hasData && userSnap.data != null) {
             final data = userSnap.data!;
-              name = data['displayName'] ?? name;
-              email = data['email'] ?? email;
-              photoURL = data['photoURL'] ?? photoURL;
-              uniqueId = data['uniqueId'] ?? '';
-              isPremium = data['isPremium'] == true;
-              isExpired = data['isExpired'] == true;
+            name = data['displayName'] ?? name;
+            email = data['email'] ?? email;
+            photoURL = _r2Service.resolveMediaUrl(
+              data['photoPath']?.toString(),
+              (data['photoURL'] ?? photoURL)?.toString(),
+            );
+            final storageInfo = UserStorageInfo.fromMap(data);
+            isExpired = storageInfo.isExpired;
+            isPremium = storageInfo.maxStorage > 5 * 1024 * 1024 * 1024 && !isExpired;
+          } else {
+            photoURL = _r2Service.resolveMediaUrl(null, photoURL);
           }
 
           return SingleChildScrollView(
@@ -994,53 +999,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         ],
                       ),
                     ),
-
-                    // Quick ID Copy / Share Tag
-                    if (uniqueId.isNotEmpty)
-                      ScaleTap(
-                        onTap: () {
-                          Clipboard.setData(ClipboardData(text: uniqueId));
-                          HapticFeedback.lightImpact();
-                          EnhancedDialog.showSuccessSnackbar(
-                            context,
-                            'Cloud ID @$uniqueId copied! 📋',
-                          );
-                        },
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 5,
-                          ),
-                          decoration: BoxDecoration(
-                            color: isDark
-                                ? Colors.white.withValues(alpha: 0.08)
-                                : Colors.black.withValues(alpha: 0.05),
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(
-                              color: isDark ? Colors.white12 : Colors.black12,
-                            ),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                '@$uniqueId',
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.bold,
-                                  color: isDark ? Colors.white70 : Colors.black87,
-                                ),
-                              ),
-                              const SizedBox(width: 4),
-                              Icon(
-                                Icons.copy_rounded,
-                                size: 11,
-                                color: primaryColor,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
                   ],
                 ),
 
@@ -1087,26 +1045,52 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       ),
                       child: ScaleTap(
                         onTap: _isUploadingProfile ? null : _updateProfilePicture,
-                        child: CircleAvatar(
-                          radius: 46,
-                          backgroundColor:
-                              Theme.of(context).scaffoldBackgroundColor,
-                          backgroundImage:
-                              (photoURL != null && photoURL.isNotEmpty)
-                                  ? CachedNetworkImageProvider(photoURL)
-                                  : null,
-                          child: (photoURL == null || photoURL.isEmpty)
-                              ? Text(
-                                  name.isNotEmpty
-                                      ? name.substring(0, 1).toUpperCase()
-                                      : 'U',
-                                  style: TextStyle(
-                                    fontSize: 34,
-                                    color: primaryColor,
-                                    fontWeight: FontWeight.bold,
+                        child: Container(
+                          width: 92,
+                          height: 92,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: Theme.of(context).scaffoldBackgroundColor,
+                          ),
+                          child: ClipOval(
+                            child: (photoURL != null && photoURL.isNotEmpty)
+                                ? CachedNetworkImage(
+                                    imageUrl: photoURL,
+                                    fit: BoxFit.cover,
+                                    width: 92,
+                                    height: 92,
+                                    placeholder: (_, _) => Center(
+                                      child: Text(
+                                        name.isNotEmpty ? name.substring(0, 1).toUpperCase() : 'U',
+                                        style: TextStyle(
+                                          fontSize: 34,
+                                          color: primaryColor,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                    ),
+                                    errorWidget: (_, _, _) => Center(
+                                      child: Text(
+                                        name.isNotEmpty ? name.substring(0, 1).toUpperCase() : 'U',
+                                        style: TextStyle(
+                                          fontSize: 34,
+                                          color: primaryColor,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                    ),
+                                  )
+                                : Center(
+                                    child: Text(
+                                      name.isNotEmpty ? name.substring(0, 1).toUpperCase() : 'U',
+                                      style: TextStyle(
+                                        fontSize: 34,
+                                        color: primaryColor,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
                                   ),
-                                )
-                              : null,
+                          ),
                         ),
                       ),
                     ),
@@ -1542,7 +1526,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         child: ElevatedButton.icon(
                           style: ElevatedButton.styleFrom(
                             backgroundColor: primaryColor,
-                            foregroundColor: Colors.white,
+                            foregroundColor:
+                                ThemeData.estimateBrightnessForColor(primaryColor) ==
+                                        Brightness.dark
+                                    ? Colors.white
+                                    : const Color(0xFF13151B),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(14),
                             ),
@@ -1557,7 +1545,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           icon: const Icon(
                             Icons.bolt_rounded,
                             size: 16,
-                            color: Colors.white,
                           ),
                           label: const Text(
                             'Upgrade',
@@ -1671,8 +1658,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
           _profileActionTile(
             icon: Icons.mark_email_read_rounded,
             iconColor: Colors.orangeAccent,
-            title: 'Forgot Password (Reset Link)',
-            subtitle: 'Send reset link to $email',
+            title: 'Forgot Password (OTP Reset)',
+            subtitle: 'Send OTP to $email',
             onTap: () => _sendPasswordResetEmail(email),
             isDark: isDark,
           ),

@@ -367,13 +367,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     final data = snapshot.data!;
                     name = data['displayName'] ?? name;
                     email = data['email'] ?? email;
-                    photoURL = data['photoURL'] ?? photoURL;
-                    uniqueId = data['uniqueId'] ?? '';
+                    photoURL = _r2Service.resolveMediaUrl(
+                      data['photoPath']?.toString(),
+                      (data['photoURL'] ?? photoURL)?.toString(),
+                    );
                     storage = UserStorageInfo.fromMap(data);
+                  } else {
+                    photoURL = _r2Service.resolveMediaUrl(null, photoURL);
                   }
 
                   final isPremium =
-                      storage.maxStorage > 100 * 1024 * 1024 &&
+                      storage.maxStorage > 5 * 1024 * 1024 * 1024 &&
                       !storage.isExpired;
 
                   return _buildUserProfileCard(
@@ -569,29 +573,54 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           ),
                         ],
                       ),
-                      child: CircleAvatar(
-                        radius: 36,
-                        backgroundColor: isDark
-                            ? const Color(0xFF13151B)
-                            : const Color(0xFFFFF7D6),
-                        backgroundImage:
-                            (photoURL != null && photoURL.isNotEmpty)
-                            ? CachedNetworkImageProvider(photoURL)
-                            : null,
-                        child: (photoURL == null || photoURL.isEmpty)
-                            ? Text(
-                                name.isNotEmpty
-                                    ? name.substring(0, 1).toUpperCase()
-                                    : 'U',
-                                style: TextStyle(
-                                  fontSize: 28,
-                                  color: isExpired
-                                      ? Colors.redAccent
-                                      : primaryColor,
-                                  fontWeight: FontWeight.bold,
+                      child: Container(
+                        width: 72,
+                        height: 72,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: isDark
+                              ? const Color(0xFF13151B)
+                              : const Color(0xFFFFF7D6),
+                        ),
+                        child: ClipOval(
+                          child: (photoURL != null && photoURL.isNotEmpty)
+                              ? CachedNetworkImage(
+                                  imageUrl: photoURL,
+                                  fit: BoxFit.cover,
+                                  width: 72,
+                                  height: 72,
+                                  placeholder: (_, _) => Center(
+                                    child: Text(
+                                      name.isNotEmpty ? name.substring(0, 1).toUpperCase() : 'U',
+                                      style: TextStyle(
+                                        fontSize: 28,
+                                        color: isExpired ? Colors.redAccent : primaryColor,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                  ),
+                                  errorWidget: (_, _, _) => Center(
+                                    child: Text(
+                                      name.isNotEmpty ? name.substring(0, 1).toUpperCase() : 'U',
+                                      style: TextStyle(
+                                        fontSize: 28,
+                                        color: isExpired ? Colors.redAccent : primaryColor,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                  ),
+                                )
+                              : Center(
+                                  child: Text(
+                                    name.isNotEmpty ? name.substring(0, 1).toUpperCase() : 'U',
+                                    style: TextStyle(
+                                      fontSize: 28,
+                                      color: isExpired ? Colors.redAccent : primaryColor,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
                                 ),
-                              )
-                            : null,
+                        ),
                       ),
                     ),
                     Positioned(
@@ -707,51 +736,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         ),
                         overflow: TextOverflow.ellipsis,
                       ),
-                      if (uniqueId.isNotEmpty) ...[
-                        const SizedBox(height: 6),
-                        GestureDetector(
-                          onTap: () {
-                            // Copy to clipboard
-                          },
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 3,
-                            ),
-                            decoration: BoxDecoration(
-                              color: isDark
-                                  ? Colors.black.withOpacity(0.3)
-                                  : Colors.black.withOpacity(0.04),
-                              borderRadius: BorderRadius.circular(8),
-                              border: Border.all(
-                                color: isDark
-                                    ? Colors.white10
-                                    : Colors.black.withOpacity(0.06),
-                              ),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  Icons.tag_rounded,
-                                  size: 12,
-                                  color: primaryColor,
-                                ),
-                                const SizedBox(width: 3),
-                                Text(
-                                  uniqueId,
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    fontFamily: 'monospace',
-                                    fontWeight: FontWeight.w600,
-                                    color: primaryColor,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ],
                     ],
                   ),
                 ),
@@ -1488,7 +1472,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
             icon: Icons.system_update_rounded,
             iconColor: const Color(0xFF3B82F6),
             title: 'Check for Updates',
-            subtitle: 'Current v${UpdateService.currentVersion} • GitHub Releases',
+            subtitle:
+                'Current v${UpdateService.currentVersion} • GitHub Releases',
             onTap: () => _handleCheckForUpdates(context),
           ),
           _buildSettingsTile(

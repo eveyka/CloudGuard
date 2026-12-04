@@ -251,7 +251,7 @@ class _StorageOverviewScreenState extends State<StorageOverviewScreen> {
                           ),
                         ),
                         Text(
-                          '${nonDeletedFiles.length + trashFiles.length} items',
+                          '${nonDeletedFiles.length + trashFiles.length} ${(nonDeletedFiles.length + trashFiles.length) == 1 ? 'item' : 'items'}',
                           style: TextStyle(
                             fontSize: 13,
                             color: isDark ? Colors.white54 : Colors.black54,
@@ -341,9 +341,13 @@ class _StorageOverviewScreenState extends State<StorageOverviewScreen> {
     final isCute = AppTheme.isCuteTheme(AppTheme.themeNotifier.value);
     final primaryColor = Theme.of(context).colorScheme.primary;
 
-    final String planTitle = storageInfo.maxStorage > 100 * 1024 * 1024
-        ? 'PRO VAULT'
-        : 'FREE VAULT';
+    final bool isPro = storageInfo.maxStorage > 5 * 1024 * 1024 * 1024 && !storageInfo.isExpired;
+    final String planTitle = storageInfo.isExpired
+        ? 'PLAN EXPIRED'
+        : (isPro ? 'PRO VAULT' : 'FREE VAULT');
+    final Color badgeColor = storageInfo.isExpired
+        ? Colors.redAccent
+        : (isPro ? primaryColor : const Color(0xFF10B981));
 
     return Container(
       width: double.infinity,
@@ -375,24 +379,24 @@ class _StorageOverviewScreenState extends State<StorageOverviewScreen> {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                 decoration: BoxDecoration(
-                  color: primaryColor.withValues(alpha: 0.15),
+                  color: badgeColor.withValues(alpha: 0.15),
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(
-                    color: primaryColor.withValues(alpha: 0.3),
+                    color: badgeColor.withValues(alpha: 0.35),
                   ),
                 ),
                 child: Row(
                   children: [
                     Icon(
-                      Icons.cloud_done_rounded,
-                      color: primaryColor,
+                      isPro ? Icons.workspace_premium_rounded : Icons.cloud_done_rounded,
+                      color: badgeColor,
                       size: 16,
                     ),
                     const SizedBox(width: 6),
                     Text(
                       planTitle,
                       style: TextStyle(
-                        color: primaryColor,
+                        color: badgeColor,
                         fontSize: 12,
                         fontWeight: FontWeight.bold,
                         letterSpacing: 1,
@@ -806,7 +810,7 @@ class _StorageOverviewScreenState extends State<StorageOverviewScreen> {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(
-                  '$count items',
+                  '$count ${count == 1 ? 'item' : 'items'}',
                   style: TextStyle(
                     fontSize: 12,
                     color: isDark ? Colors.white54 : Colors.black45,
