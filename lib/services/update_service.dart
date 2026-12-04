@@ -33,7 +33,7 @@ class AppUpdateInfo {
 
 class UpdateService {
   static const String currentVersion = '1.0.0';
-  static const String githubRepo = 'jupiterbania/CloudGuard';
+  static const String githubRepo = 'eveyka/CloudGuard';
   static const String _latestReleaseUrl =
       'https://api.github.com/repos/$githubRepo/releases/latest';
   static const String _skippedVersionKey = 'skipped_update_version';
