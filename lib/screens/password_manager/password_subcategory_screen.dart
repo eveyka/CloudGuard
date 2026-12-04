@@ -402,6 +402,12 @@ class _PasswordSubcategoryScreenState
                           child: _buildHeader(accentColor, allPasswords),
                         ),
 
+                        // Password Health Audit Card
+                        if (allPasswords.isNotEmpty)
+                          SliverToBoxAdapter(
+                            child: _buildHealthAuditCard(allPasswords),
+                          ),
+
                         // Section label
                         SliverToBoxAdapter(
                           child: Padding(
@@ -839,5 +845,68 @@ class _PasswordSubcategoryScreenState
         .animate()
         .fadeIn(delay: Duration(milliseconds: 50 * index))
         .slideX(begin: 0.08, end: 0);
+  }
+
+  Widget _buildHealthAuditCard(List<PasswordModel> passwords) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final weakCount = passwords.where((p) => p.password.length < 8).length;
+    final freq = <String, int>{};
+    for (final p in passwords) {
+      freq[p.password] = (freq[p.password] ?? 0) + 1;
+    }
+    final reusedCount = passwords.where((p) => (freq[p.password] ?? 0) > 1).length;
+    final strongCount = (passwords.length - weakCount).clamp(0, passwords.length);
+    final hasIssues = weakCount > 0 || reusedCount > 0;
+    final statusColor = hasIssues ? Colors.amber : const Color(0xFF10B981);
+
+    return Container(
+      margin: const EdgeInsets.fromLTRB(20, 4, 20, 12),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: statusColor.withValues(alpha: isDark ? 0.12 : 0.08),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: statusColor.withValues(alpha: 0.3)),
+      ),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: statusColor.withValues(alpha: 0.16),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Icon(
+              hasIssues ? Icons.shield_outlined : Icons.verified_user_rounded,
+              color: statusColor,
+              size: 20,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  hasIssues ? 'Password Health Alert' : 'Password Health: Great',
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.bold,
+                    color: isDark ? Colors.white : Colors.black87,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '$strongCount strong · $weakCount weak · $reusedCount reused',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    color: (isDark ? Colors.white : Colors.black87).withValues(alpha: 0.65),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }

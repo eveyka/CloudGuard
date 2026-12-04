@@ -52,3 +52,10 @@ coverage/
 # Output
 *.apk
 *.aab
+
+# Cloudflare & Migration
+.wrangler/
+**/node_modules/
+cloudflare-worker/.dev.vars
+migration/serviceAccountKey.json
+migration/export.sql

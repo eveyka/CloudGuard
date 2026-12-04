@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:cached_network_image/cached_network_image.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:personalcloud/services/auth_service.dart';
 import 'package:personalcloud/services/lock_service.dart';
@@ -20,6 +19,8 @@ import 'package:personalcloud/screens/upload_quality_screen.dart';
 import 'package:personalcloud/utils/app_theme.dart';
 import 'package:personalcloud/models/user_storage_model.dart';
 import 'package:personalcloud/services/notification_service.dart';
+import 'package:personalcloud/services/update_service.dart';
+import 'package:personalcloud/widgets/update_dialog.dart';
 import 'package:personalcloud/screens/change_password_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -102,21 +103,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
 
     try {
-      final result = await _r2Service.uploadFile(
-        file,
-        user.uid,
-        'profile',
-      );
+      final result = await _r2Service.uploadFile(file, user.uid, 'profile');
 
-      await user.updatePhotoURL(result.downloadUrl);
-
-      await FirebaseFirestore.instance
-          .collection('users')
-          .doc(user.uid)
-          .set({
-            'photoURL': result.downloadUrl,
-            'photoPath': result.objectName,
-          }, SetOptions(merge: true));
+      await _firestoreService.updateUserFields(user.uid, {
+        'photoURL': result.downloadUrl,
+        'photoPath': result.objectName,
+      });
 
       if (mounted) {
         EnhancedDialog.showSuccessSnackbar(
@@ -157,8 +149,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
     double totalSize = 0;
     try {
       if (await directory.exists()) {
-        await for (final FileSystemEntity entity
-            in directory.list(recursive: true, followLinks: false)) {
+        await for (final FileSystemEntity entity in directory.list(
+          recursive: true,
+          followLinks: false,
+        )) {
           if (entity is File) {
             try {
               totalSize += await entity.length();
@@ -181,7 +175,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
         }
       }
       if (mounted) {
-        EnhancedDialog.showSuccessSnackbar(context, 'Cache cleared successfully! 🧹');
+        EnhancedDialog.showSuccessSnackbar(
+          context,
+          'Cache cleared successfully! 🧹',
+        );
         await _calculateCacheSize();
       }
     } catch (e) {
@@ -286,9 +283,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final user = _authService.currentUser;
 
     if (user == null) {
-      return const Scaffold(
-        body: Center(child: CircularProgressIndicator()),
-      );
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
 
     return Scaffold(
@@ -355,11 +350,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
             // Profile Hero Card (Live Firestore Stream)
             SliverToBoxAdapter(
-              child: StreamBuilder<DocumentSnapshot>(
-                stream: FirebaseFirestore.instance
-                    .collection('users')
-                    .doc(user.uid)
-                    .snapshots(),
+              child: StreamBuilder<Map<String, dynamic>?>(
+                stream: _firestoreService.getUserStream(user.uid),
                 builder: (context, snapshot) {
                   String name = user.displayName ?? 'CloudGuard User';
                   String email = user.email ?? '';
@@ -371,18 +363,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     baseStorage: 100 * 1024 * 1024,
                   );
 
-                  if (snapshot.hasData && snapshot.data!.exists) {
-                    final data = snapshot.data!.data() as Map<String, dynamic>?;
-                    if (data != null) {
-                      name = data['displayName'] ?? name;
-                      email = data['email'] ?? email;
-                      photoURL = data['photoURL'] ?? photoURL;
-                      uniqueId = data['uniqueId'] ?? '';
-                      storage = UserStorageInfo.fromFirestore(data);
-                    }
+                  if (snapshot.hasData && snapshot.data != null) {
+                    final data = snapshot.data!;
+                    name = data['displayName'] ?? name;
+                    email = data['email'] ?? email;
+                    photoURL = data['photoURL'] ?? photoURL;
+                    uniqueId = data['uniqueId'] ?? '';
+                    storage = UserStorageInfo.fromMap(data);
                   }
 
-                  final isPremium = storage.maxStorage > 100 * 1024 * 1024 && !storage.isExpired;
+                  final isPremium =
+                      storage.maxStorage > 100 * 1024 * 1024 &&
+                      !storage.isExpired;
 
                   return _buildUserProfileCard(
                     name: name,
@@ -422,7 +414,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             Icons.tune_rounded,
                             const Color(0xFFFFDE59),
                             infoTitle: 'Theme & Appearance',
-                            infoDescription: 'Personalize CloudGuard styling. Switch between Cute Penguin and Classic OLED dark/light themes, or configure image & video compression quality.',
+                            infoDescription:
+                                'Personalize CloudGuard styling. Switch between Cute Penguin and Classic OLED dark/light themes, or configure image & video compression quality.',
                           ),
                           const SizedBox(height: 12),
                           _buildPreferencesCard(),
@@ -435,7 +428,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             Icons.person_rounded,
                             const Color(0xFF10B981),
                             infoTitle: 'Account Security',
-                            infoDescription: 'Manage your verified email address, Google account linking, direct login passwords, and profile credentials.',
+                            infoDescription:
+                                'Manage your verified email address, Google account linking, direct login passwords, and profile credentials.',
                           ),
                           const SizedBox(height: 12),
                           _buildAccountCard(),
@@ -448,7 +442,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             Icons.security_rounded,
                             Theme.of(context).colorScheme.primary,
                             infoTitle: 'App Lock & Biometrics',
-                            infoDescription: 'Secure your entire CloudGuard vault with biometric fingerprint/FaceID or a private 4-digit PIN code whenever you leave or reopen the app.',
+                            infoDescription:
+                                'Secure your entire CloudGuard vault with biometric fingerprint/FaceID or a private 4-digit PIN code whenever you leave or reopen the app.',
                           ),
                           const SizedBox(height: 12),
                           _buildSecurityCard(),
@@ -461,7 +456,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             Icons.storage_rounded,
                             const Color(0xFF8A00FF),
                             infoTitle: 'Storage & Cache Breakdown',
-                            infoDescription: 'View real-time storage consumption by categories (Images, Videos, Documents, Trash), inspect the heaviest files, and clean up temporary cached files safely.',
+                            infoDescription:
+                                'View real-time storage consumption by categories (Images, Videos, Documents, Trash), inspect the heaviest files, and clean up temporary cached files safely.',
                           ),
                           const SizedBox(height: 12),
                           _buildStorageAndDataCard(),
@@ -474,7 +470,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             Icons.info_rounded,
                             const Color(0xFFF59E0B),
                             infoTitle: 'About CloudGuard',
-                            infoDescription: 'CloudGuard is a zero-knowledge cloud vault application with end-to-end encryption, built-in media streaming, and offline encrypted caching.',
+                            infoDescription:
+                                'CloudGuard is a zero-knowledge cloud vault application with end-to-end encryption, built-in media streaming, and offline encrypted caching.',
                           ),
                           const SizedBox(height: 12),
                           _buildAboutCard(),
@@ -525,8 +522,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
             color: isExpired
                 ? Colors.redAccent.withOpacity(0.5)
                 : (isDark
-                    ? Colors.white.withOpacity(0.06)
-                    : Colors.black.withOpacity(0.06)),
+                      ? Colors.white.withOpacity(0.06)
+                      : Colors.black.withOpacity(0.06)),
             width: isExpired ? 1.5 : 1.2,
           ),
           boxShadow: [
@@ -552,7 +549,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         shape: BoxShape.circle,
                         gradient: LinearGradient(
                           colors: isExpired
-                              ? [const Color(0xFFE53935), const Color(0xFFFF5252)]
+                              ? [
+                                  const Color(0xFFE53935),
+                                  const Color(0xFFFF5252),
+                                ]
                               : [
                                   primaryColor,
                                   Theme.of(context).colorScheme.secondary,
@@ -562,7 +562,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         ),
                         boxShadow: [
                           BoxShadow(
-                            color: (isExpired ? Colors.red : primaryColor).withOpacity(0.35),
+                            color: (isExpired ? Colors.red : primaryColor)
+                                .withOpacity(0.35),
                             blurRadius: 12,
                             offset: const Offset(0, 4),
                           ),
@@ -573,7 +574,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         backgroundColor: isDark
                             ? const Color(0xFF13151B)
                             : const Color(0xFFFFF7D6),
-                        backgroundImage: (photoURL != null && photoURL.isNotEmpty)
+                        backgroundImage:
+                            (photoURL != null && photoURL.isNotEmpty)
                             ? CachedNetworkImageProvider(photoURL)
                             : null,
                         child: (photoURL == null || photoURL.isEmpty)
@@ -583,7 +585,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                     : 'U',
                                 style: TextStyle(
                                   fontSize: 28,
-                                  color: isExpired ? Colors.redAccent : primaryColor,
+                                  color: isExpired
+                                      ? Colors.redAccent
+                                      : primaryColor,
                                   fontWeight: FontWeight.bold,
                                 ),
                               )
@@ -594,7 +598,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       bottom: 0,
                       right: 0,
                       child: GestureDetector(
-                        onTap: _isUploadingProfile ? null : _updateProfilePicture,
+                        onTap: _isUploadingProfile
+                            ? null
+                            : _updateProfilePicture,
                         child: Container(
                           padding: const EdgeInsets.all(6),
                           decoration: BoxDecoration(
@@ -655,19 +661,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               color: isExpired
                                   ? Colors.red.withOpacity(0.18)
                                   : (isPremium
-                                      ? primaryColor.withOpacity(0.15)
-                                      : (isDark
-                                          ? Colors.white.withOpacity(0.08)
-                                          : Colors.black.withOpacity(0.05))),
+                                        ? primaryColor.withOpacity(0.15)
+                                        : (isDark
+                                              ? Colors.white.withOpacity(0.08)
+                                              : Colors.black.withOpacity(
+                                                  0.05,
+                                                ))),
                               borderRadius: BorderRadius.circular(20),
                               border: Border.all(
                                 color: isExpired
                                     ? Colors.redAccent.withOpacity(0.5)
                                     : (isPremium
-                                        ? primaryColor.withOpacity(0.4)
-                                        : (isDark
-                                            ? Colors.white12
-                                            : Colors.black12)),
+                                          ? primaryColor.withOpacity(0.4)
+                                          : (isDark
+                                                ? Colors.white12
+                                                : Colors.black12)),
                               ),
                             ),
                             child: Text(
@@ -680,10 +688,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 color: isExpired
                                     ? Colors.redAccent
                                     : (isPremium
-                                        ? primaryColor
-                                        : (isDark
-                                            ? Colors.white54
-                                            : Colors.black54)),
+                                          ? primaryColor
+                                          : (isDark
+                                                ? Colors.white54
+                                                : Colors.black54)),
                                 letterSpacing: 0.5,
                               ),
                             ),
@@ -759,8 +767,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 color: isExpired
                     ? Colors.red.withOpacity(isDark ? 0.12 : 0.05)
                     : (isDark
-                        ? Colors.black.withOpacity(0.25)
-                        : Colors.black.withOpacity(0.03)),
+                          ? Colors.black.withOpacity(0.25)
+                          : Colors.black.withOpacity(0.03)),
                 borderRadius: BorderRadius.circular(16),
                 border: isExpired
                     ? Border.all(color: Colors.redAccent.withOpacity(0.35))
@@ -810,8 +818,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     child: LinearProgressIndicator(
                       value: percentage,
                       minHeight: 5,
-                      backgroundColor:
-                          isDark ? Colors.white12 : Colors.black12,
+                      backgroundColor: isDark ? Colors.white12 : Colors.black12,
                       valueColor: AlwaysStoppedAnimation<Color>(meterColor),
                     ),
                   ),
@@ -930,7 +937,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         borderRadius: BorderRadius.circular(14),
                         gradient: LinearGradient(
                           colors: isExpired
-                              ? [const Color(0xFFE53935), const Color(0xFFFF5252)]
+                              ? [
+                                  const Color(0xFFE53935),
+                                  const Color(0xFFFF5252),
+                                ]
                               : [
                                   primaryColor,
                                   Theme.of(context).colorScheme.secondary,
@@ -951,8 +961,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         children: [
                           Icon(
                             Icons.star_rounded,
-                            color: AppTheme.isCuteTheme(
-                                    AppTheme.themeNotifier.value)
+                            color:
+                                AppTheme.isCuteTheme(
+                                  AppTheme.themeNotifier.value,
+                                )
                                 ? const Color(0xFF13151B)
                                 : Colors.white,
                             size: 17,
@@ -961,8 +973,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           Text(
                             'Upgrade',
                             style: TextStyle(
-                              color: AppTheme.isCuteTheme(
-                                      AppTheme.themeNotifier.value)
+                              color:
+                                  AppTheme.isCuteTheme(
+                                    AppTheme.themeNotifier.value,
+                                  )
                                   ? const Color(0xFF13151B)
                                   : Colors.white,
                               fontWeight: FontWeight.bold,
@@ -1007,7 +1021,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
           style: TextStyle(
             fontSize: 14.5,
             fontWeight: FontWeight.bold,
-            color: isDark ? Colors.white.withValues(alpha: 0.9) : Colors.black87,
+            color: isDark
+                ? Colors.white.withValues(alpha: 0.9)
+                : Colors.black87,
           ),
         ),
         if (infoDescription != null) ...[
@@ -1032,11 +1048,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   width: 0.8,
                 ),
               ),
-              child: Icon(
-                Icons.info_outline_rounded,
-                size: 14,
-                color: color,
-              ),
+              child: Icon(Icons.info_outline_rounded, size: 14, color: color),
             ),
           ),
         ],
@@ -1066,9 +1078,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           decoration: BoxDecoration(
             color: Theme.of(context).cardColor,
             borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-            border: Border.all(
-              color: isDark ? Colors.white12 : Colors.black12,
-            ),
+            border: Border.all(color: isDark ? Colors.white12 : Colors.black12),
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -1162,7 +1172,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
                       decoration: BoxDecoration(
                         color: primaryColor.withValues(alpha: 0.12),
                         borderRadius: BorderRadius.circular(8),
@@ -1180,7 +1193,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           ),
                           const SizedBox(width: 4),
                           Text(
-                            AppTheme.getThemeTitle(currentTheme).split(' ').first,
+                            AppTheme.getThemeTitle(
+                              currentTheme,
+                            ).split(' ').first,
                             style: TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.bold,
@@ -1214,12 +1229,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 icon: Icons.high_quality_rounded,
                 iconColor: const Color(0xFFFF85A1),
                 title: 'Upload Quality',
-                subtitle: 'Image: ${_imageQuality.label} • Video: ${_videoQuality.label}',
+                subtitle:
+                    'Image: ${_imageQuality.label} • Video: ${_videoQuality.label}',
                 trailing: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
                       decoration: BoxDecoration(
                         color: const Color(0xFFFF85A1).withValues(alpha: 0.12),
                         borderRadius: BorderRadius.circular(8),
@@ -1268,9 +1287,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget _buildAccountCard() {
     final user = _authService.currentUser;
     final email = user?.email ?? 'Unknown Email';
-    final isGoogleUser = user?.providerData
-            .any((info) => info.providerId == 'google.com') ??
-        false;
+    final isGoogleUser = user?.extra['authProvider'] == 'google';
 
     return Container(
       decoration: BoxDecoration(
@@ -1296,8 +1313,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
             _buildSettingsTile(
               icon: Icons.key_rounded,
               iconColor: const Color(0xFFF59E0B),
-              title: isGoogleUser ? 'Set Account Password' : 'Set Backup Password',
-              subtitle: 'Create a password to enable direct login with email & password',
+              title: isGoogleUser
+                  ? 'Set Account Password'
+                  : 'Set Backup Password',
+              subtitle:
+                  'Create a password to enable direct login with email & password',
               onTap: _openPasswordScreen,
               isLast: true,
             )
@@ -1465,6 +1485,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
       child: Column(
         children: [
           _buildSettingsTile(
+            icon: Icons.system_update_rounded,
+            iconColor: const Color(0xFF3B82F6),
+            title: 'Check for Updates',
+            subtitle: 'Current v${UpdateService.currentVersion} • GitHub Releases',
+            onTap: () => _handleCheckForUpdates(context),
+          ),
+          _buildSettingsTile(
             icon: Icons.explore_rounded,
             iconColor: const Color(0xFFF59E0B),
             title: 'App Tour & Welcome Guide',
@@ -1493,10 +1520,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   SnackBar(
                     content: const Row(
                       children: [
-                        Icon(Icons.check_circle_rounded, color: Colors.white, size: 20),
+                        Icon(
+                          Icons.check_circle_rounded,
+                          color: Colors.white,
+                          size: 20,
+                        ),
                         SizedBox(width: 10),
                         Expanded(
-                          child: Text('Test notification sent! Check your notification bar.'),
+                          child: Text(
+                            'Test notification sent! Check your notification bar.',
+                          ),
                         ),
                       ],
                     ),
@@ -1562,8 +1595,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return Column(
       children: [
         ListTile(
-          contentPadding:
-              const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 16,
+            vertical: 4,
+          ),
           leading: Container(
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
@@ -1592,7 +1627,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
               color: isDark ? Colors.white60 : Colors.black54,
             ),
           ),
-          trailing: trailing ??
+          trailing:
+              trailing ??
               Icon(
                 Icons.chevron_right_rounded,
                 color: isDark ? Colors.white30 : Colors.black26,
@@ -1629,8 +1665,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return Column(
       children: [
         ListTile(
-          contentPadding:
-              const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 20,
+            vertical: 6,
+          ),
           leading: Container(
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
@@ -1683,9 +1721,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       context: context,
       builder: (context) => AlertDialog(
         backgroundColor: Theme.of(context).cardColor,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: const Text('Help & Support'),
         content: const Column(
           mainAxisSize: MainAxisSize.min,
@@ -1739,18 +1775,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
         content: Text(
           'Are you sure you want to log out of CloudGuard?',
-          style: TextStyle(
-            color: isDark ? Colors.white70 : Colors.black54,
-          ),
+          style: TextStyle(color: isDark ? Colors.white70 : Colors.black54),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
             child: Text(
               'Cancel',
-              style: TextStyle(
-                color: isDark ? Colors.white60 : Colors.black54,
-              ),
+              style: TextStyle(color: isDark ? Colors.white60 : Colors.black54),
             ),
           ),
           ElevatedButton(
@@ -1772,7 +1804,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
     if (confirm == true) {
       if (mounted) {
-        Navigator.of(context, rootNavigator: true).popUntil((route) => route.isFirst);
+        Navigator.of(
+          context,
+          rootNavigator: true,
+        ).popUntil((route) => route.isFirst);
       }
       await _authService.signOut();
     }
@@ -1784,10 +1819,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => ChangePasswordScreen(
-          email: email,
-          hasPassword: _hasPassword,
-        ),
+        builder: (_) =>
+            ChangePasswordScreen(email: email, hasPassword: _hasPassword),
       ),
     ).then((val) {
       if (val == true || mounted) {
@@ -1795,7 +1828,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
       }
     });
   }
-
 
   void _showHiddenFolderGuide() {
     showModalBottomSheet(
@@ -1916,6 +1948,29 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
       ],
     );
+  }
+
+  Future<void> _handleCheckForUpdates(BuildContext context) async {
+    EnhancedDialog.showNotification(context, 'Checking GitHub Releases...');
+    try {
+      final info = await UpdateService().checkForUpdates(respectSkipped: false);
+      if (!context.mounted) return;
+      if (info != null && info.hasUpdate) {
+        await InAppUpdateDialog.show(context, info, allowSkip: false);
+      } else {
+        EnhancedDialog.showSuccessSnackbar(
+          context,
+          'You are on the latest version (v${UpdateService.currentVersion})',
+        );
+      }
+    } catch (e) {
+      if (context.mounted) {
+        EnhancedDialog.showErrorSnackbar(
+          context,
+          'Could not check for updates: ${e.toString().replaceFirst('Exception: ', '')}',
+        );
+      }
+    }
   }
 }
 

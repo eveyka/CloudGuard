@@ -4,7 +4,7 @@ import 'dart:io';
 import 'dart:ui';
 import 'package:archive/archive.dart';
 import 'package:dio/dio.dart';
-import 'package:firebase_auth/firebase_auth.dart';
+import 'package:personalcloud/services/auth_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
@@ -511,7 +511,7 @@ class _DocumentViewerScreenState extends State<DocumentViewerScreen> {
     final newImportant = !_isImportant;
     setState(() => _isImportant = newImportant);
 
-    final user = FirebaseAuth.instance.currentUser;
+    final user = AuthService().currentUser;
     if (user != null) {
       try {
         final updated = _currentFile.copyWith(isImportant: newImportant);
@@ -653,7 +653,7 @@ class _DocumentViewerScreenState extends State<DocumentViewerScreen> {
     );
 
     if (newName != null && newName != _currentFile.name) {
-      final user = FirebaseAuth.instance.currentUser;
+      final user = AuthService().currentUser;
       if (user != null) {
         final updated = _currentFile.copyWith(name: newName);
         await _firestoreService.updateFile(user.uid, updated);
@@ -678,7 +678,7 @@ class _DocumentViewerScreenState extends State<DocumentViewerScreen> {
     );
 
     if (confirmed == true) {
-      final user = FirebaseAuth.instance.currentUser;
+      final user = AuthService().currentUser;
       if (user != null) {
         await _firestoreService.softDeleteFile(user.uid, _currentFile.id);
         if (mounted) {

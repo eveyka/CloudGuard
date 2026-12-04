@@ -1,5 +1,5 @@
 import 'dart:io';
-import 'package:cloud_firestore/cloud_firestore.dart';
+import 'model_helpers.dart';
 
 enum FileType { image, document, music, video }
 
@@ -57,7 +57,7 @@ class FileModel {
       'name': name,
       'path': path,
       'type': type.toString().split('.').last, // 'image' or 'document'
-      'dateAdded': Timestamp.fromDate(dateAdded),
+      'dateAdded': dateAdded.toIso8601String(),
       'isImportant': isImportant,
       'size': size,
       'downloadUrl': downloadUrl,
@@ -67,13 +67,12 @@ class FileModel {
       'section': section,
     };
     if (deletedAt != null) {
-      map['deletedAt'] = Timestamp.fromDate(deletedAt!);
+      map['deletedAt'] = deletedAt!.toIso8601String();
     }
     return map;
   }
 
-  factory FileModel.fromSnapshot(DocumentSnapshot doc) {
-    Map<String, dynamic> data = doc.data() as Map<String, dynamic>;
+  factory FileModel.fromMap(Map<String, dynamic> data, {String? id}) {
 
     String rawPath = data['path'] ?? '';
     final urlStr = data['downloadUrl'] as String?;
@@ -91,13 +90,10 @@ class FileModel {
       } catch (_) {}
     }
 
-    DateTime? deletedAt;
-    if (data['deletedAt'] is Timestamp) {
-      deletedAt = (data['deletedAt'] as Timestamp).toDate();
-    }
+    DateTime? deletedAt = parseNullableModelDate(data['deletedAt']);
 
     return FileModel(
-      id: doc.id,
+      id: id ?? (data['id']?.toString() ?? ''),
       name: data['name'] ?? '',
       path: rawPath,
       type: () {
@@ -128,11 +124,7 @@ class FileModel {
         }
         return FileType.document;
       }(),
-      dateAdded: data['dateAdded'] is Timestamp
-          ? (data['dateAdded'] as Timestamp).toDate()
-          : (data['dateAdded'] is DateTime
-              ? data['dateAdded'] as DateTime
-              : DateTime.now()),
+      dateAdded: parseModelDate(data['dateAdded']),
       isImportant: data['isImportant'] ?? false,
       size: data['size'] ?? '0 KB',
       downloadUrl: data['downloadUrl'],

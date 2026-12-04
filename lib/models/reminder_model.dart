@@ -1,4 +1,4 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
+import 'model_helpers.dart';
 
 class ReminderModel {
   final String id;
@@ -16,17 +16,16 @@ class ReminderModel {
   Map<String, dynamic> toMap() {
     return {
       'title': title,
-      'dateTime': Timestamp.fromDate(dateTime),
+      'dateTime': dateTime.toIso8601String(),
       'isCompleted': isCompleted,
     };
   }
 
-  factory ReminderModel.fromSnapshot(DocumentSnapshot doc) {
-    final data = doc.data() as Map<String, dynamic>;
+  factory ReminderModel.fromMap(Map<String, dynamic> data, {String? id}) {
     return ReminderModel(
-      id: doc.id,
+      id: id ?? (data['id']?.toString() ?? ''),
       title: data['title'] ?? '',
-      dateTime: (data['dateTime'] as Timestamp).toDate(),
+      dateTime: parseModelDate(data['dateTime']),
       isCompleted: data['isCompleted'] ?? false,
     );
   }

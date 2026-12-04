@@ -4,7 +4,6 @@ import 'package:personalcloud/widgets/enhanced_dialogs.dart';
 import 'package:razorpay_flutter/razorpay_flutter.dart';
 import 'package:personalcloud/services/firestore_service.dart';
 import 'package:personalcloud/services/auth_service.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:personalcloud/widgets/scale_tap.dart';
 import 'package:personalcloud/models/user_storage_model.dart';
 
@@ -43,18 +42,15 @@ class _PurchaseStorageScreenState extends State<PurchaseStorageScreen> {
 
   Future<void> _loadSettings() async {
     try {
-      final snapshot = await FirebaseFirestore.instance
-          .collection('settings')
-          .doc('app_config')
-          .get();
-      if (snapshot.exists && mounted) {
-        final data = snapshot.data()!;
+      final items = await _firestoreService.getGlobalCollection('settings');
+      final appConfig = items.where((e) => e['id'] == 'app_config').firstOrNull;
+      if (appConfig != null && mounted) {
         setState(() {
-          _offersAllowed = data['offers_allowed'] ?? true;
+          _offersAllowed = appConfig['offers_allowed'] ?? true;
         });
       }
     } catch (e) {
-      debugPrint('Firestore read error on settings/app_config: $e');
+      debugPrint('Settings read error on settings/app_config: $e');
     }
   }
 
@@ -84,13 +80,13 @@ class _PurchaseStorageScreenState extends State<PurchaseStorageScreen> {
     final code = _couponController.text.trim().toUpperCase();
     if (code.isEmpty) return;
 
-    final snapshot = await FirebaseFirestore.instance
-        .collection('coupons')
-        .where('code', isEqualTo: code)
-        .get();
+    final coupons = await _firestoreService.getGlobalCollection('coupons');
+    final matched = coupons
+        .where((c) => (c['code'] ?? '').toString().toUpperCase() == code)
+        .toList();
 
-    if (snapshot.docs.isNotEmpty) {
-      final couponData = snapshot.docs.first.data();
+    if (matched.isNotEmpty) {
+      final couponData = matched.first;
       final maxUses = couponData['maxUses'] ?? 0;
       final usedCount = couponData['usedCount'] ?? 0;
       if (maxUses > 0 && usedCount >= maxUses) {
@@ -102,7 +98,7 @@ class _PurchaseStorageScreenState extends State<PurchaseStorageScreen> {
       }
       setState(() {
         _appliedCoupon = couponData;
-        _appliedCoupon!['id'] = snapshot.docs.first.id;
+        _appliedCoupon!['id'] = couponData['id'];
         _couponError = '';
       });
       if (mounted) {
@@ -560,12 +556,8 @@ class _PurchaseStorageScreenState extends State<PurchaseStorageScreen> {
 
   Widget _buildPlansList() {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    return StreamBuilder<QuerySnapshot>(
-      stream: FirebaseFirestore.instance
-          .collection('storage_plans')
-          .where('active', isEqualTo: true)
-          .orderBy('storageGB')
-          .snapshots(),
+    return FutureBuilder<List<Map<String, dynamic>>>(
+      future: _firestoreService.getGlobalCollection('storage_plans'),
       builder: (context, snapshot) {
         if (snapshot.hasError) {
           return _buildNoPlansFallback();
@@ -580,16 +572,21 @@ class _PurchaseStorageScreenState extends State<PurchaseStorageScreen> {
           );
         }
 
-        if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
+        final activePlans = (snapshot.data ?? [])
+            .where((p) => p['active'] == true)
+            .toList()
+          ..sort((a, b) => ((a['storageGB'] ?? 0) as num).compareTo((b['storageGB'] ?? 0) as num));
+
+        if (activePlans.isEmpty) {
           return _buildNoPlansFallback();
         }
 
-        final plans = snapshot.data!.docs;
+        final plans = activePlans;
         return Column(
           children: plans.asMap().entries.map((entry) {
-            final doc = entry.value;
-            final plan = doc.data() as Map<String, dynamic>;
-            final isSelected = _selectedPlan?['_id'] == doc.id;
+            final plan = entry.value;
+            final docId = (plan['id'] ?? '').toString();
+            final isSelected = _selectedPlan?['_id'] == docId;
             final gb = plan['storageGB'] ?? 0;
             final monthly = (plan['monthlyPrice'] ?? 0).toDouble();
             final yearly = (plan['yearlyPrice'] ?? 0).toDouble();
@@ -616,7 +613,7 @@ class _PurchaseStorageScreenState extends State<PurchaseStorageScreen> {
             return GestureDetector(
               onTap: () {
                 setState(() {
-                  _selectedPlan = {...plan, '_id': doc.id};
+                  _selectedPlan = {...plan, '_id': docId};
                   _appliedCoupon = null;
                   _couponController.clear();
                   _couponError = '';

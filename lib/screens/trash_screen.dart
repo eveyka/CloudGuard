@@ -908,89 +908,27 @@ class _TrashScreenState extends State<TrashScreen>
                       : (widget.categoryName != null
                           ? '${widget.categoryName} Trash'
                           : 'Trash Bin'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     color: isDark ? Colors.white : Colors.black87,
                     fontWeight: FontWeight.bold,
-                    fontSize: 18,
+                    fontSize: 19,
                   ),
                 ),
-                if (deletedFiles.isNotEmpty)
-                  Text(
-                    '${deletedFiles.length} item${deletedFiles.length == 1 ? '' : 's'} · Auto-deletes in 30 days',
-                    style: TextStyle(
-                      color: isDark ? Colors.white54 : Colors.black45,
-                      fontSize: 11,
-                    ),
+                Text(
+                  deletedFiles.isEmpty
+                      ? 'Auto-deletes after 30 days'
+                      : '${deletedFiles.length} ${deletedFiles.length == 1 ? 'item' : 'items'} · Auto-deletes in 30 days',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: isDark ? Colors.white54 : Colors.black45,
+                    fontSize: 12,
                   ),
+                ),
               ],
             ),
-            actions: [
-              if (deletedFiles.isNotEmpty) ...[
-                // Restore All
-                ScaleTap(
-                  onTap: () => _restoreAllFiles(deletedFiles),
-                  child: Container(
-                    margin: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF10B981).withOpacity(0.15),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: const Color(0xFF10B981).withOpacity(0.3)),
-                    ),
-                    child: const Row(
-                      children: [
-                        Icon(Icons.restore_rounded, color: Color(0xFF10B981), size: 16),
-                        SizedBox(width: 4),
-                        Text(
-                          'Restore All',
-                          style: TextStyle(
-                            color: Color(0xFF10B981),
-                            fontWeight: FontWeight.bold,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-
-                // Empty Trash
-                ScaleTap(
-                  onTap: () => _emptyTrash(deletedFiles),
-                  child: Container(
-                    margin: const EdgeInsets.only(right: 14, left: 4, top: 10, bottom: 10),
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        colors: [Colors.red.shade600, Colors.red.shade800],
-                      ),
-                      borderRadius: BorderRadius.circular(12),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.red.withOpacity(0.35),
-                          blurRadius: 8,
-                          offset: const Offset(0, 3),
-                        ),
-                      ],
-                    ),
-                    child: const Row(
-                      children: [
-                        Icon(Icons.delete_forever_rounded, color: Colors.white, size: 16),
-                        SizedBox(width: 4),
-                        Text(
-                          'Empty',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ],
           ),
           body: snapshot.connectionState == ConnectionState.waiting && !snapshot.hasData
               ? const SkeletonFilesList(itemCount: 6)
@@ -1006,6 +944,80 @@ class _TrashScreenState extends State<TrashScreen>
                         // Summary Banner
                         _buildSummaryCard(deletedFiles),
                         const SizedBox(height: 12),
+
+                        // Structured Bulk Action Bar (Restore All / Empty Trash)
+                        Row(
+                          children: [
+                            Expanded(
+                              child: ScaleTap(
+                                onTap: () => _restoreAllFiles(deletedFiles),
+                                child: Container(
+                                  height: 44,
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFF10B981).withValues(alpha: 0.14),
+                                    borderRadius: BorderRadius.circular(14),
+                                    border: Border.all(
+                                      color: const Color(0xFF10B981).withValues(alpha: 0.35),
+                                    ),
+                                  ),
+                                  child: const Row(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      Icon(Icons.restore_rounded, color: Color(0xFF10B981), size: 18),
+                                      SizedBox(width: 6),
+                                      Text(
+                                        'Restore All',
+                                        style: TextStyle(
+                                          color: Color(0xFF10B981),
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 13.5,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: ScaleTap(
+                                onTap: () => _emptyTrash(deletedFiles),
+                                child: Container(
+                                  height: 44,
+                                  decoration: BoxDecoration(
+                                    gradient: LinearGradient(
+                                      colors: [Colors.red.shade500, Colors.red.shade700],
+                                    ),
+                                    borderRadius: BorderRadius.circular(14),
+                                    boxShadow: [
+                                      BoxShadow(
+                                        color: Colors.red.withValues(alpha: 0.28),
+                                        blurRadius: 10,
+                                        offset: const Offset(0, 4),
+                                      ),
+                                    ],
+                                  ),
+                                  child: const Row(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      Icon(Icons.delete_forever_rounded, color: Colors.white, size: 18),
+                                      SizedBox(width: 6),
+                                      Text(
+                                        'Empty Trash',
+                                        style: TextStyle(
+                                          color: Colors.white,
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 13.5,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 14),
 
                         // Category Filter Chips
                         if (filterItems.length > 2) ...[
@@ -1205,98 +1217,105 @@ class _TrashScreenState extends State<TrashScreen>
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: [
-            Colors.red.shade900.withValues(alpha: 0.4),
-            Colors.red.shade800.withValues(alpha: 0.15),
+            Colors.red.shade900.withValues(alpha: isDark ? 0.35 : 0.14),
+            Colors.red.shade800.withValues(alpha: isDark ? 0.14 : 0.05),
           ],
         ),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: Colors.red.withValues(alpha: 0.2)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.red.withValues(alpha: 0.08),
-            blurRadius: 14,
-            offset: const Offset(0, 4),
-          ),
-        ],
+        border: Border.all(color: Colors.red.withValues(alpha: 0.22)),
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: Colors.red.withValues(alpha: 0.15),
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: const Icon(
-              Icons.delete_sweep_rounded,
-              color: Colors.redAccent,
-              size: 26,
-            ),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Trash Bin Items',
-                  style: TextStyle(
-                    color: isDark ? Colors.white60 : Colors.black54,
-                    fontSize: 12,
-                  ),
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: Colors.red.withValues(alpha: 0.15),
+                  borderRadius: BorderRadius.circular(12),
                 ),
-                const SizedBox(height: 3),
-                Text(
-                  '${files.length} items · $sizeStr stored',
-                  style: TextStyle(
-                    color: isDark ? Colors.white : Colors.black87,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 15,
-                  ),
+                child: const Icon(
+                  Icons.delete_sweep_rounded,
+                  color: Colors.redAccent,
+                  size: 22,
                 ),
-                if (urgentCount > 0) ...[
-                  const SizedBox(height: 3),
-                  Row(
-                    children: [
-                      const Icon(Icons.warning_amber_rounded, size: 12, color: Color(0xFFF87171)),
-                      const SizedBox(width: 3),
-                      Text(
-                        '$urgentCount ${urgentCount == 1 ? "item" : "items"} expiring in ≤ 3 days',
-                        style: const TextStyle(
-                          color: Color(0xFFF87171),
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                        ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Trash Storage',
+                      style: TextStyle(
+                        color: isDark ? Colors.white60 : Colors.black54,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
                       ),
-                    ],
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '${files.length} ${files.length == 1 ? 'item' : 'items'} · $sizeStr',
+                      style: TextStyle(
+                        color: isDark ? Colors.white : Colors.black87,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 16,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                decoration: BoxDecoration(
+                  color: Colors.orange.withValues(alpha: 0.15),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: Colors.orange.withValues(alpha: 0.32)),
+                ),
+                child: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.timer_outlined, color: Colors.orange, size: 13),
+                    SizedBox(width: 4),
+                    Text(
+                      '30-Day Purge',
+                      style: TextStyle(
+                        color: Colors.orange,
+                        fontSize: 11,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          if (urgentCount > 0) ...[
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: Colors.redAccent.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.warning_amber_rounded, size: 14, color: Color(0xFFF87171)),
+                  const SizedBox(width: 6),
+                  Text(
+                    '$urgentCount ${urgentCount == 1 ? "item" : "items"} expiring in ≤ 3 days',
+                    style: const TextStyle(
+                      color: Color(0xFFF87171),
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ],
-              ],
+              ),
             ),
-          ),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-            decoration: BoxDecoration(
-              color: Colors.orange.withOpacity(0.15),
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: Colors.orange.withOpacity(0.3)),
-            ),
-            child: const Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(Icons.timer_outlined, color: Colors.orange, size: 13),
-                SizedBox(width: 4),
-                Text(
-                  '30 Days Auto-Purge',
-                  style: TextStyle(
-                    color: Colors.orange,
-                    fontSize: 11,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ],
-            ),
-          ),
+          ],
         ],
       ),
     );

@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_animate/flutter_animate.dart';
@@ -181,6 +183,45 @@ class _PasswordListScreenState extends State<PasswordListScreen> {
                                   obscurePassword = !obscurePassword;
                                 });
                               },
+                            ),
+                            const SizedBox(height: 8),
+                            Align(
+                              alignment: Alignment.centerRight,
+                              child: GestureDetector(
+                                onTap: () {
+                                  final generated = _generateStrongPassword();
+                                  setDialogState(() {
+                                    passwordController.text = generated;
+                                    obscurePassword = false;
+                                  });
+                                },
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                  decoration: BoxDecoration(
+                                    color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.12),
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        Icons.auto_fix_high_rounded,
+                                        size: 14,
+                                        color: Theme.of(context).colorScheme.primary,
+                                      ),
+                                      const SizedBox(width: 5),
+                                      Text(
+                                        'Generate Strong Password',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w600,
+                                          color: Theme.of(context).colorScheme.primary,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
                             ),
                             SizedBox(height: 20),
                             _buildPremiumTextField(
@@ -512,6 +553,45 @@ class _PasswordListScreenState extends State<PasswordListScreen> {
                                   obscurePassword = !obscurePassword;
                                 });
                               },
+                            ),
+                            const SizedBox(height: 8),
+                            Align(
+                              alignment: Alignment.centerRight,
+                              child: GestureDetector(
+                                onTap: () {
+                                  final generated = _generateStrongPassword();
+                                  setDialogState(() {
+                                    passwordController.text = generated;
+                                    obscurePassword = false;
+                                  });
+                                },
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                  decoration: BoxDecoration(
+                                    color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.12),
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        Icons.auto_fix_high_rounded,
+                                        size: 14,
+                                        color: Theme.of(context).colorScheme.primary,
+                                      ),
+                                      const SizedBox(width: 5),
+                                      Text(
+                                        'Generate Strong Password',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w600,
+                                          color: Theme.of(context).colorScheme.primary,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
                             ),
                             SizedBox(height: 20),
                             _buildPremiumTextField(
@@ -926,10 +1006,31 @@ class _PasswordListScreenState extends State<PasswordListScreen> {
     );
   }
 
+  Timer? _clipboardClearTimer;
+
+  String _generateStrongPassword({int length = 16}) {
+    const chars =
+        'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#\$%^&*_-+=';
+    final rng = Random.secure();
+    return List.generate(length, (_) => chars[rng.nextInt(chars.length)]).join();
+  }
+
   void _copyToClipboard(String text, String label) {
     Clipboard.setData(ClipboardData(text: text));
+    final isSensitive = label.toLowerCase().contains('password');
+    if (isSensitive) {
+      _clipboardClearTimer?.cancel();
+      _clipboardClearTimer = Timer(const Duration(seconds: 30), () {
+        Clipboard.setData(const ClipboardData(text: ''));
+      });
+    }
     if (!mounted) return;
-    EnhancedDialog.showSuccessSnackbar(context, '$label copied to clipboard');
+    EnhancedDialog.showSuccessSnackbar(
+      context,
+      isSensitive
+          ? '$label copied (auto-clears in 30s)'
+          : '$label copied to clipboard',
+    );
   }
 
   @override

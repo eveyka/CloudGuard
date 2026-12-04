@@ -183,6 +183,68 @@ class SkeletonLine extends StatelessWidget {
 /// FULL-FEATURED SCREEN SKELETON VIEW COMPONENTS
 /// ─────────────────────────────────────────────────────────────────────────────
 
+/// 0. Structured Category Grid Skeleton (matches HomeScreen 2x2 category cards)
+class SkeletonCategoriesGrid extends StatelessWidget {
+  final int itemCount;
+
+  const SkeletonCategoriesGrid({super.key, this.itemCount = 4});
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: GridView.builder(
+        physics: const NeverScrollableScrollPhysics(),
+        shrinkWrap: true,
+        padding: EdgeInsets.zero,
+        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: 2,
+          crossAxisSpacing: 12,
+          mainAxisSpacing: 12,
+          childAspectRatio: 1.45,
+        ),
+        itemCount: itemCount,
+        itemBuilder: (context, index) {
+          return Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: Theme.of(context).cardColor,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(
+                color: (isDark ? Colors.white : Colors.black87).withValues(alpha: 0.06),
+              ),
+            ),
+            child: ShimmerLoading(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: const [
+                      SkeletonBox(width: 40, height: 40, borderRadius: 12),
+                      SkeletonLine(width: 34, height: 18, borderRadius: 9),
+                    ],
+                  ),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: const [
+                      SkeletonLine(width: 88, height: 14, borderRadius: 6),
+                      SizedBox(height: 6),
+                      SkeletonLine(width: 56, height: 10, borderRadius: 5),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
 /// 1. Home Screen Skeleton Loading View
 class SkeletonHomeView extends StatelessWidget {
   const SkeletonHomeView({super.key});
@@ -276,25 +338,29 @@ class SkeletonFilesGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ShimmerLoading(
-      child: GridView.builder(
-        physics: const NeverScrollableScrollPhysics(),
-        shrinkWrap: true,
-        padding: const EdgeInsets.all(16),
-        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: crossAxisCount,
-          crossAxisSpacing: 14,
-          mainAxisSpacing: 14,
-          childAspectRatio: 0.85,
-        ),
-        itemCount: itemCount,
-        itemBuilder: (context, index) {
-          return Container(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(18),
-              color: Theme.of(context).cardColor,
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return GridView.builder(
+      physics: const NeverScrollableScrollPhysics(),
+      shrinkWrap: true,
+      padding: const EdgeInsets.all(16),
+      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: crossAxisCount,
+        crossAxisSpacing: 14,
+        mainAxisSpacing: 14,
+        childAspectRatio: 0.85,
+      ),
+      itemCount: itemCount,
+      itemBuilder: (context, index) {
+        return Container(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(18),
+            color: Theme.of(context).cardColor,
+            border: Border.all(
+              color: (isDark ? Colors.white : Colors.black87).withValues(alpha: 0.06),
             ),
-            padding: const EdgeInsets.all(10),
+          ),
+          padding: const EdgeInsets.all(10),
+          child: ShimmerLoading(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: const [
@@ -310,9 +376,9 @@ class SkeletonFilesGrid extends StatelessWidget {
                 SkeletonLine(width: 50, height: 10),
               ],
             ),
-          );
-        },
-      ),
+          ),
+        );
+      },
     );
   }
 }
@@ -330,20 +396,24 @@ class SkeletonFilesList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ShimmerLoading(
-      child: ListView.separated(
-        physics: const NeverScrollableScrollPhysics(),
-        shrinkWrap: true,
-        padding: padding,
-        itemCount: itemCount,
-        separatorBuilder: (_, _) => const SizedBox(height: 12),
-        itemBuilder: (context, index) {
-          return Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(16),
-              color: Theme.of(context).cardColor,
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return ListView.separated(
+      physics: const NeverScrollableScrollPhysics(),
+      shrinkWrap: true,
+      padding: padding,
+      itemCount: itemCount,
+      separatorBuilder: (_, _) => const SizedBox(height: 12),
+      itemBuilder: (context, index) {
+        return Container(
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            color: Theme.of(context).cardColor,
+            border: Border.all(
+              color: (isDark ? Colors.white : Colors.black87).withValues(alpha: 0.06),
             ),
+          ),
+          child: ShimmerLoading(
             child: Row(
               children: const [
                 SkeletonBox(width: 48, height: 48, borderRadius: 12),
@@ -361,9 +431,9 @@ class SkeletonFilesList extends StatelessWidget {
                 SkeletonCircle(size: 24),
               ],
             ),
-          );
-        },
-      ),
+          ),
+        );
+      },
     );
   }
 }

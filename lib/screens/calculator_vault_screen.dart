@@ -48,7 +48,7 @@ class _CalculatorVaultScreenState extends State<CalculatorVaultScreen> {
     setState(() {
       _inputBuffer += digit;
 
-      if (_shouldResetDisplayOnNextDigit || _displayValue == '0') {
+      if (_shouldResetDisplayOnNextDigit || _displayValue == '0' || _displayValue == 'Error') {
         _displayValue = digit;
         _shouldResetDisplayOnNextDigit = false;
       } else {
@@ -63,7 +63,7 @@ class _CalculatorVaultScreenState extends State<CalculatorVaultScreen> {
     HapticFeedback.selectionClick();
     setState(() {
       _inputBuffer += '.';
-      if (_shouldResetDisplayOnNextDigit) {
+      if (_shouldResetDisplayOnNextDigit || _displayValue == 'Error') {
         _displayValue = '0.';
         _shouldResetDisplayOnNextDigit = false;
       } else if (!_displayValue.contains('.')) {
@@ -75,7 +75,7 @@ class _CalculatorVaultScreenState extends State<CalculatorVaultScreen> {
   void _onOperatorPressed(String op) {
     HapticFeedback.lightImpact();
     setState(() {
-      final currentVal = double.tryParse(_displayValue) ?? 0.0;
+      final currentVal = _parseDisplayValue();
 
       if (_firstOperand != null && _pendingOperator != null && !_shouldResetDisplayOnNextDigit) {
         _firstOperand = _computeResult(_firstOperand!, currentVal, _pendingOperator!);
@@ -91,13 +91,19 @@ class _CalculatorVaultScreenState extends State<CalculatorVaultScreen> {
     });
   }
 
-  void _onEqualPressed() {
+  Future<void> _onEqualPressed() async {
     HapticFeedback.mediumImpact();
+    await _lockService.init();
+    if (!mounted) return;
 
     // ── Check Secret PIN ──
-    final targetPin = widget.correctPin ??
-        widget.category?.hiddenFolderPassword ??
-        _lockService.storedPin;
+    final widgetPin = widget.correctPin;
+    final categoryPin = widget.category?.hiddenFolderPassword;
+    final targetPin = (widgetPin != null && widgetPin.isNotEmpty)
+        ? widgetPin
+        : (categoryPin != null && categoryPin.isNotEmpty)
+            ? categoryPin
+            : _lockService.storedPin;
 
     final decoyPin = _lockService.decoyPin;
 
@@ -116,7 +122,7 @@ class _CalculatorVaultScreenState extends State<CalculatorVaultScreen> {
     // Otherwise, calculate math normally without giving away that this is a vault
     setState(() {
       if (_firstOperand != null && _pendingOperator != null) {
-        final secondOperand = double.tryParse(_displayValue) ?? 0.0;
+        final secondOperand = _parseDisplayValue();
         final result = _computeResult(_firstOperand!, secondOperand, _pendingOperator!);
 
         _expression = '${_formatNumber(_firstOperand!)} $_pendingOperator ${_formatNumber(secondOperand)} =';
@@ -239,7 +245,7 @@ class _CalculatorVaultScreenState extends State<CalculatorVaultScreen> {
   void _onToggleSignPressed() {
     HapticFeedback.selectionClick();
     setState(() {
-      if (_displayValue != '0') {
+      if (_displayValue != '0' && _displayValue != 'Error') {
         if (_displayValue.startsWith('-')) {
           _displayValue = _displayValue.substring(1);
         } else {
@@ -252,11 +258,15 @@ class _CalculatorVaultScreenState extends State<CalculatorVaultScreen> {
   void _onPercentPressed() {
     HapticFeedback.selectionClick();
     setState(() {
-      final val = double.tryParse(_displayValue) ?? 0.0;
+      final val = _parseDisplayValue();
       final result = val / 100.0;
       _displayValue = _formatNumber(result);
       _shouldResetDisplayOnNextDigit = true;
     });
+  }
+
+  double _parseDisplayValue() {
+    return double.tryParse(_displayValue.replaceAll(',', '')) ?? 0.0;
   }
 
   double _computeResult(double a, double b, String op) {
@@ -271,7 +281,7 @@ class _CalculatorVaultScreenState extends State<CalculatorVaultScreen> {
         return a * b;
       case '÷':
       case '/':
-        return b == 0 ? 0 : a / b;
+        return b == 0 ? double.nan : a / b;
       default:
         return b;
     }
@@ -279,10 +289,10 @@ class _CalculatorVaultScreenState extends State<CalculatorVaultScreen> {
 
   String _formatNumber(double num) {
     if (num.isNaN || num.isInfinite) return 'Error';
-    if (num == num.toInt()) {
-      return NumberFormat('#,###').format(num.toInt());
+    if (num == num.truncateToDouble() && num.abs() < 9007199254740992) {
+      return NumberFormat('#,##0').format(num.toInt());
     }
-    return NumberFormat('#,###.######').format(num);
+    return NumberFormat('#,##0.######').format(num);
   }
 
   void _unlockVault({required bool isDecoy}) {

@@ -1,4 +1,4 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
+import 'model_helpers.dart';
 
 class ImportantDateModel {
   final String id;
@@ -18,30 +18,17 @@ class ImportantDateModel {
   Map<String, dynamic> toMap() {
     return {
       'title': title,
-      'date': Timestamp.fromDate(date),
+      'date': date.toIso8601String(),
       'type': type,
       'description': description,
     };
   }
 
-  factory ImportantDateModel.fromSnapshot(DocumentSnapshot doc) {
-    final rawData = doc.data();
-    if (rawData == null || rawData is! Map<String, dynamic>) {
-      return ImportantDateModel(
-        id: doc.id,
-        title: '',
-        date: DateTime.now(),
-        type: 'Other',
-        description: '',
-      );
-    }
-    final data = rawData;
+  factory ImportantDateModel.fromMap(Map<String, dynamic> data, {String? id}) {
     return ImportantDateModel(
-      id: doc.id,
+      id: id ?? (data['id']?.toString() ?? ''),
       title: (data['title'] as String?) ?? '',
-      date: (data['date'] is Timestamp)
-          ? (data['date'] as Timestamp).toDate()
-          : DateTime.now(),
+      date: parseModelDate(data['date']),
       type: (data['type'] as String?) ?? 'Other',
       description: (data['description'] as String?) ?? '',
     );

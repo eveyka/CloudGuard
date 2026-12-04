@@ -1,4 +1,4 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
+import 'model_helpers.dart';
 
 class NoteModel {
   final String id;
@@ -31,7 +31,7 @@ class NoteModel {
     return {
       'title': title,
       'content': content,
-      'dateAdded': Timestamp.fromDate(dateAdded),
+      'dateAdded': dateAdded.toIso8601String(),
       'color': color,
       'isArchived': isArchived,
       'isPinned': isPinned,
@@ -42,24 +42,12 @@ class NoteModel {
     };
   }
 
-  factory NoteModel.fromSnapshot(DocumentSnapshot doc) {
-    final rawData = doc.data();
-    if (rawData == null || rawData is! Map<String, dynamic>) {
-      return NoteModel(
-        id: doc.id,
-        title: '',
-        content: '',
-        dateAdded: DateTime.now(),
-      );
-    }
-    final data = rawData;
+  factory NoteModel.fromMap(Map<String, dynamic> data, {String? id}) {
     return NoteModel(
-      id: doc.id,
+      id: id ?? (data['id']?.toString() ?? ''),
       title: (data['title'] as String?) ?? '',
       content: (data['content'] as String?) ?? '',
-      dateAdded: (data['dateAdded'] is Timestamp)
-          ? (data['dateAdded'] as Timestamp).toDate()
-          : DateTime.now(),
+      dateAdded: parseModelDate(data['dateAdded']),
       color: (data['color'] as num?)?.toInt() ?? 0xFF1E1E1E,
       isArchived: (data['isArchived'] as bool?) ?? false,
       isPinned: (data['isPinned'] as bool?) ?? false,

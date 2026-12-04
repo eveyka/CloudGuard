@@ -2,7 +2,6 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_animate/flutter_animate.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 
@@ -145,15 +144,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
         'profile',
       );
 
-      await user.updatePhotoURL(result.downloadUrl);
-
-      await FirebaseFirestore.instance
-          .collection('users')
-          .doc(user.uid)
-          .set({
-            'photoURL': result.downloadUrl,
-            'photoPath': result.objectName,
-          }, SetOptions(merge: true));
+      await _firestoreService.updateUserFields(user.uid, {
+        'photoURL': result.downloadUrl,
+        'photoPath': result.objectName,
+      });
 
       if (mounted) {
         EnhancedDialog.showSuccessSnackbar(
@@ -277,11 +271,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 Navigator.pop(dialogCtx);
 
                 try {
-                  await user.updateDisplayName(newName);
-                  await FirebaseFirestore.instance
-                      .collection('users')
-                      .doc(user.uid)
-                      .set({'displayName': newName}, SetOptions(merge: true));
+                  await _firestoreService.updateUserFields(user.uid, {'displayName': newName});
 
                   if (mounted) {
                     EnhancedDialog.showSuccessSnackbar(
@@ -725,11 +715,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ),
         ],
       ),
-      body: StreamBuilder<DocumentSnapshot>(
-        stream: FirebaseFirestore.instance
-            .collection('users')
-            .doc(user.uid)
-            .snapshots(),
+      body: StreamBuilder<Map<String, dynamic>?>(
+        stream: _firestoreService.getUserStream(user.uid),
         builder: (context, userSnap) {
           String name = user.displayName ?? 'CloudGuard User';
           String email = user.email ?? 'No email';
@@ -738,16 +725,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
           bool isPremium = false;
           bool isExpired = false;
 
-          if (userSnap.hasData && userSnap.data!.exists) {
-            final data = userSnap.data!.data() as Map<String, dynamic>?;
-            if (data != null) {
+          if (userSnap.hasData && userSnap.data != null) {
+            final data = userSnap.data!;
               name = data['displayName'] ?? name;
               email = data['email'] ?? email;
               photoURL = data['photoURL'] ?? photoURL;
               uniqueId = data['uniqueId'] ?? '';
               isPremium = data['isPremium'] == true;
               isExpired = data['isExpired'] == true;
-            }
           }
 
           return SingleChildScrollView(

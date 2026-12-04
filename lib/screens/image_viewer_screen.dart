@@ -8,7 +8,7 @@ import 'package:intl/intl.dart';
 import 'package:dio/dio.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:gal/gal.dart';
-import 'package:firebase_auth/firebase_auth.dart';
+import '../services/auth_service.dart';
 import 'package:personalcloud/services/firestore_service.dart';
 import 'package:personalcloud/services/r2_service.dart';
 import 'package:personalcloud/services/notification_service.dart';
@@ -162,7 +162,7 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
 
   // ─────────────────── Toggle Important ───────────────────
   Future<void> _toggleImportant() async {
-    final userId = FirebaseAuth.instance.currentUser?.uid;
+    final userId = AuthService().currentUser?.uid;
     if (userId == null) return;
     final file = _currentFile;
     final newValue = !_isImportant;
@@ -749,7 +749,7 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
     );
 
     if (newName != null && newName != file.name) {
-      final userId = FirebaseAuth.instance.currentUser?.uid;
+      final userId = AuthService().currentUser?.uid;
       if (userId != null) {
         final updatedFile = FileModel(
           id: file.id,
@@ -784,7 +784,7 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
     );
 
     if (confirmed == true) {
-      final userId = FirebaseAuth.instance.currentUser?.uid;
+      final userId = AuthService().currentUser?.uid;
       if (userId != null) {
         await FirestoreService().softDeleteFile(userId, file.id);
         if (mounted) {

@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:firebase_core/firebase_core.dart';
-import 'package:firebase_auth/firebase_auth.dart';
+import 'package:personalcloud/services/api_client.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:personalcloud/screens/home_screen.dart';
 import 'package:personalcloud/screens/login_screen.dart';
@@ -18,7 +17,7 @@ void main() async {
 
   // Fast parallel initialization of core services
   await Future.wait([
-    Firebase.initializeApp(),
+    AuthService().init(),
     LockService().init(),
     AppTheme.init(),
   ]);
@@ -137,7 +136,7 @@ class _AuthWrapperState extends State<AuthWrapper> {
       );
     }
 
-    return StreamBuilder<User?>(
+    return StreamBuilder<CloudGuardUser?>(
       stream: AuthService().authStateChanges,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {

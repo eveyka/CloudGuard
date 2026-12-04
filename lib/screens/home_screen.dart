@@ -2,8 +2,6 @@ import 'dart:io';
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:firebase_auth/firebase_auth.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:personalcloud/services/lock_service.dart';
 import 'package:personalcloud/widgets/scale_tap.dart';
 import 'package:personalcloud/models/category_model.dart';
@@ -50,6 +48,8 @@ import 'vault_security_screen.dart';
 import 'notifications_screen.dart';
 import '../models/notification_model.dart';
 import 'package:personalcloud/utils/app_theme.dart';
+import 'package:personalcloud/services/update_service.dart';
+import 'package:personalcloud/widgets/update_dialog.dart';
 
 
 
@@ -82,7 +82,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Stream<List<FileModel>>? _filesStream;
   Stream<List<PasswordModel>>? _passwordsStream;
   Stream<List<ContactModel>>? _contactsStream;
-  Stream<DocumentSnapshot>? _userDocStream;
+  Stream<Map<String, dynamic>?>? _userDocStream;
   Stream<List<NotificationModel>>? _notificationsStream;
   Stream<List<dynamic>>? _combinedSearchStream;
   String? _lastStreamUserId;
@@ -96,12 +96,10 @@ class _HomeScreenState extends State<HomeScreen> {
     _filesStream = _firestoreService.getFiles(userId);
     _passwordsStream = _firestoreService.getPasswords(userId);
     _contactsStream = _firestoreService.getContacts(userId);
-    _userDocStream = FirebaseFirestore.instance
-        .collection('users')
-        .doc(userId)
-        .snapshots();
+    _userDocStream = _firestoreService.getUserStream(userId);
     _notificationsStream = _firestoreService.getNotifications(userId);
     _combinedSearchStream = _combineSearchStreams(userId);
+    _firestoreService.purgeExpiredTrashFiles(userId);
   }
 
   final Map<String, String> _urlCache = {};
@@ -132,8 +130,17 @@ class _HomeScreenState extends State<HomeScreen> {
         _checkAndCreateDefaultCategories();
         _rescheduleNotifications();
         _syncStorageAndCheckPlanExpiry();
+        _checkForAppUpdates();
       }
     });
+  }
+
+  Future<void> _checkForAppUpdates() async {
+    try {
+      final info = await UpdateService().checkForUpdates(respectSkipped: true);
+      if (!mounted || info == null || !info.hasUpdate) return;
+      await InAppUpdateDialog.show(context, info, allowSkip: true);
+    } catch (_) {}
   }
 
   Future<void> _loadCategoryViewPreference() async {
@@ -1572,7 +1579,12 @@ class _HomeScreenState extends State<HomeScreen> {
           );
         }
       },
-      child: CustomScrollView(
+      child: RefreshIndicator(
+        onRefresh: () async {
+          _firestoreService.refreshAll();
+          await _firestoreService.reconcileStorage(user.uid);
+        },
+        child: CustomScrollView(
         slivers: [
           SliverAppBar(
             floating: true,
@@ -1702,21 +1714,15 @@ class _HomeScreenState extends State<HomeScreen> {
                     builder: (context) => const ProfileScreen(),
                   ),
                 ),
-                child: StreamBuilder<DocumentSnapshot>(
-                  stream: _userDocStream ??
-                      FirebaseFirestore.instance
-                          .collection('users')
-                          .doc(user.uid)
-                          .snapshots(),
+                child: StreamBuilder<Map<String, dynamic>?>(
+                  stream: _userDocStream ?? _firestoreService.getUserStream(user.uid),
                   builder: (context, snap) {
                     String? livePhoto = user.photoURL;
                     String liveName = user.displayName ?? 'U';
-                    if (snap.hasData && snap.data!.exists) {
-                      final data = snap.data!.data() as Map<String, dynamic>?;
-                      if (data != null) {
-                        livePhoto = data['photoURL'] ?? livePhoto;
-                        liveName = data['displayName'] ?? liveName;
-                      }
+                    if (snap.hasData && snap.data != null) {
+                      final data = snap.data!;
+                      livePhoto = data['photoURL'] ?? livePhoto;
+                      liveName = data['displayName'] ?? liveName;
                     }
 
                     return Container(
@@ -2044,31 +2050,8 @@ class _HomeScreenState extends State<HomeScreen> {
                 _firestoreService.getCategories(user.uid),
             builder: (context, snapshot) {
               if (snapshot.connectionState == ConnectionState.waiting && !snapshot.hasData) {
-                return SliverToBoxAdapter(
-                  child: ShimmerLoading(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16.0),
-                      child: Column(
-                        children: const [
-                          Row(
-                            children: [
-                              Expanded(child: SkeletonBox(height: 110, borderRadius: 18)),
-                              SizedBox(width: 12),
-                              Expanded(child: SkeletonBox(height: 110, borderRadius: 18)),
-                            ],
-                          ),
-                          SizedBox(height: 12),
-                          Row(
-                            children: [
-                              Expanded(child: SkeletonBox(height: 110, borderRadius: 18)),
-                              SizedBox(width: 12),
-                              Expanded(child: SkeletonBox(height: 110, borderRadius: 18)),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
+                return const SliverToBoxAdapter(
+                  child: SkeletonCategoriesGrid(),
                 );
               }
 
@@ -2328,6 +2311,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
           SliverToBoxAdapter(child: SizedBox(height: 180)),
         ],
+      ),
       ),
     );
   }
@@ -3725,30 +3709,20 @@ class _HomeScreenState extends State<HomeScreen> {
     }
     _initStreamsForUser(user.uid);
 
-    Widget body;
-    switch (_currentTab) {
-      case 0:
-        body = _buildHomeBody(user);
-        break;
-      case 1:
-        body = _buildSearchBody(user);
-        break;
-      case 2:
-        body = const NotificationsScreen(isTab: true);
-        break;
-      case 3:
-        body = GeneralSettingsScreen(isTab: true);
-        break;
-      default:
-        body = _buildHomeBody(user);
-    }
-
     final isKeyboardVisible = MediaQuery.of(context).viewInsets.bottom > 0;
 
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       extendBody: true,
-      body: body,
+      body: IndexedStack(
+        index: _currentTab.clamp(0, 3),
+        children: [
+          _buildHomeBody(user),
+          _buildSearchBody(user),
+          const NotificationsScreen(isTab: true),
+          GeneralSettingsScreen(isTab: true),
+        ],
+      ),
       bottomNavigationBar: isKeyboardVisible
           ? const SizedBox.shrink()
           : Column(
@@ -4284,7 +4258,7 @@ class _SecurityScanDialogState extends State<_SecurityScanDialog> {
         });
       }
     }
-    final user = FirebaseAuth.instance.currentUser;
+    final user = AuthService().currentUser;
     if (user != null) {
       FirestoreService().addNotification(
         user.uid,

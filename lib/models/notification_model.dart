@@ -1,4 +1,4 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
+import 'model_helpers.dart';
 
 class NotificationModel {
   final String id;
@@ -22,24 +22,19 @@ class NotificationModel {
       'title': title,
       'description': description,
       'type': type,
-      'timestamp': Timestamp.fromDate(timestamp),
+      'timestamp': timestamp.toIso8601String(),
       'isRead': isRead,
     };
   }
 
   factory NotificationModel.fromMap(String id, Map<String, dynamic> map) {
     return NotificationModel(
-      id: id,
+      id: id.isNotEmpty ? id : (map['id']?.toString() ?? ''),
       title: map['title'] ?? '',
       description: map['description'] ?? '',
       type: map['type'] ?? 'system',
-      timestamp: (map['timestamp'] as Timestamp?)?.toDate() ?? DateTime.now(),
+      timestamp: parseModelDate(map['timestamp']),
       isRead: map['isRead'] ?? false,
     );
-  }
-
-  factory NotificationModel.fromSnapshot(DocumentSnapshot doc) {
-    final map = doc.data() as Map<String, dynamic>? ?? {};
-    return NotificationModel.fromMap(doc.id, map);
   }
 }

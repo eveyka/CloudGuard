@@ -1,4 +1,4 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
+import 'model_helpers.dart';
 
 class ContactModel {
   final String id;
@@ -17,17 +17,16 @@ class ContactModel {
     return {
       'name': name,
       'number': number,
-      'dateAdded': Timestamp.fromDate(dateAdded),
+      'dateAdded': dateAdded.toIso8601String(),
     };
   }
 
-  factory ContactModel.fromSnapshot(DocumentSnapshot doc) {
-    final data = doc.data() as Map<String, dynamic>;
+  factory ContactModel.fromMap(Map<String, dynamic> data, {String? id}) {
     return ContactModel(
-      id: doc.id,
+      id: id ?? (data['id']?.toString() ?? ''),
       name: data['name'] ?? '',
       number: data['number'] ?? '',
-      dateAdded: (data['dateAdded'] as Timestamp?)?.toDate() ?? DateTime.now(),
+      dateAdded: parseModelDate(data['dateAdded']),
     );
   }
 }

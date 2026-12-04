@@ -1,4 +1,3 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:personalcloud/utils/icon_helper.dart';
 
@@ -110,9 +109,4 @@ class CategoryModel {
     );
   }
 
-  factory CategoryModel.fromSnapshot(
-    DocumentSnapshot<Map<String, dynamic>> doc,
-  ) {
-    return CategoryModel.fromMap(doc.data()!, doc.id);
-  }
 }

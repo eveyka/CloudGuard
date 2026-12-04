@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:firebase_auth/firebase_auth.dart';
+import '../services/api_client.dart';
 import 'package:personalcloud/models/category_model.dart';
 import 'package:personalcloud/services/auth_service.dart';
 import 'package:personalcloud/services/firestore_service.dart';
@@ -42,16 +42,11 @@ class _CategoryForgotPasswordScreenState
     super.dispose();
   }
 
-  User? get user => _authService.currentUser;
+  CloudGuardUser? get user => _authService.currentUser;
 
   bool get isGoogleAuth {
     if (user == null) return false;
-    for (var userInfo in user!.providerData) {
-      if (userInfo.providerId == 'google.com') {
-        return true;
-      }
-    }
-    return false;
+    return user!.extra['authProvider'] == 'google';
   }
 
   Future<void> _verifyIdentity() async {
@@ -65,9 +60,9 @@ class _CategoryForgotPasswordScreenState
         await _authService.reauthenticateWithGoogle();
       } else {
         if (_checkPasswordController.text.isEmpty) {
-          throw FirebaseAuthException(
-            code: 'empty-password',
-            message: 'Please enter your password',
+          throw ApiException(
+            'empty-password',
+            'Please enter your password',
           );
         }
         await _authService.reauthenticateWithEmail(

@@ -1,4 +1,4 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
+import 'model_helpers.dart';
 
 class AnnouncementModel {
   final String id;
@@ -23,21 +23,18 @@ class AnnouncementModel {
       'message': message,
       'type': type,
       'url': url,
-      'createdAt': Timestamp.fromDate(createdAt),
+      'createdAt': createdAt.toIso8601String(),
     };
   }
 
-  factory AnnouncementModel.fromSnapshot(DocumentSnapshot doc) {
-    final data = doc.data() as Map<String, dynamic>;
+  factory AnnouncementModel.fromMap(Map<String, dynamic> data, {String? id}) {
     return AnnouncementModel(
-      id: doc.id,
+      id: id ?? (data['id']?.toString() ?? ''),
       title: data['title'] ?? '',
       message: data['message'] ?? '',
       type: data['type'] ?? 'general',
       url: data['url'],
-      createdAt: data['createdAt'] != null
-          ? (data['createdAt'] as Timestamp).toDate()
-          : DateTime.now(),
+      createdAt: parseModelDate(data['createdAt']),
     );
   }
 }

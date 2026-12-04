@@ -1,4 +1,3 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
 
 class UserStorageInfo {
   final int usedStorage;
@@ -111,7 +110,6 @@ class UserStorageInfo {
 
   static DateTime? _parseDateTime(dynamic val) {
     if (val == null) return null;
-    if (val is Timestamp) return val.toDate();
     if (val is DateTime) return val;
     if (val is int) {
       return val < 10000000000
@@ -135,6 +133,9 @@ class UserStorageInfo {
     }
     return fallback;
   }
+
+  factory UserStorageInfo.fromMap(Map<String, dynamic>? data) =>
+      UserStorageInfo.fromFirestore(data);
 
   factory UserStorageInfo.fromFirestore(Map<String, dynamic>? data, {int defaultBaseBytes = 100 * 1024 * 1024}) {
     if (data == null) {

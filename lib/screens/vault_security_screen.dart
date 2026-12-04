@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:firebase_auth/firebase_auth.dart';
+import 'package:personalcloud/services/auth_service.dart';
 import 'package:personalcloud/models/category_model.dart';
 import 'package:personalcloud/screens/lock_screen.dart';
 import 'package:personalcloud/screens/calculator_vault_screen.dart';
@@ -20,7 +20,7 @@ class VaultSecurityScreen extends StatefulWidget {
 class _VaultSecurityScreenState extends State<VaultSecurityScreen> {
   final LockService _lockService = LockService();
   final FirestoreService _firestoreService = FirestoreService();
-  final FirebaseAuth _auth = FirebaseAuth.instance;
+  final AuthService _auth = AuthService();
 
   bool _isAppLockEnabled = false;
   LockType _lockType = LockType.system;

@@ -1,4 +1,4 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
+import 'model_helpers.dart';
 
 class PasswordModel {
   final String id;
@@ -27,21 +27,20 @@ class PasswordModel {
       'username': username,
       'password': password,
       'iconName': iconName,
-      'dateAdded': Timestamp.fromDate(dateAdded),
+      'dateAdded': dateAdded.toIso8601String(),
       'subcategory': subcategory,
       'note': note,
     };
   }
 
-  factory PasswordModel.fromSnapshot(DocumentSnapshot doc) {
-    final data = doc.data() as Map<String, dynamic>;
+  factory PasswordModel.fromMap(Map<String, dynamic> data, {String? id}) {
     return PasswordModel(
-      id: doc.id,
+      id: id ?? (data['id']?.toString() ?? ''),
       name: data['name'] ?? '',
       username: data['username'] ?? '',
       password: data['password'] ?? '',
       iconName: data['iconName'] ?? '',
-      dateAdded: (data['dateAdded'] as Timestamp?)?.toDate() ?? DateTime.now(),
+      dateAdded: parseModelDate(data['dateAdded']),
       subcategory: data['subcategory'] ?? '',
       note: data['note'] ?? '',
     );

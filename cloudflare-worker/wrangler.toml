@@ -1,0 +1,35 @@
+name = "cloudguard-api"
+main = "src/index.ts"
+compatibility_date = "2025-03-01"
+compatibility_flags = ["nodejs_compat"]
+
+# 1. Cloudflare D1 Database (run: npx wrangler d1 create cloudguard-db)
+[[d1_databases]]
+binding = "DB"
+database_name = "cloudguard-db"
+database_id = "bad2c9cf-18a2-4362-ae95-19aa62431191"
+
+# 2. Cloudflare KV for OTP codes & rate limiting (run: npx wrangler kv namespace create OTP_KV)
+[[kv_namespaces]]
+binding = "OTP_KV"
+id = "dec9adb2cf1647498d44538ddd84e102"
+
+# 3. Cloudflare R2 Bucket (your existing R2 bucket name)
+[[r2_buckets]]
+binding = "R2_BUCKET"
+bucket_name = "personalcloud-files"
+
+[vars]
+ADMIN_UID = "SaUTEerAdRPvF7H0xuTKVqnFbtD3"
+ADMIN_EMAIL = "jupiterbania472@gmail.com"
+# Set GOOGLE_CLIENT_ID to your Android/Web OAuth Client ID (optional check if empty)
+GOOGLE_CLIENT_ID = ""
+# Your own email SMTP settings (e.g. Gmail: smtp.gmail.com, port 465)
+SMTP_HOST = "smtp.gmail.com"
+SMTP_PORT = "465"
+SMTP_USER = "baniarohan009@gmail.com"
+SMTP_FROM_NAME = "CloudGuard Security"
+
+# Secrets to set via CLI (never hardcode here):
+# npx wrangler secret put JWT_SECRET
+# npx wrangler secret put SMTP_PASS

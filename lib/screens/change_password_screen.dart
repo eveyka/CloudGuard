@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_animate/flutter_animate.dart';
-import 'package:firebase_auth/firebase_auth.dart';
+import '../services/api_client.dart';
 import 'package:personalcloud/services/auth_service.dart';
 import 'package:personalcloud/widgets/enhanced_dialogs.dart';
 import 'package:personalcloud/widgets/scale_tap.dart';
@@ -120,12 +120,10 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
     setState(() => _isLoading = true);
 
     try {
-      if (widget.hasPassword) {
-        // Reauthenticate current user with existing password
-        await _authService.reauthenticateWithEmail(currentPass);
-      }
-
-      await _authService.setPassword(newPass);
+      await _authService.setPassword(
+        newPass,
+        currentPassword: widget.hasPassword ? currentPass : null,
+      );
 
       if (mounted) {
         HapticFeedback.mediumImpact();
@@ -137,17 +135,9 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
         );
         Navigator.pop(context, true);
       }
-    } on FirebaseAuthException catch (e) {
+    } on ApiException catch (e) {
       if (mounted) {
-        String msg = 'Failed to update password. Please check your inputs.';
-        if (e.code == 'wrong-password' || e.code == 'invalid-credential') {
-          msg = 'Incorrect current password. Please try again.';
-        } else if (e.code == 'weak-password') {
-          msg = 'Password is too weak. Choose a stronger password.';
-        } else if (e.code == 'requires-recent-login') {
-          msg = 'Please log in again to update your password.';
-        }
-        EnhancedDialog.showErrorSnackbar(context, msg);
+        EnhancedDialog.showErrorSnackbar(context, e.message);
       }
     } catch (e) {
       if (mounted) {
